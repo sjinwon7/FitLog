@@ -405,8 +405,8 @@ function getPreviousExerciseStats(exerciseId, allWorkouts, currentDate) {
       } else {
         const s = found.sets[0];
         return {
-          label: `이전 기록: ${s.minutes}분 · ${s.distance}km`,
-          sets: [{ id: `init-${Date.now()}-0`, minutes: s.minutes, distance: s.distance, completed: false }],
+          label: `이전 기록: ${s.minutes}분`,
+          sets: [{ id: `init-${Date.now()}-0`, minutes: s.minutes, completed: false }],
         };
       }
     }
@@ -964,7 +964,7 @@ export default function App() {
               { id: `s-${exId}-2`, weight: 45, reps: 10, completed: false },
               { id: `s-${exId}-3`, weight: 45, reps: 10, completed: false },
             ]
-          : [{ id: `s-${exId}-1`, minutes: 20, distance: 3.0, completed: false }],
+          : [{ id: `s-${exId}-1`, minutes: 20, completed: false }],
       };
     });
   });
@@ -977,6 +977,7 @@ export default function App() {
   const [customExType, setCustomExType] = useState('weight');
   const [isSaveRoutineModalOpen, setIsSaveRoutineModalOpen] = useState(false);
   const [newRoutineTitle, setNewRoutineTitle] = useState('');
+  const [numpadTarget, setNumpadTarget] = useState(null); // { exIdx, setIdx, field, label, unit, step, min, isFirstDigit }
 
   const [workoutStartTime, setWorkoutStartTime] = useState(null);
   const [workoutElapsedSec, setWorkoutElapsedSec] = useState(0);
@@ -1281,7 +1282,7 @@ export default function App() {
         ...meta,
         sets: prevStats ? prevStats.sets : meta.type === 'weight'
           ? [{ id: `s-${exId}-1`, weight: 40, reps: 12, completed: false }, { id: `s-${exId}-2`, weight: 45, reps: 10, completed: false }, { id: `s-${exId}-3`, weight: 45, reps: 10, completed: false }]
-          : [{ id: `s-${exId}-1`, minutes: 20, distance: 3.0, completed: false }],
+          : [{ id: `s-${exId}-1`, minutes: 20, completed: false }],
       };
     }));
     showToast(`'${routine.name}' 구성을 불러왔습니다.`);
@@ -1321,7 +1322,7 @@ export default function App() {
       ...exMeta,
       sets: prevStats ? prevStats.sets : exMeta.type === 'weight'
         ? [{ id: `s-${Date.now()}-1`, weight: 30, reps: 12, completed: false }, { id: `s-${Date.now()}-2`, weight: 35, reps: 10, completed: false }, { id: `s-${Date.now()}-3`, weight: 35, reps: 10, completed: false }]
-        : [{ id: `s-${Date.now()}-1`, minutes: 20, distance: 3.0, completed: false }],
+        : [{ id: `s-${Date.now()}-1`, minutes: 20, completed: false }],
     }]);
     setIsAddExerciseOpen(false);
   };
@@ -1351,13 +1352,68 @@ export default function App() {
       const lastSet = ex.sets[ex.sets.length - 1];
       const nextSet = ex.type === 'weight'
         ? { id: `s-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`, weight: lastSet ? lastSet.weight : 40, reps: lastSet ? lastSet.reps : 10, completed: false }
-        : { id: `s-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`, minutes: lastSet ? lastSet.minutes : 20, distance: lastSet ? lastSet.distance : 3.0, completed: false };
+        : { id: `s-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`, minutes: lastSet ? lastSet.minutes : 20, completed: false };
       return { ...ex, sets: [...ex.sets, nextSet] };
     }));
   };
 
   const handleRemoveSet = (exIdx, setIdx) => setFitnessExercises((prev) => prev.map((ex, i) => (i !== exIdx || ex.sets.length <= 1) ? ex : { ...ex, sets: ex.sets.filter((_, si) => si !== setIdx) }));
   const handleUpdateSetValue = (exIdx, setIdx, field, val) => setFitnessExercises((prev) => prev.map((ex, i) => i !== exIdx ? ex : { ...ex, sets: ex.sets.map((s, si) => si === setIdx ? { ...s, [field]: val } : s) }));
+  const handleStepSetValue = (exIdx, setIdx, field, delta, min = 0) => {
+    setFitnessExercises((prev) =>
+      prev.map((ex, i) => {
+        if (i !== exIdx) return ex;
+        return {
+          ...ex,
+          sets: ex.sets.map((s, si) => {
+            if (si !== setIdx) return s;
+            const current = Number(s[field]) || 0;
+            const nextVal = Math.max(min, Number((current + delta).toFixed(1)));
+            return { ...s, [field]: nextVal };
+          }),
+        };
+      })
+    );
+  };
+
+  const openSetNumpad = (exIdx, setIdx, field, label, unit, step, min) => {
+    setNumpadTarget({ exIdx, setIdx, field, label, unit, step, min, replaceOnNext: true });
+  };
+
+  const handleNumpadDigit = (digit) => {
+    if (!numpadTarget) return;
+    const { exIdx, setIdx, field, replaceOnNext } = numpadTarget;
+    const currentSet = fitnessExercises[exIdx]?.sets?.[setIdx];
+    if (!currentSet) return;
+    const curStr = String(currentSet[field] ?? '');
+
+    let nextStr = '';
+    if (digit === '.') {
+      if (replaceOnNext) nextStr = '0.';
+      else if (curStr.includes('.')) return;
+      else nextStr = `${curStr || '0'}.`;
+    } else {
+      if (replaceOnNext || curStr === '0') nextStr = digit;
+      else if (curStr.length >= 5) return;
+      else nextStr = curStr + digit;
+    }
+
+    handleUpdateSetValue(exIdx, setIdx, field, nextStr);
+    if (replaceOnNext) {
+      setNumpadTarget((prev) => (prev ? { ...prev, replaceOnNext: false } : null));
+    }
+  };
+
+  const handleNumpadBackspace = () => {
+    if (!numpadTarget) return;
+    const { exIdx, setIdx, field } = numpadTarget;
+    const currentSet = fitnessExercises[exIdx]?.sets?.[setIdx];
+    if (!currentSet) return;
+    const curStr = String(currentSet[field] ?? '');
+    const nextStr = curStr.length <= 1 ? '0' : curStr.slice(0, -1);
+    handleUpdateSetValue(exIdx, setIdx, field, nextStr);
+    setNumpadTarget((prev) => (prev ? { ...prev, replaceOnNext: false } : null));
+  };
 
   const handleToggleSetComplete = (exIdx, setIdx) => {
     setFitnessExercises((prev) => prev.map((ex, i) => {
@@ -1893,7 +1949,7 @@ export default function App() {
                                     <div className="flex flex-wrap gap-1.5 mt-1">
                                       {ex.sets.map((s, si) => (
                                         <span key={si} className={`px-2 py-0.5 rounded border text-[11px] font-semibold ${darkMode ? 'bg-slate-900 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-600'}`}>
-                                          {ex.type === 'weight' ? `${si + 1}세트: ${s.weight}kg × ${s.reps}회` : `${s.minutes}분 · ${s.distance}km`}
+                                          {ex.type === 'weight' ? `${si + 1}세트: ${s.weight}kg × ${s.reps}회` : `${s.minutes}분`}
                                         </span>
                                       ))}
                                     </div>
@@ -2048,33 +2104,69 @@ export default function App() {
 
                         <div className="space-y-2">
                           {ex.sets.map((s, setIdx) => (
-                            <div key={s.id} className="flex items-center gap-2">
-                              <span className="w-6 text-center text-xs font-extrabold text-slate-400">{setIdx + 1}</span>
+                            <div key={s.id} className="flex items-center gap-1.5 w-full">
+                              <span className="w-4 text-center text-xs font-extrabold text-slate-400 shrink-0">{setIdx + 1}</span>
                               {ex.type === 'weight' ? (
                                 <>
-                                  <div className={`flex-1 flex items-center border rounded-xl px-2.5 py-1.5 ${inputCls}`}>
-                                    <input type="number" value={s.weight} onChange={(e) => handleUpdateSetValue(exIdx, setIdx, 'weight', e.target.value)} className="w-full bg-transparent text-xs font-extrabold text-right focus:outline-none" />
-                                    <span className="text-[11px] font-bold text-slate-400 ml-1">kg</span>
-                                  </div>
-                                  <div className={`flex-1 flex items-center border rounded-xl px-2.5 py-1.5 ${inputCls}`}>
-                                    <input type="number" value={s.reps} onChange={(e) => handleUpdateSetValue(exIdx, setIdx, 'reps', e.target.value)} className="w-full bg-transparent text-xs font-extrabold text-right focus:outline-none" />
-                                    <span className="text-[11px] font-bold text-slate-400 ml-1">회</span>
-                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => openSetNumpad(exIdx, setIdx, 'weight', ex.name, 'kg', 2.5, 0)}
+                                    className={`flex-1 min-w-0 h-9 flex items-center justify-center gap-0.5 border rounded-xl px-1.5 transition-colors ${inputCls} ${
+                                      numpadTarget?.exIdx === exIdx &&
+                                      numpadTarget?.setIdx === setIdx &&
+                                      numpadTarget?.field === 'weight'
+                                        ? 'border-blue-500'
+                                        : ''
+                                    }`}
+                                  >
+                                    <span className="text-xs font-extrabold truncate">{s.weight}</span>
+                                    <span className="text-[11px] font-bold text-slate-400 shrink-0">kg</span>
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    onClick={() => openSetNumpad(exIdx, setIdx, 'reps', ex.name, '회', 1, 1)}
+                                    className={`flex-1 min-w-0 h-9 flex items-center justify-center gap-0.5 border rounded-xl px-1.5 transition-colors ${inputCls} ${
+                                      numpadTarget?.exIdx === exIdx &&
+                                      numpadTarget?.setIdx === setIdx &&
+                                      numpadTarget?.field === 'reps'
+                                        ? 'border-blue-500'
+                                        : ''
+                                    }`}
+                                  >
+                                    <span className="text-xs font-extrabold truncate">{s.reps}</span>
+                                    <span className="text-[11px] font-bold text-slate-400 shrink-0">회</span>
+                                  </button>
                                 </>
                               ) : (
-                                <>
-                                  <div className={`flex-1 flex items-center border rounded-xl px-2.5 py-1.5 ${inputCls}`}>
-                                    <input type="number" value={s.minutes} onChange={(e) => handleUpdateSetValue(exIdx, setIdx, 'minutes', e.target.value)} className="w-full bg-transparent text-xs font-extrabold text-right focus:outline-none" />
-                                    <span className="text-[11px] font-bold text-slate-400 ml-1">분</span>
-                                  </div>
-                                  <div className={`flex-1 flex items-center border rounded-xl px-2.5 py-1.5 ${inputCls}`}>
-                                    <input type="number" step="0.1" value={s.distance} onChange={(e) => handleUpdateSetValue(exIdx, setIdx, 'distance', e.target.value)} className="w-full bg-transparent text-xs font-extrabold text-right focus:outline-none" />
-                                    <span className="text-[11px] font-bold text-slate-400 ml-1">km</span>
-                                  </div>
-                                </>
+                                <button
+                                  type="button"
+                                  onClick={() => openSetNumpad(exIdx, setIdx, 'minutes', ex.name, '분', 5, 1)}
+                                  className={`flex-1 min-w-0 h-9 flex items-center justify-center gap-0.5 border rounded-xl px-2 transition-colors ${inputCls} ${
+                                    numpadTarget?.exIdx === exIdx &&
+                                    numpadTarget?.setIdx === setIdx &&
+                                    numpadTarget?.field === 'minutes'
+                                      ? 'border-blue-500'
+                                      : ''
+                                  }`}
+                                >
+                                  <span className="text-xs font-extrabold truncate">{s.minutes}</span>
+                                  <span className="text-[11px] font-bold text-slate-400 shrink-0">분</span>
+                                </button>
                               )}
                               <button type="button" onClick={() => handleToggleSetComplete(exIdx, setIdx)} className={`w-8 h-8 rounded-xl flex items-center justify-center border transition shrink-0 ${s.completed ? 'bg-blue-600 border-blue-600 text-white' : darkMode ? 'bg-slate-800 border-slate-700 text-slate-500 hover:border-blue-500' : 'bg-white border-slate-200 text-slate-300 hover:border-blue-400'}`}><Check className="w-4 h-4" /></button>
-                              {ex.sets.length > 1 && <button type="button" onClick={() => handleRemoveSet(exIdx, setIdx)} className="p-1 text-slate-400 hover:text-rose-500"><X className="w-3.5 h-3.5" /></button>}
+                              <button
+                                type="button"
+                                disabled={ex.sets.length <= 1}
+                                onClick={() => handleRemoveSet(exIdx, setIdx)}
+                                className={`w-6 h-8 flex items-center justify-center shrink-0 transition ${
+                                  ex.sets.length > 1
+                                    ? 'text-slate-400 hover:text-rose-500'
+                                    : 'text-slate-300/40 dark:text-slate-700 cursor-default'
+                                }`}
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
                             </div>
                           ))}
                         </div>
@@ -2337,13 +2429,21 @@ export default function App() {
                 <div className={`pt-3 border-t space-y-3 ${darkMode ? 'border-slate-800' : 'border-slate-100'}`}>
                   <div className="flex items-center justify-between gap-2">
                     <h4 className="text-xs font-extrabold">종목별 최고 중량 / 시간 추이</h4>
-                    <select value={activeStatsExerciseId} onChange={(e) => setStatsExerciseId(e.target.value)} className={`text-xs font-bold rounded-lg border px-2.5 py-1 max-w-[160px] ${inputCls}`}>
-                      {(periodPerformedExercises.length > 0 ? periodPerformedExercises : EXERCISE_LIBRARY).map((ex) => (
-                        <option key={ex.id} value={ex.id}>{ex.name}</option>
-                      ))}
-                    </select>
+                    {periodPerformedExercises.length > 0 && (
+                      <select value={activeStatsExerciseId} onChange={(e) => setStatsExerciseId(e.target.value)} className={`text-xs font-bold rounded-lg border px-2.5 py-1 max-w-[160px] ${inputCls}`}>
+                        {periodPerformedExercises.map((ex) => (
+                          <option key={ex.id} value={ex.id}>{ex.name}</option>
+                        ))}
+                      </select>
+                    )}
                   </div>
-                  <LineTrendChart data={exerciseHistory} color="#3B82F6" unit={selectedExerciseObj?.type === 'cardio' ? '분' : 'kg'} darkMode={darkMode} onPointClick={handleJumpToDateRecord} />
+                  {periodPerformedExercises.length > 0 ? (
+                    <LineTrendChart data={exerciseHistory} color="#3B82F6" unit={selectedExerciseObj?.type === 'cardio' ? '분' : 'kg'} darkMode={darkMode} onPointClick={handleJumpToDateRecord} />
+                  ) : (
+                    <div className={`py-8 text-center text-xs rounded-xl border border-dashed ${darkMode ? 'text-slate-400 bg-slate-800/40 border-slate-700' : 'text-slate-400 bg-slate-50 border-slate-200'}`}>
+                      선택한 기간에 기록된 헬스 종목이 없습니다.
+                    </div>
+                  )}
                 </div>
               </div>
             )}
@@ -2450,6 +2550,93 @@ export default function App() {
           </div>
         </div>
       )}
+
+      {/* 앱 내 전용 숫자 키패드 시트 (아이폰 Safari 화면 확대 방지) */}
+      {numpadTarget && (() => {
+        const targetSet = fitnessExercises[numpadTarget.exIdx]?.sets?.[numpadTarget.setIdx];
+        const displayVal = targetSet ? targetSet[numpadTarget.field] : 0;
+        return (
+          <div
+            onClick={() => setNumpadTarget(null)}
+            className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-[1px] flex items-end justify-center"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className={`w-full max-w-xl rounded-t-3xl border-t p-4 pb-6 shadow-2xl space-y-3 ${cardCls}`}
+            >
+              <div className="flex items-center justify-between">
+                <div>
+                  <div className="text-[11px] font-bold text-slate-400">
+                    {numpadTarget.label} · {numpadTarget.setIdx + 1}세트
+                  </div>
+                  <div className="text-2xl font-extrabold text-blue-500 mt-0.5">
+                    {displayVal}
+                    <span className="text-sm font-bold text-slate-400 ml-1">{numpadTarget.unit}</span>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleStepSetValue(
+                        numpadTarget.exIdx,
+                        numpadTarget.setIdx,
+                        numpadTarget.field,
+                        -numpadTarget.step,
+                        numpadTarget.min
+                      )
+                    }
+                    className={`px-3 py-2 rounded-xl border text-xs font-extrabold ${subSurfaceCls}`}
+                  >
+                    -{numpadTarget.step}
+                    {numpadTarget.unit}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleStepSetValue(
+                        numpadTarget.exIdx,
+                        numpadTarget.setIdx,
+                        numpadTarget.field,
+                        numpadTarget.step,
+                        numpadTarget.min
+                      )
+                    }
+                    className={`px-3 py-2 rounded-xl border text-xs font-extrabold ${subSurfaceCls}`}
+                  >
+                    +{numpadTarget.step}
+                    {numpadTarget.unit}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setNumpadTarget(null)}
+                    className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold"
+                  >
+                    완료
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                {['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'del'].map((key) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => (key === 'del' ? handleNumpadBackspace() : handleNumpadDigit(key))}
+                    className={`h-11 rounded-xl border text-base font-extrabold flex items-center justify-center active:scale-95 transition ${
+                      darkMode
+                        ? 'bg-slate-800 border-slate-700 text-slate-100 hover:bg-slate-700'
+                        : 'bg-slate-50 border-slate-200 text-slate-800 hover:bg-slate-100'
+                    }`}
+                  >
+                    {key === 'del' ? <ArrowLeft className="w-4 h-4" /> : key}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* 헬스 하단 플로팅 휴식 타이머 바 */}
       {activeTab === 'log' && logSport === 'fitness' && isRestRunning && (
