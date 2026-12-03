@@ -860,6 +860,7 @@ export default function App() {
   const [authError, setAuthError] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
   const [accountConfirmAction, setAccountConfirmAction] = useState(null);
+  const [resetConfirmStep, setResetConfirmStep] = useState(1);
   const [accountActionLoading, setAccountActionLoading] = useState(false);
 
   const [workouts, setWorkouts] = useState([]);
@@ -1229,7 +1230,7 @@ export default function App() {
       const restoreBatch = writeBatch(db);
       INITIAL_ROUTINES.forEach((rt) => restoreBatch.set(doc(routinesCol, rt.id), rt));
       await restoreBatch.commit();
-      setWorkouts([]); setRoutines(INITIAL_ROUTINES); setAccountConfirmAction(null); setShowAuthModal(false);
+      setWorkouts([]); setRoutines(INITIAL_ROUTINES); setAccountConfirmAction(null); setResetConfirmStep(1); setShowAuthModal(false);
       showToast('지금까지 올린 모든 운동 기록과 커스텀 루틴이 삭제되었습니다.');
     } catch { setAuthError('데이터 삭제 중 오류가 발생했습니다.'); }
     finally { setAccountActionLoading(false); }
@@ -1678,7 +1679,7 @@ export default function App() {
         <header className={`sticky top-0 z-30 backdrop-blur-md border-b px-4 py-3 flex items-center justify-between transition-colors ${darkMode ? 'bg-slate-900/95 border-slate-800' : 'bg-white/95 border-slate-100'}`}>
           <button
             type="button"
-            onClick={() => { setShowAuthModal(false); setAccountConfirmAction(null); setAuthError(''); }}
+            onClick={() => { setShowAuthModal(false); setAccountConfirmAction(null); setResetConfirmStep(1); setAuthError(''); }}
             className={`inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-xl border transition ${darkMode ? 'border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700' : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'}`}
           >
             <ArrowLeft className="w-3.5 h-3.5" />
@@ -1718,17 +1719,30 @@ export default function App() {
                 {authError && <div className="p-3 rounded-xl bg-rose-950/40 border border-rose-800 text-xs font-bold text-rose-400 text-center">{authError}</div>}
 
                 {accountConfirmAction === 'resetData' && (
-                  <div className={`p-4 rounded-2xl border space-y-3 ${darkMode ? 'bg-amber-950/40 border-amber-800/70' : 'bg-amber-50 border-amber-200'}`}>
+                  <div className={`p-4 rounded-2xl border space-y-3 ${resetConfirmStep === 2 ? (darkMode ? 'bg-rose-950/50 border-rose-800' : 'bg-rose-50 border-rose-300') : (darkMode ? 'bg-amber-950/40 border-amber-800/70' : 'bg-amber-50 border-amber-200')}`}>
                     <div className="flex items-start gap-2.5">
-                      <AlertTriangle className="w-5 h-5 text-amber-500 shrink-0 mt-0.5" />
+                      <AlertTriangle className={`w-5 h-5 shrink-0 mt-0.5 ${resetConfirmStep === 2 ? 'text-rose-500' : 'text-amber-500'}`} />
                       <div className="space-y-1">
-                        <h4 className={`text-xs font-extrabold ${darkMode ? 'text-amber-300' : 'text-amber-700'}`}>정말 지금까지 올린 정보를 모두 삭제할까요?</h4>
-                        <p className={`text-[11px] leading-relaxed ${darkMode ? 'text-slate-300' : 'text-slate-600'}`}>계정은 유지되지만 저장한 <strong>모든 운동 기록({workouts.length}건)과 커스텀 루틴</strong>이 영구 삭제됩니다.</p>
+                        {resetConfirmStep === 1 ? (
+                          <>
+                            <h4 className={`text-xs font-extrabold ${darkMode ? 'text-amber-300' : 'text-amber-700'}`}>지금까지 올린 정보를 모두 삭제할까요? (1/2)</h4>
+                            <p className={`text-[11px] leading-relaxed ${darkMode ? 'text-slate-300' : 'text-slate-600'}`}>계정은 유지되지만 저장한 <strong>모든 운동 기록({workouts.length}건)과 커스텀 루틴</strong>이 삭제됩니다.</p>
+                          </>
+                        ) : (
+                          <>
+                            <h4 className={`text-xs font-extrabold ${darkMode ? 'text-rose-300' : 'text-rose-700'}`}>마지막 확인: 정말 영구 삭제할까요? (2/2)</h4>
+                            <p className={`text-[11px] leading-relaxed ${darkMode ? 'text-slate-300' : 'text-slate-600'}`}>삭제된 <strong>{workouts.length}건의 운동 기록과 루틴</strong>은 어떠한 경우에도 복구할 수 없습니다.</p>
+                          </>
+                        )}
                       </div>
                     </div>
                     <div className="grid grid-cols-2 gap-2 pt-1">
-                      <button type="button" disabled={accountActionLoading} onClick={() => setAccountConfirmAction(null)} className={`py-2.5 rounded-xl border text-xs font-extrabold ${darkMode ? 'bg-slate-900 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-700'}`}>취소</button>
-                      <button type="button" disabled={accountActionLoading} onClick={handleResetAllCloudData} className="py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-extrabold">{accountActionLoading ? '삭제 중...' : '예, 기록 모두 삭제'}</button>
+                      <button type="button" disabled={accountActionLoading} onClick={() => { setAccountConfirmAction(null); setResetConfirmStep(1); }} className={`py-2.5 rounded-xl border text-xs font-extrabold ${darkMode ? 'bg-slate-900 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-700'}`}>취소</button>
+                      {resetConfirmStep === 1 ? (
+                        <button type="button" onClick={() => setResetConfirmStep(2)} className="py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-extrabold">다음 (최종 확인)</button>
+                      ) : (
+                        <button type="button" disabled={accountActionLoading} onClick={handleResetAllCloudData} className="py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold">{accountActionLoading ? '삭제 중...' : '예, 영구 삭제'}</button>
+                      )}
                     </div>
                   </div>
                 )}
@@ -1754,7 +1768,7 @@ export default function App() {
                     <button type="button" onClick={handleSwitchToGuestDemo} disabled={authLoading} className={`w-full py-3 px-4 rounded-2xl border text-xs font-extrabold flex items-center justify-center gap-2 transition ${darkMode ? 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700' : 'bg-slate-100 border-slate-200 text-slate-800 hover:bg-slate-200/70'}`}><LogOut className="w-4 h-4" />로그아웃</button>
                     <div className={`pt-3 mt-2 border-t space-y-2 ${darkMode ? 'border-slate-800' : 'border-slate-100'}`}>
                       <div className="text-[11px] font-bold text-slate-400 px-1">데이터 및 계정 관리</div>
-                      <button type="button" onClick={() => { setAuthError(''); setAccountConfirmAction('resetData'); }} className={`w-full py-3 px-4 rounded-2xl border text-left flex items-center justify-between transition ${darkMode ? 'bg-slate-800/60 border-slate-700 hover:bg-amber-950/30 text-amber-300' : 'bg-amber-50/60 border-amber-200/80 hover:bg-amber-50 text-amber-800'}`}>
+                      <button type="button" onClick={() => { setAuthError(''); setResetConfirmStep(1); setAccountConfirmAction('resetData'); }} className={`w-full py-3 px-4 rounded-2xl border text-left flex items-center justify-between transition ${darkMode ? 'bg-slate-800/60 border-slate-700 hover:bg-amber-950/30 text-amber-300' : 'bg-amber-50/60 border-amber-200/80 hover:bg-amber-50 text-amber-800'}`}>
                         <div className="flex items-center gap-2.5"><DatabaseZap className="w-4 h-4 text-amber-500 shrink-0" /><div><div className="text-xs font-extrabold">지금까지 올린 정보 모두 삭제</div><div className="text-[10px] opacity-75">계정은 유지하고 운동 기록과 커스텀 루틴만 초기화</div></div></div>
                       </button>
                       <button type="button" onClick={() => { setAuthError(''); setAccountConfirmAction('deleteAccount'); }} className={`w-full py-3 px-4 rounded-2xl border text-left flex items-center justify-between transition ${darkMode ? 'bg-slate-800/60 border-slate-700 hover:bg-rose-950/30 text-rose-400' : 'bg-rose-50/60 border-rose-200/80 hover:bg-rose-50 text-rose-700'}`}>
