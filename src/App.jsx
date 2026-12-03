@@ -2507,9 +2507,22 @@ export default function App() {
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input type="text" value={exerciseSearch} onChange={(e) => setExerciseSearch(e.target.value)} placeholder="종목명 검색..." className={`w-full pl-9 pr-3 py-2 rounded-xl border text-xs font-bold ${inputCls}`} />
             </div>
-            <div className="flex gap-1.5 overflow-x-auto pb-1">
+            <div className="grid grid-cols-4 gap-1.5 shrink-0">
               {['전체', '가슴', '등', '어깨', '팔', '하체', '복부', '유산소'].map((pt) => (
-                <button key={pt} type="button" onClick={() => setExercisePartFilter(pt)} className={`px-2.5 py-1 rounded-lg text-[11px] font-bold shrink-0 ${exercisePartFilter === pt ? 'bg-blue-600 text-white' : darkMode ? 'bg-slate-800 text-slate-300' : 'bg-slate-100 text-slate-600'}`}>{pt}</button>
+                <button
+                  key={pt}
+                  type="button"
+                  onClick={() => setExercisePartFilter(pt)}
+                  className={`py-1.5 px-2 rounded-xl text-xs font-bold text-center whitespace-nowrap transition ${
+                    exercisePartFilter === pt
+                      ? 'bg-blue-600 text-white'
+                      : darkMode
+                      ? 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
+                  }`}
+                >
+                  {pt}
+                </button>
               ))}
             </div>
             <div className="flex-1 overflow-y-auto space-y-1.5 pr-1">
@@ -2519,18 +2532,18 @@ export default function App() {
                     <span className="text-[10px] font-extrabold text-blue-500 mr-1.5">[{ex.part}]</span>
                     <span className="text-xs font-bold">{ex.name}</span>
                   </div>
-                  <Plus className="w-4 h-4 text-blue-500" />
+                  <Plus className="w-4 h-4 text-blue-500 shrink-0" />
                 </button>
               ))}
             </div>
-            <div className={`pt-2 border-t space-y-2 ${darkMode ? 'border-slate-800' : 'border-slate-100'}`}>
+            <div className={`pt-2.5 border-t space-y-2 shrink-0 ${darkMode ? 'border-slate-800' : 'border-slate-100'}`}>
               <div className="text-[11px] font-extrabold text-slate-400">직접 새 종목 입력하기</div>
-              <div className="flex gap-1.5">
-                <select value={customExPart} onChange={(e) => setCustomExPart(e.target.value)} className={`rounded-xl border px-2 py-2 text-xs font-bold ${inputCls}`}>
+              <div className="flex items-center gap-1.5">
+                <select value={customExPart} onChange={(e) => setCustomExPart(e.target.value)} className={`rounded-xl border px-2 py-2 text-xs font-bold shrink-0 ${inputCls}`}>
                   {['가슴', '등', '어깨', '팔', '하체', '복부', '유산소'].map((p) => <option key={p} value={p}>{p}</option>)}
                 </select>
-                <input type="text" value={customExName} onChange={(e) => setCustomExName(e.target.value)} placeholder="새 운동 이름" className={`flex-1 rounded-xl border px-3 py-2 text-xs font-bold ${inputCls}`} />
-                <button type="button" onClick={handleAddCustomExercise} className="px-3 py-2 rounded-xl bg-blue-600 text-white text-xs font-extrabold">추가</button>
+                <input type="text" value={customExName} onChange={(e) => setCustomExName(e.target.value)} placeholder="새 운동 이름" className={`min-w-0 flex-1 rounded-xl border px-3 py-2 text-xs font-bold ${inputCls}`} />
+                <button type="button" onClick={handleAddCustomExercise} className="px-3.5 py-2 rounded-xl bg-blue-600 text-white text-xs font-extrabold whitespace-nowrap shrink-0">추가</button>
               </div>
             </div>
           </div>
