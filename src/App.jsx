@@ -867,6 +867,30 @@ export default function App() {
   const [routines, setRoutines] = useState(INITIAL_ROUTINES);
   const seededUidRef = useRef(null);
 
+  // 모바일 핀치 줌 및 키보드 입력 시 자동 화면 확대 방지 (글자 크기 유지)
+  useEffect(() => {
+    let meta = document.querySelector('meta[name="viewport"]');
+    if (!meta) {
+      meta = document.createElement('meta');
+      meta.setAttribute('name', 'viewport');
+      document.head.appendChild(meta);
+    }
+    meta.setAttribute(
+      'content',
+      'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover'
+    );
+
+    const preventGesture = (e) => {
+      e.preventDefault();
+    };
+    document.addEventListener('gesturestart', preventGesture, { passive: false });
+    document.addEventListener('gesturechange', preventGesture, { passive: false });
+    return () => {
+      document.removeEventListener('gesturestart', preventGesture);
+      document.removeEventListener('gesturechange', preventGesture);
+    };
+  }, []);
+
   useEffect(() => {
     const initAuth = async () => {
       try {
@@ -2602,7 +2626,7 @@ export default function App() {
             {(statsSport === 'all' || statsSport === 'golf') && (
               <div className={`rounded-2xl border p-4 shadow-xs space-y-3 ${cardCls}`}>
                 <div className="flex items-center justify-between">
-                  <h4 className="text-xs font-extrabold">골프 스코어 추이 (낮을수록 우수)</h4>
+                  <h4 className="text-xs font-extrabold">골프 스코어 추이</h4>
                   <div className="flex gap-1">
                     {[{ id: 'field', label: '필드' }, { id: 'screen', label: '스크린' }].map((t) => (
                       <button key={t.id} type="button" onClick={() => setStatsGolfType(t.id)} className={`px-2.5 py-1 rounded-lg text-[11px] font-bold ${statsGolfType === t.id ? 'bg-emerald-600 text-white' : darkMode ? 'bg-slate-800 text-slate-400' : 'bg-slate-100 text-slate-600'}`}>{t.label}</button>
