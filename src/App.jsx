@@ -64,6 +64,11 @@ import {
   AlertTriangle,
   UserX,
   DatabaseZap,
+  Maximize2,
+  Minimize2,
+  ZoomIn,
+  ZoomOut,
+  LocateFixed,
 } from 'lucide-react';
 
 // ============================================================================
@@ -487,43 +492,50 @@ function latLngToPixelInTile(lat, lng, zoom) {
 // ============================================================================
 // 4. 지도 · 고도 · 통계 · 공유 컴포넌트
 // ============================================================================
-function GpsRouteMapCanvas({ track, height = 165, compact = false, darkMode = false }) {
-  const [mapMode, setMapMode] = useState('base');
+function InteractiveMapViewport({
+  points,
+  mapMode,
+  setMapMode,
+  zoom,
+  setZoom,
+  onManualZoom,
+  panOffset,
+  setPanOffset,
+  onResetView,
+  onOpenFullscreen,
+  onCloseFullscreen,
+  isFullscreen = false,
+  height = 165,
+  compact = false,
+  darkMode = false,
+}) {
   const hasValidVworldKey = VWORLD_API_KEY && VWORLD_API_KEY !== 'YOUR_VWORLD_API_KEY';
-
-  const points = track && track.length > 1 ? track : [
-    { lat: 37.5528, lng: 126.9812, ele: 95 },
-    { lat: 37.5542, lng: 126.9845, ele: 145 },
-    { lat: 37.5521, lng: 126.9888, ele: 215 },
-    { lat: 37.5495, lng: 126.9918, ele: 180 },
-    { lat: 37.5504, lng: 126.9862, ele: 120 },
-  ];
+  const dragStateRef = useRef({ dragging: false, startX: 0, startY: 0, origX: 0, origY: 0, moved: false });
+  const pinchStateRef = useRef({ active: false, startDist: 0, startZoom: zoom });
 
   const lats = points.map((p) => p.lat);
   const lngs = points.map((p) => p.lng);
-  const minLat = Math.min(...lats);
-  const maxLat = Math.max(...lats);
-  const minLng = Math.min(...lngs);
-  const maxLng = Math.max(...lngs);
-  const centerLat = (minLat + maxLat) / 2;
-  const centerLng = (minLng + maxLng) / 2;
+  const centerLat = (Math.min(...lats) + Math.max(...lats)) / 2;
+  const centerLng = (Math.min(...lngs) + Math.max(...lngs)) / 2;
 
-  const span = Math.max(maxLat - minLat, maxLng - minLng, 0.004);
-  let zoom = 15;
-  if (span > 0.04) zoom = 12;
-  else if (span > 0.02) zoom = 13;
-  else if (span > 0.009) zoom = 14;
+  const viewW = isFullscreen ? 420 : 360;
+  const viewH = isFullscreen ? 560 : 180;
+  const halfW = viewW / 2;
+  const halfH = viewH / 2;
 
   const centerTile = latLngToTile(centerLat, centerLng, zoom);
   const centerPxInfo = latLngToPixelInTile(centerLat, centerLng, zoom);
 
+  const tileRangeX = isFullscreen ? 2 : 1;
+  const tileRangeY = isFullscreen ? 2 : 1;
+
   const tiles = [];
-  for (let dx = -1; dx <= 1; dx++) {
-    for (let dy = -1; dy <= 1; dy++) {
+  for (let dx = -tileRangeX; dx <= tileRangeX; dx++) {
+    for (let dy = -tileRangeY; dy <= tileRangeY; dy++) {
       const tx = centerTile.x + dx;
       const ty = centerTile.y + dy;
-      const left = 180 + dx * 256 - centerPxInfo.px;
-      const top = 90 + dy * 256 - centerPxInfo.py;
+      const left = halfW + dx * 256 - centerPxInfo.px + panOffset.x;
+      const top = halfH + dy * 256 - centerPxInfo.py + panOffset.y;
       const vworldBaseLayer = mapMode === 'satellite' ? 'Satellite' : darkMode ? 'midnight' : 'Base';
       const vworldExt = mapMode === 'satellite' ? 'jpeg' : 'png';
       const vworldUrl = `https://api.vworld.kr/req/wmts/1.0.0/${VWORLD_API_KEY}/${vworldBaseLayer}/${zoom}/${ty}/${tx}.${vworldExt}`;
@@ -546,8 +558,8 @@ function GpsRouteMapCanvas({ track, height = 165, compact = false, darkMode = fa
   const svgPoints = points.map((p) => {
     const info = latLngToPixelInTile(p.lat, p.lng, zoom);
     return {
-      x: 180 + (info.tileX - centerTile.x) * 256 + (info.px - centerPxInfo.px),
-      y: 90 + (info.tileY - centerTile.y) * 256 + (info.py - centerPxInfo.py),
+      x: halfW + (info.tileX - centerTile.x) * 256 + (info.px - centerPxInfo.px) + panOffset.x,
+      y: halfH + (info.tileY - centerTile.y) * 256 + (info.py - centerPxInfo.py) + panOffset.y,
     };
   });
 
@@ -555,9 +567,100 @@ function GpsRouteMapCanvas({ track, height = 165, compact = false, darkMode = fa
   const startPt = svgPoints[0];
   const endPt = svgPoints[svgPoints.length - 1];
 
+  const getTouchDistance = (t1, t2) => Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+
+  const handlePointerDown = (e) => {
+    if (compact) return;
+    if (e.touches && e.touches.length === 2) {
+      dragStateRef.current.dragging = false;
+      dragStateRef.current.moved = true;
+      pinchStateRef.current = {
+        active: true,
+        startDist: getTouchDistance(e.touches[0], e.touches[1]),
+        startZoom: zoom,
+      };
+      return;
+    }
+    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+    dragStateRef.current = {
+      dragging: true,
+      startX: clientX,
+      startY: clientY,
+      origX: panOffset.x,
+      origY: panOffset.y,
+      moved: false,
+    };
+  };
+
+  const handlePointerMove = (e) => {
+    if (e.touches && e.touches.length === 2 && pinchStateRef.current.active) {
+      const curDist = getTouchDistance(e.touches[0], e.touches[1]);
+      if (pinchStateRef.current.startDist > 0) {
+        const scale = curDist / pinchStateRef.current.startDist;
+        const deltaZoom = Math.round(Math.log2(scale));
+        const nextZoom = Math.max(10, Math.min(18, pinchStateRef.current.startZoom + deltaZoom));
+        if (nextZoom !== zoom) {
+          onManualZoom?.();
+          setZoom(nextZoom);
+        }
+      }
+      return;
+    }
+    if (!dragStateRef.current.dragging) return;
+    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+    const dx = clientX - dragStateRef.current.startX;
+    const dy = clientY - dragStateRef.current.startY;
+    if (Math.abs(dx) > 4 || Math.abs(dy) > 4) {
+      dragStateRef.current.moved = true;
+    }
+    setPanOffset({
+      x: dragStateRef.current.origX + dx,
+      y: dragStateRef.current.origY + dy,
+    });
+  };
+
+  const handlePointerUp = (e) => {
+    if (pinchStateRef.current.active) {
+      if (!e.touches || e.touches.length < 2) {
+        pinchStateRef.current.active = false;
+      }
+      return;
+    }
+    const wasMoved = dragStateRef.current.moved;
+    dragStateRef.current.dragging = false;
+    if (!wasMoved && !isFullscreen && onOpenFullscreen) {
+      onOpenFullscreen();
+    }
+  };
+
   return (
-    <div className={`relative w-full rounded-xl overflow-hidden border select-none ${darkMode ? 'border-slate-700 bg-slate-900' : 'border-slate-200 bg-slate-900'}`} style={{ height }}>
-      <div className="absolute inset-0 pointer-events-none" style={{ width: 360, height: 180, left: '50%', top: '50%', transform: 'translate(-50%, -50%)' }}>
+    <div
+      onMouseDown={handlePointerDown}
+      onMouseMove={handlePointerMove}
+      onMouseUp={handlePointerUp}
+      onMouseLeave={() => { dragStateRef.current.dragging = false; }}
+      onTouchStart={handlePointerDown}
+      onTouchMove={handlePointerMove}
+      onTouchEnd={handlePointerUp}
+      className={`relative w-full overflow-hidden select-none touch-none ${
+        isFullscreen
+          ? 'h-full bg-slate-950'
+          : `rounded-xl border cursor-grab active:cursor-grabbing ${darkMode ? 'border-slate-700 bg-slate-900' : 'border-slate-200 bg-slate-900'}`
+      }`}
+      style={isFullscreen ? undefined : { height }}
+    >
+      <div
+        className="absolute inset-0 pointer-events-none"
+        style={{
+          width: viewW,
+          height: viewH,
+          left: '50%',
+          top: '50%',
+          transform: 'translate(-50%, -50%)',
+        }}
+      >
         {tiles.map((t) => (
           <React.Fragment key={t.key}>
             <img
@@ -576,35 +679,199 @@ function GpsRouteMapCanvas({ track, height = 165, compact = false, darkMode = fa
         ))}
       </div>
 
-      <div className="absolute top-2 right-2 z-20 flex rounded-lg overflow-hidden shadow-sm border border-slate-300/80 bg-white/95 backdrop-blur-xs">
-        <button type="button" onClick={(e) => { e.stopPropagation(); setMapMode('base'); }} className={`px-2 py-1 text-[10px] font-extrabold transition ${mapMode === 'base' ? 'bg-orange-500 text-white' : 'text-slate-700 hover:bg-slate-100'}`}>일반</button>
-        <button type="button" onClick={(e) => { e.stopPropagation(); setMapMode('satellite'); }} className={`px-2 py-1 text-[10px] font-extrabold transition ${mapMode === 'satellite' ? 'bg-orange-500 text-white' : 'text-slate-700 hover:bg-slate-100'}`}>위성</button>
+      {/* 상단 좌측: 전체화면 / 닫기 버튼 */}
+      {!compact && (
+        <div
+          onMouseDown={(e) => e.stopPropagation()}
+          onTouchStart={(e) => e.stopPropagation()}
+          className="absolute top-2.5 left-2.5 z-20 flex items-center gap-1.5"
+        >
+          {isFullscreen ? (
+            <button
+              type="button"
+              onClick={onCloseFullscreen}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900/90 text-white text-xs font-extrabold shadow-md border border-slate-700 hover:bg-slate-800 transition"
+            >
+              <Minimize2 className="w-3.5 h-3.5 text-orange-400" />
+              닫기
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onOpenFullscreen}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-900/85 text-white text-[10px] font-extrabold shadow-sm border border-slate-700/80 hover:bg-slate-800 transition"
+            >
+              <Maximize2 className="w-3 h-3 text-orange-400" />
+              크게 보기
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* 상단 우측: 일반 / 위성 전환 */}
+      <div
+        onMouseDown={(e) => e.stopPropagation()}
+        onTouchStart={(e) => e.stopPropagation()}
+        className="absolute top-2.5 right-2.5 z-20 flex rounded-lg overflow-hidden shadow-sm border border-slate-300/80 bg-white/95 backdrop-blur-xs"
+      >
+        <button type="button" onClick={() => setMapMode('base')} className={`px-2.5 py-1 text-[10px] font-extrabold transition ${mapMode === 'base' ? 'bg-orange-500 text-white' : 'text-slate-700 hover:bg-slate-100'}`}>일반</button>
+        <button type="button" onClick={() => setMapMode('satellite')} className={`px-2.5 py-1 text-[10px] font-extrabold transition ${mapMode === 'satellite' ? 'bg-orange-500 text-white' : 'text-slate-700 hover:bg-slate-100'}`}>위성</button>
       </div>
 
-      <svg viewBox="0 0 360 180" preserveAspectRatio="xMidYMid slice" className="relative z-10 w-full h-full pointer-events-none">
+      {/* 우측 중앙: 확대(+) / 축소(-) / 경로 중앙 복귀 컨트롤 */}
+      {!compact && (
+        <div
+          onMouseDown={(e) => e.stopPropagation()}
+          onTouchStart={(e) => e.stopPropagation()}
+          className="absolute right-2.5 top-1/2 -translate-y-1/2 z-20 flex flex-col rounded-xl overflow-hidden shadow-md border border-slate-300/80 bg-white/95 backdrop-blur-xs divide-y divide-slate-200"
+        >
+          <button
+            type="button"
+            onClick={() => { onManualZoom?.(); setZoom((z) => Math.min(18, z + 1)); }}
+            aria-label="지도 확대"
+            className="p-2 text-slate-700 hover:bg-slate-100 active:bg-slate-200 transition"
+          >
+            <ZoomIn className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => { onManualZoom?.(); setZoom((z) => Math.max(10, z - 1)); }}
+            aria-label="지도 축소"
+            className="p-2 text-slate-700 hover:bg-slate-100 active:bg-slate-200 transition"
+          >
+            <ZoomOut className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={onResetView}
+            aria-label="경로 중심으로 이동"
+            className="p-2 text-orange-600 hover:bg-orange-50 active:bg-orange-100 transition"
+          >
+            <LocateFixed className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      <svg viewBox={`0 0 ${viewW} ${viewH}`} preserveAspectRatio="xMidYMid slice" className="relative z-10 w-full h-full pointer-events-none">
         <defs>
-          <linearGradient id="fitnessRouteGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+          <linearGradient id={`fitnessRouteGrad-${isFullscreen ? 'full' : 'card'}`} x1="0%" y1="0%" x2="100%" y2="0%">
             <stop offset="0%" stopColor="#10B981" />
             <stop offset="50%" stopColor="#F59E0B" />
             <stop offset="100%" stopColor="#EF4444" />
           </linearGradient>
         </defs>
-        <polyline fill="none" stroke={mapMode === 'satellite' || darkMode ? '#0F172A' : '#FFFFFF'} strokeWidth="7.5" strokeLinecap="round" strokeLinejoin="round" strokeOpacity="0.92" points={polylineStr} />
-        <polyline fill="none" stroke="url(#fitnessRouteGrad)" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round" points={polylineStr} />
+        <polyline fill="none" stroke={mapMode === 'satellite' || darkMode ? '#0F172A' : '#FFFFFF'} strokeWidth={isFullscreen ? '8.5' : '7.5'} strokeLinecap="round" strokeLinejoin="round" strokeOpacity="0.92" points={polylineStr} />
+        <polyline fill="none" stroke={`url(#fitnessRouteGrad-${isFullscreen ? 'full' : 'card'})`} strokeWidth={isFullscreen ? '5.2' : '4.5'} strokeLinecap="round" strokeLinejoin="round" points={polylineStr} />
         {startPt && <g><circle cx={startPt.x} cy={startPt.y} r="6.5" fill="#FFFFFF" /><circle cx={startPt.x} cy={startPt.y} r="4.5" fill="#10B981" /></g>}
         {endPt && <g><circle cx={endPt.x} cy={endPt.y} r="7.5" fill="#FFFFFF" /><circle cx={endPt.x} cy={endPt.y} r="5" fill="#EF4444" /></g>}
       </svg>
 
       {!compact && (
-        <div className="absolute bottom-2 left-2.5 right-2.5 z-20 flex items-center justify-between text-[10px] font-bold px-2.5 py-1 rounded-lg bg-slate-900/85 backdrop-blur-xs text-slate-100 shadow-xs border border-slate-700/70">
+        <div className="absolute bottom-2.5 left-2.5 right-2.5 z-20 flex items-center justify-between text-[10px] font-bold px-2.5 py-1.5 rounded-lg bg-slate-900/85 backdrop-blur-xs text-slate-100 shadow-xs border border-slate-700/70 pointer-events-none">
           <span className="flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block" /> 출발
             <span className="w-2 h-2 rounded-full bg-rose-500 inline-block ml-1.5" /> 도착
           </span>
-          <span className="text-slate-300">V-World · {mapMode === 'satellite' ? '위성' : '등산로 지도'}</span>
+          <span className="text-slate-300">
+            배율 {zoom}x · {isFullscreen ? '두 손가락 확대축소 · 드래그 이동' : '두 손가락 확대축소 · 터치 시 크게 보기'}
+          </span>
         </div>
       )}
     </div>
+  );
+}
+
+function GpsRouteMapCanvas({ track, height = 165, compact = false, darkMode = false }) {
+  const [mapMode, setMapMode] = useState('base');
+  const [isFullscreen, setIsFullscreen] = useState(false);
+
+  const points = useMemo(
+    () =>
+      track && track.length > 1
+        ? track
+        : [
+            { lat: 37.5528, lng: 126.9812, ele: 95 },
+            { lat: 37.5542, lng: 126.9845, ele: 145 },
+            { lat: 37.5521, lng: 126.9888, ele: 215 },
+            { lat: 37.5495, lng: 126.9918, ele: 180 },
+            { lat: 37.5504, lng: 126.9862, ele: 120 },
+          ],
+    [track]
+  );
+
+  const fitZoom = useMemo(() => {
+    const lats = points.map((p) => p.lat);
+    const lngs = points.map((p) => p.lng);
+    const span = Math.max(Math.max(...lats) - Math.min(...lats), Math.max(...lngs) - Math.min(...lngs), 0.0025);
+    if (span > 0.16) return 10;
+    if (span > 0.08) return 11;
+    if (span > 0.04) return 12;
+    if (span > 0.02) return 13;
+    if (span > 0.009) return 14;
+    if (span > 0.004) return 15;
+    return 16;
+  }, [points]);
+
+  const [zoom, setZoom] = useState(fitZoom);
+  const [panOffset, setPanOffset] = useState({ x: 0, y: 0 });
+  const [userOverrodeZoom, setUserOverrodeZoom] = useState(false);
+
+  useEffect(() => {
+    if (!track || track.length <= 1) {
+      setUserOverrodeZoom(false);
+    }
+  }, [track]);
+
+  useEffect(() => {
+    if (!userOverrodeZoom) {
+      setZoom(fitZoom);
+      setPanOffset({ x: 0, y: 0 });
+    }
+  }, [fitZoom, userOverrodeZoom]);
+
+  const handleResetView = () => {
+    setUserOverrodeZoom(false);
+    setZoom(fitZoom);
+    setPanOffset({ x: 0, y: 0 });
+  };
+
+  return (
+    <>
+      <InteractiveMapViewport
+        points={points}
+        mapMode={mapMode}
+        setMapMode={setMapMode}
+        zoom={zoom}
+        setZoom={setZoom}
+        onManualZoom={() => setUserOverrodeZoom(true)}
+        panOffset={panOffset}
+        setPanOffset={setPanOffset}
+        onResetView={handleResetView}
+        onOpenFullscreen={() => setIsFullscreen(true)}
+        height={height}
+        compact={compact}
+        darkMode={darkMode}
+      />
+
+      {isFullscreen && (
+        <div className="fixed inset-0 z-50 bg-slate-950 flex flex-col">
+          <InteractiveMapViewport
+            points={points}
+            mapMode={mapMode}
+            setMapMode={setMapMode}
+            zoom={zoom}
+            setZoom={setZoom}
+            onManualZoom={() => setUserOverrodeZoom(true)}
+            panOffset={panOffset}
+            setPanOffset={setPanOffset}
+            onResetView={handleResetView}
+            onCloseFullscreen={() => setIsFullscreen(false)}
+            isFullscreen
+            darkMode={darkMode}
+          />
+        </div>
+      )}
+    </>
   );
 }
 
@@ -861,6 +1128,7 @@ export default function App() {
   const [authLoading, setAuthLoading] = useState(false);
   const [accountConfirmAction, setAccountConfirmAction] = useState(null);
   const [resetConfirmStep, setResetConfirmStep] = useState(1);
+  const [deleteAccountStep, setDeleteAccountStep] = useState(1);
   const [accountActionLoading, setAccountActionLoading] = useState(false);
 
   const [workouts, setWorkouts] = useState([]);
@@ -1272,12 +1540,13 @@ export default function App() {
       wSnap.forEach((d) => batch.delete(d.ref)); rSnap.forEach((d) => batch.delete(d.ref));
       await batch.commit();
       await deleteUser(firebaseUser); await signInAnonymously(auth);
-      setAccountConfirmAction(null); setShowAuthModal(false);
+      setAccountConfirmAction(null); setDeleteAccountStep(1); setShowAuthModal(false);
       showToast('회원 탈퇴가 완료되었습니다.');
     } catch (err) {
       if (err?.code === 'auth/requires-recent-login') setAuthError('보안을 위해 재로그인이 필요합니다. 로그아웃 후 다시 로그인한 뒤 회원 탈퇴를 진행해 주세요.');
       else setAuthError('회원 탈퇴 처리 중 오류가 발생했습니다.');
       setAccountConfirmAction(null);
+      setDeleteAccountStep(1);
     } finally { setAccountActionLoading(false); }
   };
 
@@ -1703,7 +1972,7 @@ export default function App() {
         <header className={`sticky top-0 z-30 backdrop-blur-md border-b px-4 py-3 flex items-center justify-between transition-colors ${darkMode ? 'bg-slate-900/95 border-slate-800' : 'bg-white/95 border-slate-100'}`}>
           <button
             type="button"
-            onClick={() => { setShowAuthModal(false); setAccountConfirmAction(null); setResetConfirmStep(1); setAuthError(''); }}
+            onClick={() => { setShowAuthModal(false); setAccountConfirmAction(null); setResetConfirmStep(1); setDeleteAccountStep(1); setAuthError(''); }}
             className={`inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-xl border transition ${darkMode ? 'border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700' : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'}`}
           >
             <ArrowLeft className="w-3.5 h-3.5" />
@@ -1772,17 +2041,30 @@ export default function App() {
                 )}
 
                 {accountConfirmAction === 'deleteAccount' && (
-                  <div className={`p-4 rounded-2xl border space-y-3 ${darkMode ? 'bg-rose-950/40 border-rose-800/70' : 'bg-rose-50 border-rose-200'}`}>
+                  <div className={`p-4 rounded-2xl border space-y-3 ${deleteAccountStep === 2 ? (darkMode ? 'bg-rose-950/60 border-rose-700' : 'bg-rose-100/80 border-rose-400') : (darkMode ? 'bg-rose-950/40 border-rose-800/70' : 'bg-rose-50 border-rose-200')}`}>
                     <div className="flex items-start gap-2.5">
                       <AlertTriangle className="w-5 h-5 text-rose-500 shrink-0 mt-0.5" />
                       <div className="space-y-1">
-                        <h4 className={`text-xs font-extrabold ${darkMode ? 'text-rose-300' : 'text-rose-700'}`}>정말 회원 탈퇴를 진행할까요?</h4>
-                        <p className={`text-[11px] leading-relaxed ${darkMode ? 'text-slate-300' : 'text-slate-600'}`}>회원 탈퇴 시 <strong>계정과 모든 데이터가 즉시 영구 삭제</strong>되며 복구할 수 없습니다.</p>
+                        {deleteAccountStep === 1 ? (
+                          <>
+                            <h4 className={`text-xs font-extrabold ${darkMode ? 'text-rose-300' : 'text-rose-700'}`}>정말 회원 탈퇴를 진행할까요? (1/2)</h4>
+                            <p className={`text-[11px] leading-relaxed ${darkMode ? 'text-slate-300' : 'text-slate-600'}`}>회원 탈퇴 시 <strong>계정({firebaseUser.email})과 모든 운동 기록·루틴</strong>이 삭제됩니다.</p>
+                          </>
+                        ) : (
+                          <>
+                            <h4 className={`text-xs font-extrabold ${darkMode ? 'text-rose-200' : 'text-rose-800'}`}>마지막 확인: 계정을 영구 삭제할까요? (2/2)</h4>
+                            <p className={`text-[11px] leading-relaxed ${darkMode ? 'text-slate-300' : 'text-slate-700'}`}>탈퇴가 완료되면 <strong>계정과 저장된 모든 데이터가 즉시 영구 소멸</strong>되며 절대 복구할 수 없습니다.</p>
+                          </>
+                        )}
                       </div>
                     </div>
                     <div className="grid grid-cols-2 gap-2 pt-1">
-                      <button type="button" disabled={accountActionLoading} onClick={() => setAccountConfirmAction(null)} className={`py-2.5 rounded-xl border text-xs font-extrabold ${darkMode ? 'bg-slate-900 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-700'}`}>취소</button>
-                      <button type="button" disabled={accountActionLoading} onClick={handleDeleteUserAccount} className="py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold">{accountActionLoading ? '탈퇴 처리 중...' : '예, 회원 탈퇴'}</button>
+                      <button type="button" disabled={accountActionLoading} onClick={() => { setAccountConfirmAction(null); setDeleteAccountStep(1); }} className={`py-2.5 rounded-xl border text-xs font-extrabold ${darkMode ? 'bg-slate-900 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-700'}`}>취소</button>
+                      {deleteAccountStep === 1 ? (
+                        <button type="button" onClick={() => setDeleteAccountStep(2)} className="py-2.5 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-xs font-extrabold">다음 (최종 확인)</button>
+                      ) : (
+                        <button type="button" disabled={accountActionLoading} onClick={handleDeleteUserAccount} className="py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold">{accountActionLoading ? '탈퇴 처리 중...' : '예, 영구 탈퇴'}</button>
+                      )}
                     </div>
                   </div>
                 )}
@@ -1795,7 +2077,7 @@ export default function App() {
                       <button type="button" onClick={() => { setAuthError(''); setResetConfirmStep(1); setAccountConfirmAction('resetData'); }} className={`w-full py-3 px-4 rounded-2xl border text-left flex items-center justify-between transition ${darkMode ? 'bg-slate-800/60 border-slate-700 hover:bg-amber-950/30 text-amber-300' : 'bg-amber-50/60 border-amber-200/80 hover:bg-amber-50 text-amber-800'}`}>
                         <div className="flex items-center gap-2.5"><DatabaseZap className="w-4 h-4 text-amber-500 shrink-0" /><div><div className="text-xs font-extrabold">지금까지 올린 정보 모두 삭제</div><div className="text-[10px] opacity-75">계정은 유지하고 운동 기록과 커스텀 루틴만 초기화</div></div></div>
                       </button>
-                      <button type="button" onClick={() => { setAuthError(''); setAccountConfirmAction('deleteAccount'); }} className={`w-full py-3 px-4 rounded-2xl border text-left flex items-center justify-between transition ${darkMode ? 'bg-slate-800/60 border-slate-700 hover:bg-rose-950/30 text-rose-400' : 'bg-rose-50/60 border-rose-200/80 hover:bg-rose-50 text-rose-700'}`}>
+                      <button type="button" onClick={() => { setAuthError(''); setDeleteAccountStep(1); setAccountConfirmAction('deleteAccount'); }} className={`w-full py-3 px-4 rounded-2xl border text-left flex items-center justify-between transition ${darkMode ? 'bg-slate-800/60 border-slate-700 hover:bg-rose-950/30 text-rose-400' : 'bg-rose-50/60 border-rose-200/80 hover:bg-rose-50 text-rose-700'}`}>
                         <div className="flex items-center gap-2.5"><UserX className="w-4 h-4 text-rose-500 shrink-0" /><div><div className="text-xs font-extrabold">회원 탈퇴</div><div className="text-[10px] opacity-75">계정 및 모든 클라우드 데이터를 영구 삭제</div></div></div>
                       </button>
                     </div>
