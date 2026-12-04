@@ -526,16 +526,18 @@ function InteractiveMapViewport({
   const centerTile = latLngToTile(centerLat, centerLng, zoom);
   const centerPxInfo = latLngToPixelInTile(centerLat, centerLng, zoom);
 
-  const tileRangeX = isFullscreen ? 2 : 1;
-  const tileRangeY = isFullscreen ? 2 : 1;
+  const shiftTilesX = Math.round(panOffset.x / 256);
+  const shiftTilesY = Math.round(panOffset.y / 256);
+  const tileRangeX = isFullscreen ? 3 : 2;
+  const tileRangeY = isFullscreen ? 3 : 2;
 
   const tiles = [];
-  for (let dx = -tileRangeX; dx <= tileRangeX; dx++) {
-    for (let dy = -tileRangeY; dy <= tileRangeY; dy++) {
+  for (let dx = -tileRangeX - shiftTilesX; dx <= tileRangeX - shiftTilesX; dx++) {
+    for (let dy = -tileRangeY - shiftTilesY; dy <= tileRangeY - shiftTilesY; dy++) {
       const tx = centerTile.x + dx;
       const ty = centerTile.y + dy;
-      const left = halfW + dx * 256 - centerPxInfo.px + panOffset.x;
-      const top = halfH + dy * 256 - centerPxInfo.py + panOffset.y;
+      const left = halfW + dx * 256 - centerPxInfo.px;
+      const top = halfH + dy * 256 - centerPxInfo.py;
       const vworldBaseLayer = mapMode === 'satellite' ? 'Satellite' : darkMode ? 'midnight' : 'Base';
       const vworldExt = mapMode === 'satellite' ? 'jpeg' : 'png';
       const vworldUrl = `https://api.vworld.kr/req/wmts/1.0.0/${VWORLD_API_KEY}/${vworldBaseLayer}/${zoom}/${ty}/${tx}.${vworldExt}`;
@@ -558,8 +560,8 @@ function InteractiveMapViewport({
   const svgPoints = points.map((p) => {
     const info = latLngToPixelInTile(p.lat, p.lng, zoom);
     return {
-      x: halfW + (info.tileX - centerTile.x) * 256 + (info.px - centerPxInfo.px) + panOffset.x,
-      y: halfH + (info.tileY - centerTile.y) * 256 + (info.py - centerPxInfo.py) + panOffset.y,
+      x: halfW + (info.tileX - centerTile.x) * 256 + (info.px - centerPxInfo.px),
+      y: halfH + (info.tileY - centerTile.y) * 256 + (info.py - centerPxInfo.py),
     };
   });
 
@@ -652,13 +654,13 @@ function InteractiveMapViewport({
       style={isFullscreen ? undefined : { height }}
     >
       <div
-        className="absolute inset-0 pointer-events-none"
+        className="absolute pointer-events-none"
         style={{
           width: viewW,
           height: viewH,
           left: '50%',
           top: '50%',
-          transform: 'translate(-50%, -50%)',
+          transform: `translate(calc(-50% + ${panOffset.x}px), calc(-50% + ${panOffset.y}px))`,
         }}
       >
         {tiles.map((t) => (
@@ -677,6 +679,25 @@ function InteractiveMapViewport({
             )}
           </React.Fragment>
         ))}
+
+        <svg
+          width={viewW}
+          height={viewH}
+          viewBox={`0 0 ${viewW} ${viewH}`}
+          className="absolute inset-0 z-10 pointer-events-none overflow-visible"
+        >
+          <defs>
+            <linearGradient id={`fitnessRouteGrad-${isFullscreen ? 'full' : 'card'}`} x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#10B981" />
+              <stop offset="50%" stopColor="#F59E0B" />
+              <stop offset="100%" stopColor="#EF4444" />
+            </linearGradient>
+          </defs>
+          <polyline fill="none" stroke={mapMode === 'satellite' || darkMode ? '#0F172A' : '#FFFFFF'} strokeWidth={isFullscreen ? '8.5' : '7.5'} strokeLinecap="round" strokeLinejoin="round" strokeOpacity="0.92" points={polylineStr} />
+          <polyline fill="none" stroke={`url(#fitnessRouteGrad-${isFullscreen ? 'full' : 'card'})`} strokeWidth={isFullscreen ? '5.2' : '4.5'} strokeLinecap="round" strokeLinejoin="round" points={polylineStr} />
+          {startPt && <g><circle cx={startPt.x} cy={startPt.y} r="6.5" fill="#FFFFFF" /><circle cx={startPt.x} cy={startPt.y} r="4.5" fill="#10B981" /></g>}
+          {endPt && <g><circle cx={endPt.x} cy={endPt.y} r="7.5" fill="#FFFFFF" /><circle cx={endPt.x} cy={endPt.y} r="5" fill="#EF4444" /></g>}
+        </svg>
       </div>
 
       {/* 상단 좌측: 전체화면 / 닫기 버튼 */}
@@ -751,20 +772,6 @@ function InteractiveMapViewport({
           </button>
         </div>
       )}
-
-      <svg viewBox={`0 0 ${viewW} ${viewH}`} preserveAspectRatio="xMidYMid slice" className="relative z-10 w-full h-full pointer-events-none">
-        <defs>
-          <linearGradient id={`fitnessRouteGrad-${isFullscreen ? 'full' : 'card'}`} x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%" stopColor="#10B981" />
-            <stop offset="50%" stopColor="#F59E0B" />
-            <stop offset="100%" stopColor="#EF4444" />
-          </linearGradient>
-        </defs>
-        <polyline fill="none" stroke={mapMode === 'satellite' || darkMode ? '#0F172A' : '#FFFFFF'} strokeWidth={isFullscreen ? '8.5' : '7.5'} strokeLinecap="round" strokeLinejoin="round" strokeOpacity="0.92" points={polylineStr} />
-        <polyline fill="none" stroke={`url(#fitnessRouteGrad-${isFullscreen ? 'full' : 'card'})`} strokeWidth={isFullscreen ? '5.2' : '4.5'} strokeLinecap="round" strokeLinejoin="round" points={polylineStr} />
-        {startPt && <g><circle cx={startPt.x} cy={startPt.y} r="6.5" fill="#FFFFFF" /><circle cx={startPt.x} cy={startPt.y} r="4.5" fill="#10B981" /></g>}
-        {endPt && <g><circle cx={endPt.x} cy={endPt.y} r="7.5" fill="#FFFFFF" /><circle cx={endPt.x} cy={endPt.y} r="5" fill="#EF4444" /></g>}
-      </svg>
 
       {!compact && (
         <div className="absolute bottom-2.5 left-2.5 right-2.5 z-20 flex items-center justify-between text-[10px] font-bold px-2.5 py-1.5 rounded-lg bg-slate-900/85 backdrop-blur-xs text-slate-100 shadow-xs border border-slate-700/70 pointer-events-none">
