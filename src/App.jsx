@@ -508,6 +508,7 @@ function InteractiveMapViewport({
   height = 165,
   compact = false,
   darkMode = false,
+  highlightIndex = null,
 }) {
   const hasValidVworldKey = VWORLD_API_KEY && VWORLD_API_KEY !== 'YOUR_VWORLD_API_KEY';
   const dragStateRef = useRef({ dragging: false, startX: 0, startY: 0, origX: 0, origY: 0, moved: false });
@@ -568,6 +569,8 @@ function InteractiveMapViewport({
   const polylineStr = svgPoints.map((pt) => `${pt.x.toFixed(1)},${pt.y.toFixed(1)}`).join(' ');
   const startPt = svgPoints[0];
   const endPt = svgPoints[svgPoints.length - 1];
+  const highlightPt =
+    typeof highlightIndex === 'number' && svgPoints[highlightIndex] ? svgPoints[highlightIndex] : null;
 
   const getTouchDistance = (t1, t2) => Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
 
@@ -697,6 +700,13 @@ function InteractiveMapViewport({
           <polyline fill="none" stroke={`url(#fitnessRouteGrad-${isFullscreen ? 'full' : 'card'})`} strokeWidth={isFullscreen ? '5.2' : '4.5'} strokeLinecap="round" strokeLinejoin="round" points={polylineStr} />
           {startPt && <g><circle cx={startPt.x} cy={startPt.y} r="6.5" fill="#FFFFFF" /><circle cx={startPt.x} cy={startPt.y} r="4.5" fill="#10B981" /></g>}
           {endPt && <g><circle cx={endPt.x} cy={endPt.y} r="7.5" fill="#FFFFFF" /><circle cx={endPt.x} cy={endPt.y} r="5" fill="#EF4444" /></g>}
+          {highlightPt && (
+            <g>
+              <circle cx={highlightPt.x} cy={highlightPt.y} r="11" fill="#3B82F6" fillOpacity="0.28" />
+              <circle cx={highlightPt.x} cy={highlightPt.y} r="6.5" fill="#FFFFFF" />
+              <circle cx={highlightPt.x} cy={highlightPt.y} r="4.5" fill="#2563EB" />
+            </g>
+          )}
         </svg>
       </div>
 
@@ -788,7 +798,7 @@ function InteractiveMapViewport({
   );
 }
 
-function GpsRouteMapCanvas({ track, height = 165, compact = false, darkMode = false }) {
+function GpsRouteMapCanvas({ track, height = 165, compact = false, darkMode = false, highlightIndex = null }) {
   const [mapMode, setMapMode] = useState('base');
   const [isFullscreen, setIsFullscreen] = useState(false);
 
@@ -858,6 +868,7 @@ function GpsRouteMapCanvas({ track, height = 165, compact = false, darkMode = fa
         height={height}
         compact={compact}
         darkMode={darkMode}
+        highlightIndex={highlightIndex}
       />
 
       {isFullscreen && (
@@ -875,6 +886,7 @@ function GpsRouteMapCanvas({ track, height = 165, compact = false, darkMode = fa
             onCloseFullscreen={() => setIsFullscreen(false)}
             isFullscreen
             darkMode={darkMode}
+            highlightIndex={highlightIndex}
           />
         </div>
       )}
@@ -882,7 +894,487 @@ function GpsRouteMapCanvas({ track, height = 165, compact = false, darkMode = fa
   );
 }
 
-function HikingElevationChart({ track, elevationGain = 150, darkCard = false }) {
+function buildHikingSeries(track, elevationGain = 150, duration = 60, distance = 5.0) {
+  const totalMins = Math.max(1, Number(duration) || 60);
+  const totalDist = Math.max(0.1, Number(distance) || 5.0);
+
+  let rawPts = [];
+  if (track && track.length >= 2 && track.some((p) => typeof p.ele === 'number')) {
+    rawPts = track.map((p) => ({
+      lat: p.lat,
+      lng: p.lng,
+      ele: Math.round(Number(p.ele) || 80),
+      ts: p.ts || null,
+    }));
+  } else {
+    const base = 60;
+    const peak = base + Math.max(Number(elevationGain) || 120, 40);
+    const ratios = [0, 0.28, 0.62, 0.92, 1.0, 0.72, 0.42, 0.12];
+    rawPts = ratios.map((r, i) => ({
+      lat: 37.55 + i * 0.0012,
+      lng: 126.98 + i * 0.0015,
+      ele: Math.round(base + (peak - base) * r),
+      ts: null,
+    }));
+  }
+
+  const hasValidTs =
+    rawPts.length >= 2 &&
+    rawPts.every((p) => typeof p.ts === 'number') &&
+    rawPts[rawPts.length - 1].ts > rawPts[0].ts;
+
+  const rawDists = [0];
+  for (let i = 1; i < rawPts.length; i++) {
+    const d = haversineKm(rawPts[i - 1], rawPts[i]);
+    rawDists.push(rawDists[i - 1] + d);
+  }
+  const geoTotal = rawDists[rawDists.length - 1];
+
+  const series = rawPts.map((pt, i) => {
+    const cumDist =
+      geoTotal > 0.02
+        ? Number(((rawDists[i] / geoTotal) * totalDist).toFixed(3))
+        : Number(((i / Math.max(1, rawPts.length - 1)) * totalDist).toFixed(3));
+
+    let elapsedMin = 0;
+    if (hasValidTs) {
+      elapsedMin = (pt.ts - rawPts[0].ts) / 60000;
+    } else if (i > 0) {
+      // 타임스탬프가 없는 기존 기록은 오르막 경사가 급할수록 시간이 더 걸리도록 현실적으로 배분
+      const prev = rawPts[i - 1];
+      const segDist = Math.max(0.02, cumDist - (i === 1 ? 0 : (geoTotal > 0.02 ? (rawDists[i - 1] / geoTotal) * totalDist : ((i - 1) / Math.max(1, rawPts.length - 1)) * totalDist)));
+      const dEle = pt.ele - prev.ele;
+      const slopeWeight = dEle > 0 ? 1 + Math.min(1.6, (dEle / (segDist * 1000)) * 6) : 0.85;
+      pt._weight = segDist * slopeWeight;
+    }
+    return { ...pt, idx: i, cumDist, elapsedMin };
+  });
+
+  if (!hasValidTs) {
+    const sumW = series.reduce((acc, s, idx) => acc + (idx === 0 ? 0 : s._weight || 1), 0) || 1;
+    let accMin = 0;
+    for (let i = 1; i < series.length; i++) {
+      accMin += ((series[i]._weight || 1) / sumW) * totalMins;
+      series[i].elapsedMin = accMin;
+    }
+  }
+
+  // 구간별 순간 속도 & 경사도 계산
+  return series.map((pt, i) => {
+    if (i === 0) {
+      const next = series[1] || pt;
+      const dtH = Math.max(1 / 60, (next.elapsedMin - pt.elapsedMin) / 60);
+      const dd = Math.max(0, next.cumDist - pt.cumDist);
+      const speedKmh = Number(Math.min(15, dd / dtH).toFixed(1));
+      const slopePct = dd > 0.005 ? Math.round(((next.ele - pt.ele) / (dd * 1000)) * 100) : 0;
+      return { ...pt, speedKmh, slopePct };
+    }
+    const prev = series[i - 1];
+    const dtH = Math.max(1 / 60, (pt.elapsedMin - prev.elapsedMin) / 60);
+    const dd = Math.max(0, pt.cumDist - prev.cumDist);
+    const speedKmh = Number(Math.min(15, dd / dtH).toFixed(1));
+    const slopePct = dd > 0.005 ? Math.round(((pt.ele - prev.ele) / (dd * 1000)) * 100) : 0;
+    return { ...pt, speedKmh, slopePct };
+  });
+}
+
+function HikingElevationDetailModal({ workout, track, elevationGain, duration, distance, courseName, onClose, darkMode = false }) {
+  const [timeIntervalMin, setTimeIntervalMin] = useState(10); // 10 | 30 | 60
+  const [scrubIdx, setScrubIdx] = useState(null);
+  const svgRef = useRef(null);
+
+  const effTrack = workout?.gpsTrack ?? track;
+  const effEle = workout?.elevationGain ?? elevationGain ?? 150;
+  const effDur = Math.max(1, Number(workout?.duration ?? duration) || 60);
+  const effDist = Math.max(0.1, Number(workout?.distance ?? distance) || 5.0);
+  const titleName = workout?.course || courseName || '하이킹 상세 고도 분석';
+
+  const series = useMemo(
+    () => buildHikingSeries(effTrack, effEle, effDur, effDist),
+    [effTrack, effEle, effDur, effDist]
+  );
+
+  const summary = useMemo(() => {
+    let ascent = 0;
+    let descent = 0;
+    let maxSlope = 0;
+    let movingMin = 0;
+
+    for (let i = 1; i < series.length; i++) {
+      const dEle = series[i].ele - series[i - 1].ele;
+      if (dEle > 0) ascent += dEle;
+      else descent += Math.abs(dEle);
+      if (series[i].slopePct > maxSlope) maxSlope = series[i].slopePct;
+
+      const dt = Math.max(0, series[i].elapsedMin - series[i - 1].elapsedMin);
+      if (series[i].speedKmh >= 0.8) movingMin += dt;
+    }
+
+    const totalMin = Math.max(1, series[series.length - 1]?.elapsedMin || effDur);
+    const cleanMovingMin = Math.max(1, Math.min(totalMin, Math.round(movingMin || totalMin * 0.85)));
+    const restMin = Math.max(0, Math.round(totalMin) - cleanMovingMin);
+    const avgSpeed = Number((effDist / (totalMin / 60)).toFixed(1));
+    const movingSpeed = Number((effDist / (cleanMovingMin / 60)).toFixed(1));
+    const paceMinPerKm = effDist > 0 ? totalMin / effDist : 0;
+    const paceM = Math.floor(paceMinPerKm);
+    const paceS = Math.round((paceMinPerKm - paceM) * 60);
+    const estCalories = Math.round(effDist * 62 + ascent * 0.45 + cleanMovingMin * 3.2);
+
+    return {
+      minEle: Math.min(...series.map((s) => s.ele)),
+      maxEle: Math.max(...series.map((s) => s.ele)),
+      ascent: Math.round(ascent),
+      descent: Math.round(descent),
+      maxSlope: Math.min(65, maxSlope),
+      totalMin: Math.round(totalMin),
+      movingMin: cleanMovingMin,
+      restMin,
+      avgSpeed,
+      movingSpeed,
+      paceLabel: `${paceM}'${String(paceS).padStart(2, '0')}"/km`,
+      estCalories,
+    };
+  }, [series, effDur, effDist]);
+
+  // 선택한 시간 간격(10분/30분/1시간)별 구간 속도 & 거리 계산
+  const timeBucketStats = useMemo(() => {
+    const totalMin = summary.totalMin;
+    const bucketCount = Math.max(1, Math.ceil(totalMin / timeIntervalMin));
+    const buckets = [];
+
+    const interpAtTime = (tMin) => {
+      if (tMin <= 0) return series[0];
+      const last = series[series.length - 1];
+      if (tMin >= last.elapsedMin) return last;
+      for (let i = 1; i < series.length; i++) {
+        if (series[i].elapsedMin >= tMin) {
+          const p0 = series[i - 1];
+          const p1 = series[i];
+          const span = p1.elapsedMin - p0.elapsedMin || 1;
+          const r = (tMin - p0.elapsedMin) / span;
+          return {
+            cumDist: p0.cumDist + (p1.cumDist - p0.cumDist) * r,
+            ele: Math.round(p0.ele + (p1.ele - p0.ele) * r),
+          };
+        }
+      }
+      return last;
+    };
+
+    for (let b = 0; b < bucketCount; b++) {
+      const startM = b * timeIntervalMin;
+      const endM = Math.min(totalMin, (b + 1) * timeIntervalMin);
+      const durM = Math.max(1, endM - startM);
+      const s0 = interpAtTime(startM);
+      const s1 = interpAtTime(endM);
+      const segDist = Math.max(0, Number((s1.cumDist - s0.cumDist).toFixed(2)));
+      const segSpeed = Number((segDist / (durM / 60)).toFixed(1));
+      const dEle = s1.ele - s0.ele;
+      buckets.push({
+        label: `${startM}~${endM}분`,
+        durM,
+        segDist,
+        segSpeed,
+        dEle,
+      });
+    }
+    return buckets;
+  }, [series, summary.totalMin, timeIntervalMin]);
+
+  // 1km 단위 스플릿 테이블
+  const kmSplits = useMemo(() => {
+    const totalKm = Math.floor(effDist);
+    if (totalKm < 1) return [];
+    const splits = [];
+    const interpAtDist = (targetKm) => {
+      if (targetKm <= 0) return series[0];
+      const last = series[series.length - 1];
+      if (targetKm >= last.cumDist) return last;
+      for (let i = 1; i < series.length; i++) {
+        if (series[i].cumDist >= targetKm) {
+          const p0 = series[i - 1];
+          const p1 = series[i];
+          const span = p1.cumDist - p0.cumDist || 0.001;
+          const r = (targetKm - p0.cumDist) / span;
+          return {
+            elapsedMin: p0.elapsedMin + (p1.elapsedMin - p0.elapsedMin) * r,
+            ele: Math.round(p0.ele + (p1.ele - p0.ele) * r),
+          };
+        }
+      }
+      return last;
+    };
+
+    for (let k = 1; k <= totalKm; k++) {
+      const pStart = interpAtDist(k - 1);
+      const pEnd = interpAtDist(k);
+      const splitMin = Math.max(1, Math.round(pEnd.elapsedMin - pStart.elapsedMin));
+      const splitSpeed = Number((1 / (splitMin / 60)).toFixed(1));
+      const dEle = pEnd.ele - pStart.ele;
+      splits.push({ km: k, splitMin, splitSpeed, dEle });
+    }
+    return splits;
+  }, [series, effDist]);
+
+  // 시간 비례 SVG 그래프 좌표 계산
+  const W = 340;
+  const H = 148;
+  const padL = 32;
+  const padR = 14;
+  const padT = 20;
+  const padB = 26;
+  const plotW = W - padL - padR;
+  const plotH = H - padT - padB;
+  const maxTime = Math.max(1, series[series.length - 1]?.elapsedMin || effDur);
+  const eleRange = summary.maxEle - summary.minEle || 1;
+
+  const chartPts = series.map((s) => ({
+    ...s,
+    x: padL + (s.elapsedMin / maxTime) * plotW,
+    y: padT + plotH - ((s.ele - summary.minEle) / eleRange) * plotH,
+  }));
+
+  const linePath = chartPts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+  const areaPath = `${chartPts[0].x.toFixed(1)},${padT + plotH} ${linePath} ${chartPts[chartPts.length - 1].x.toFixed(1)},${padT + plotH}`;
+
+  // X축 시간 눈금 (선택한 10분/30분/1시간 간격 기준)
+  const xTicks = [];
+  for (let t = 0; t <= maxTime; t += timeIntervalMin) {
+    xTicks.push({
+      min: t,
+      x: padL + (t / maxTime) * plotW,
+      label: timeIntervalMin === 60 ? `${t / 60}시간` : `${t}분`,
+    });
+  }
+
+  const activePoint =
+    typeof scrubIdx === 'number' && chartPts[scrubIdx]
+      ? chartPts[scrubIdx]
+      : chartPts.reduce((best, cur) => (cur.ele > best.ele ? cur : best), chartPts[0]);
+
+  const handleScrub = (clientX) => {
+    if (!svgRef.current) return;
+    const rect = svgRef.current.getBoundingClientRect();
+    const relX = ((clientX - rect.left) / rect.width) * W;
+    let nearest = 0;
+    let bestDiff = Infinity;
+    chartPts.forEach((p, idx) => {
+      const diff = Math.abs(p.x - relX);
+      if (diff < bestDiff) {
+        bestDiff = diff;
+        nearest = idx;
+      }
+    });
+    setScrubIdx(nearest);
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+      <div
+        className={`w-full max-w-xl rounded-t-3xl sm:rounded-3xl border shadow-2xl max-h-[92vh] flex flex-col overflow-hidden ${
+          darkMode ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-900'
+        }`}
+      >
+        {/* 상단 헤더 */}
+        <div className={`px-5 py-3.5 border-b flex items-center justify-between shrink-0 ${darkMode ? 'border-slate-800' : 'border-slate-100'}`}>
+          <div className="min-w-0">
+            <span className="text-[10px] font-extrabold text-orange-500 uppercase tracking-wider">ELEVATION & PACE ANALYSIS</span>
+            <h3 className="text-base font-extrabold truncate">{titleName}</h3>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className={`p-2 rounded-xl transition ${darkMode ? 'text-slate-400 hover:bg-slate-800' : 'text-slate-400 hover:bg-slate-100'}`}
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* 스크롤 본문 */}
+        <div className="p-4 sm:p-5 overflow-y-auto space-y-4">
+          {/* 미니 지도 연동 (그래프 터치 위치 핀 표시) */}
+          {effTrack && effTrack.length > 1 && (
+            <GpsRouteMapCanvas
+              track={effTrack}
+              height={125}
+              compact
+              darkMode={darkMode}
+              highlightIndex={typeof scrubIdx === 'number' ? scrubIdx : activePoint?.idx}
+            />
+          )}
+
+          {/* 시간축 간격 선택 + 인터랙티브 시간 비례 고도 그래프 */}
+          <div className={`rounded-2xl border p-3.5 space-y-3 ${darkMode ? 'bg-slate-800/70 border-slate-700' : 'bg-orange-50/40 border-orange-200/80'}`}>
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div>
+                <div className="text-xs font-extrabold text-orange-500">시간 비례 고도 변화 그래프</div>
+                <div className="text-[10px] text-slate-400 font-medium">그래프를 좌우로 문지르면 구간별 속도와 고도가 표시됩니다</div>
+              </div>
+              <div className={`inline-flex p-0.5 rounded-xl border ${darkMode ? 'bg-slate-900 border-slate-700' : 'bg-white border-orange-200'}`}>
+                {[
+                  { min: 10, label: '10분' },
+                  { min: 30, label: '30분' },
+                  { min: 60, label: '1시간' },
+                ].map((opt) => (
+                  <button
+                    key={opt.min}
+                    type="button"
+                    onClick={() => setTimeIntervalMin(opt.min)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition ${
+                      timeIntervalMin === opt.min
+                        ? 'bg-orange-500 text-white'
+                        : darkMode
+                        ? 'text-slate-300 hover:bg-slate-800'
+                        : 'text-slate-600 hover:bg-orange-50'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* 스크러버 실시간 정보 바 */}
+            {activePoint && (
+              <div className={`grid grid-cols-4 gap-1.5 rounded-xl p-2 text-center border ${darkMode ? 'bg-slate-900/90 border-slate-700' : 'bg-white border-orange-100'}`}>
+                <div>
+                  <div className="text-[10px] text-slate-400 font-bold">경과 시간</div>
+                  <div className="text-xs font-extrabold">{Math.round(activePoint.elapsedMin)}분</div>
+                </div>
+                <div>
+                  <div className="text-[10px] text-slate-400 font-bold">해발 고도</div>
+                  <div className="text-xs font-extrabold text-orange-500">{activePoint.ele}m</div>
+                </div>
+                <div>
+                  <div className="text-[10px] text-slate-400 font-bold">구간 속도</div>
+                  <div className="text-xs font-extrabold text-blue-500">{activePoint.speedKmh}km/h</div>
+                </div>
+                <div>
+                  <div className="text-[10px] text-slate-400 font-bold">누적 거리 / 경사</div>
+                  <div className="text-xs font-extrabold">
+                    {activePoint.cumDist.toFixed(1)}km · {activePoint.slopePct > 0 ? `+${activePoint.slopePct}%` : `${activePoint.slopePct}%`}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <svg
+              ref={svgRef}
+              viewBox={`0 0 ${W} ${H}`}
+              onMouseMove={(e) => e.buttons === 1 && handleScrub(e.clientX)}
+              onMouseDown={(e) => handleScrub(e.clientX)}
+              onTouchStart={(e) => e.touches[0] && handleScrub(e.touches[0].clientX)}
+              onTouchMove={(e) => e.touches[0] && handleScrub(e.touches[0].clientX)}
+              className="w-full h-40 overflow-visible cursor-crosshair touch-none select-none"
+            >
+              <defs>
+                <linearGradient id="detailEleFill" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#F97316" stopOpacity="0.38" />
+                  <stop offset="100%" stopColor="#F97316" stopOpacity="0.02" />
+                </linearGradient>
+              </defs>
+
+              {/* Y축 고도 눈금 */}
+              {[0, 0.5, 1].map((r, i) => {
+                const y = padT + plotH - r * plotH;
+                const eleLabel = Math.round(summary.minEle + r * eleRange);
+                return (
+                  <g key={i}>
+                    <line x1={padL} y1={y} x2={W - padR} y2={y} stroke={darkMode ? '#334155' : '#FED7AA'} strokeDasharray="3 3" strokeWidth="1" />
+                    <text x={padL - 4} y={y + 3} textAnchor="end" fontSize="9" fontWeight="700" fill="#94A3B8">
+                      {eleLabel}m
+                    </text>
+                  </g>
+                );
+              })}
+
+              {/* X축 시간 눈금 */}
+              {xTicks.map((tk, idx) => (
+                <g key={idx}>
+                  <line x1={tk.x} y1={padT} x2={tk.x} y2={padT + plotH} stroke={darkMode ? '#334155' : '#FFEDD5'} strokeWidth="1" />
+                  <text x={tk.x} y={H - 6} textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#94A3B8">
+                    {tk.label}
+                  </text>
+                </g>
+              ))}
+
+              <polygon points={areaPath} fill="url(#detailEleFill)" />
+              <polyline fill="none" stroke="#F97316" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" points={linePath} />
+
+              {/* 선택된 위치 수직 가이드 & 포인트 */}
+              {activePoint && (
+                <g>
+                  <line x1={activePoint.x} y1={padT} x2={activePoint.x} y2={padT + plotH} stroke="#3B82F6" strokeWidth="1.5" strokeDasharray="3 2" />
+                  <circle cx={activePoint.x} cy={activePoint.y} r="5.5" fill="#2563EB" stroke="#FFFFFF" strokeWidth="2" />
+                </g>
+              )}
+            </svg>
+          </div>
+
+          {/* 핵심 하이킹 요약 지표 6종 */}
+          <div className="grid grid-cols-3 gap-2">
+            <div className={`rounded-2xl border p-3 ${darkMode ? 'bg-slate-800/60 border-slate-700' : 'bg-slate-50 border-slate-200/80'}`}>
+              <div className="text-[10px] font-bold text-slate-400">전체 평균 속도</div>
+              <div className="text-sm font-extrabold text-blue-500 mt-0.5">{summary.avgSpeed} km/h</div>
+              <div className="text-[10px] text-slate-400 mt-0.5">페이스 {summary.paceLabel}</div>
+            </div>
+            <div className={`rounded-2xl border p-3 ${darkMode ? 'bg-slate-800/60 border-slate-700' : 'bg-slate-50 border-slate-200/80'}`}>
+              <div className="text-[10px] font-bold text-slate-400">누적 상승 / 하강</div>
+              <div className="text-sm font-extrabold text-orange-500 mt-0.5">↑{summary.ascent}m · ↓{summary.descent}m</div>
+              <div className="text-[10px] text-slate-400 mt-0.5">최대 경사 {summary.maxSlope}%</div>
+            </div>
+            <div className={`rounded-2xl border p-3 ${darkMode ? 'bg-slate-800/60 border-slate-700' : 'bg-slate-50 border-slate-200/80'}`}>
+              <div className="text-[10px] font-bold text-slate-400">이동 / 휴식 · 칼로리</div>
+              <div className="text-sm font-extrabold text-emerald-500 mt-0.5">{summary.movingMin}분 / {summary.restMin}분</div>
+              <div className="text-[10px] text-slate-400 mt-0.5">약 {summary.estCalories.toLocaleString()} kcal</div>
+            </div>
+          </div>
+
+          {/* 선택한 시간 간격(10분/30분/1시간)별 구간 속도 표 */}
+          <div className={`rounded-2xl border p-3.5 space-y-2.5 ${darkMode ? 'bg-slate-800/40 border-slate-800' : 'bg-white border-slate-200/80'}`}>
+            <div className="flex items-center justify-between">
+              <h4 className="text-xs font-extrabold">{timeIntervalMin === 60 ? '1시간' : `${timeIntervalMin}분`} 단위 구간 속도 분석</h4>
+              <span className="text-[10px] font-bold text-slate-400">이동 속도 {summary.movingSpeed} km/h</span>
+            </div>
+            <div className="space-y-1.5">
+              {timeBucketStats.map((b, i) => (
+                <div key={i} className={`flex items-center justify-between text-xs px-3 py-2 rounded-xl ${darkMode ? 'bg-slate-800/80' : 'bg-slate-50'}`}>
+                  <span className="font-bold text-slate-400 w-20">{b.label}</span>
+                  <span className="font-extrabold">{b.segDist} km</span>
+                  <span className={`font-bold ${b.dEle >= 0 ? 'text-orange-500' : 'text-emerald-500'}`}>
+                    {b.dEle >= 0 ? `+${b.dEle}m` : `${b.dEle}m`}
+                  </span>
+                  <span className="font-extrabold text-blue-500">{b.segSpeed} km/h</span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* 1km 단위 구간 기록표 (스플릿) */}
+          {kmSplits.length > 0 && (
+            <div className={`rounded-2xl border p-3.5 space-y-2.5 ${darkMode ? 'bg-slate-800/40 border-slate-800' : 'bg-white border-slate-200/80'}`}>
+              <h4 className="text-xs font-extrabold">1km 단위 구간 기록표 (스플릿)</h4>
+              <div className="space-y-1.5">
+                {kmSplits.map((sp) => (
+                  <div key={sp.km} className={`flex items-center justify-between text-xs px-3 py-2 rounded-xl ${darkMode ? 'bg-slate-800/80' : 'bg-slate-50'}`}>
+                    <span className="font-extrabold text-orange-500 w-14">{sp.km} km</span>
+                    <span className="font-bold">{sp.splitMin}분 소요</span>
+                    <span className={`font-bold ${sp.dEle >= 0 ? 'text-orange-500' : 'text-emerald-500'}`}>
+                      {sp.dEle >= 0 ? `↑${sp.dEle}m` : `↓${Math.abs(sp.dEle)}m`}
+                    </span>
+                    <span className="font-extrabold text-blue-500">{sp.splitSpeed} km/h</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function HikingElevationChart({ track, elevationGain = 150, darkCard = false, onOpenDetail }) {
   const elevations = useMemo(() => {
     if (track && track.length >= 2 && track.some((p) => typeof p.ele === 'number')) {
       return track.map((p, i) => ({ idx: i, ele: Math.round(p.ele ?? 100) }));
@@ -919,9 +1411,21 @@ function HikingElevationChart({ track, elevationGain = 150, darkCard = false }) 
   const peakPt = pts.reduce((best, cur) => (cur.ele > best.ele ? cur : best), pts[0]);
 
   return (
-    <div className={`w-full rounded-xl p-2.5 border ${darkCard ? 'bg-slate-800/80 border-slate-700' : 'bg-orange-50/50 border-orange-100'}`}>
+    <div
+      onClick={onOpenDetail}
+      className={`w-full rounded-xl p-2.5 border transition ${onOpenDetail ? 'cursor-pointer hover:border-orange-400 active:scale-[0.99]' : ''} ${
+        darkCard ? 'bg-slate-800/80 border-slate-700' : 'bg-orange-50/50 border-orange-100'
+      }`}
+    >
       <div className="flex items-center justify-between text-[11px] font-bold mb-1">
-        <span className={darkCard ? 'text-orange-300' : 'text-orange-700'}>고도 변화 추이</span>
+        <span className={`inline-flex items-center gap-1 ${darkCard ? 'text-orange-300' : 'text-orange-700'}`}>
+          고도 변화 추이
+          {onOpenDetail && (
+            <span className={`text-[10px] px-1.5 py-0.2 rounded font-extrabold ${darkCard ? 'bg-orange-500/20 text-orange-300' : 'bg-orange-100 text-orange-700'}`}>
+              상세분석 ↗
+            </span>
+          )}
+        </span>
         <span className={darkCard ? 'text-slate-400' : 'text-slate-500'}>최저 {minVal}m · 최고 {maxVal}m</span>
       </div>
       <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-20 overflow-visible">
@@ -1242,6 +1746,7 @@ export default function App() {
   const [expandedWorkoutIds, setExpandedWorkoutIds] = useState({});
   const [toastMsg, setToastMsg] = useState('');
   const [shareTargetWorkout, setShareTargetWorkout] = useState(null);
+  const [elevationDetailTarget, setElevationDetailTarget] = useState(null);
 
   const showToast = (msg) => {
     setToastMsg(msg);
@@ -1384,7 +1889,12 @@ export default function App() {
       setGpsStatusText('실제 GPS 위성 신호 수신 중...');
       geoWatchIdRef.current = navigator.geolocation.watchPosition(
         (pos) => {
-          const newPt = { lat: pos.coords.latitude, lng: pos.coords.longitude, ele: pos.coords.altitude ? Math.round(pos.coords.altitude) : 100 };
+          const newPt = {
+            lat: pos.coords.latitude,
+            lng: pos.coords.longitude,
+            ele: pos.coords.altitude ? Math.round(pos.coords.altitude) : 100,
+            ts: Date.now(),
+          };
           setGpsTrack((prev) => {
             if (prev.length === 0) return [newPt];
             const last = prev[prev.length - 1];
@@ -2198,6 +2708,14 @@ export default function App() {
 
       {shareTargetWorkout && <WorkoutShareModal workout={shareTargetWorkout} userName={currentAccountName} onClose={() => setShareTargetWorkout(null)} onShowToast={showToast} darkMode={darkMode} />}
 
+      {elevationDetailTarget && (
+        <HikingElevationDetailModal
+          workout={elevationDetailTarget}
+          onClose={() => setElevationDetailTarget(null)}
+          darkMode={darkMode}
+        />
+      )}
+
       {/* 본문 영역 */}
       <main className="flex-1 px-4 pt-4 pb-36 space-y-5">
         {/* TAB 1: 캘린더 */}
@@ -2295,7 +2813,12 @@ export default function App() {
                         {workout.sport === 'hiking' && (
                           <div className="space-y-2.5">
                             <GpsRouteMapCanvas track={workout.gpsTrack} height={150} darkMode={darkMode} />
-                            <HikingElevationChart track={workout.gpsTrack} elevationGain={workout.elevationGain} darkCard={darkMode} />
+                            <HikingElevationChart
+                              track={workout.gpsTrack}
+                              elevationGain={workout.elevationGain}
+                              darkCard={darkMode}
+                              onOpenDetail={() => setElevationDetailTarget(workout)}
+                            />
                           </div>
                         )}
 
