@@ -75,6 +75,11 @@ import {
   TrendingUp,
   MoreVertical,
   MapPin,
+  Pause,
+  CheckSquare,
+  Bell,
+  Trophy,
+  Flame,
 } from 'lucide-react';
 
 // ============================================================================
@@ -133,7 +138,7 @@ function FitLogLogo({ size = 36 }) {
 }
 
 // ============================================================================
-// 2. 명언 & 380여 종 3단계 운동 데이터베이스 (tier 1: 기본, tier 2: 더보기 인기순, tier 3: 검색전용)
+// 2. 명언 & 운동/장소 데이터베이스
 // ============================================================================
 const ATHLETE_QUOTES = [
   { text: '나는 9,000번 이상 슛을 놓쳤고, 300번 가까이 졌다. 내가 성공한 이유는 계속 실패했기 때문이다.', author: '마이클 조던' },
@@ -188,7 +193,7 @@ const SPORT_META = {
 };
 
 const EXERCISE_LIBRARY = [
-  // ===================== 가슴 (Tier 1: 핵심 8종) =====================
+  // 가슴
   { id: 'ex-bench', name: '벤치 프레스 (바벨)', part: '가슴', type: 'weight', tier: 1 },
   { id: 'ex-incline', name: '인클라인 덤벨 벤치프레스', part: '가슴', type: 'weight', tier: 1 },
   { id: 'ex-chestpress', name: '체스트 프레스 머신', part: '가슴', type: 'weight', tier: 1 },
@@ -197,73 +202,13 @@ const EXERCISE_LIBRARY = [
   { id: 'ex-db-bench', name: '덤벨 벤치프레스', part: '가슴', type: 'weight', tier: 1 },
   { id: 'ex-cable-cross', name: '케이블 크로스오버', part: '가슴', type: 'weight', tier: 1 },
   { id: 'ex-dips', name: '딥스', part: '가슴', type: 'weight', tier: 1 },
-  // 가슴 (Tier 2: 더 보기 인기순)
   { id: 'ex-incline-bb', name: '인클라인 벤치프레스', part: '가슴', type: 'weight', tier: 2 },
   { id: 'ex-smith-bench', name: '스미스머신 벤치프레스', part: '가슴', type: 'weight', tier: 2 },
   { id: 'ex-smith-incline', name: '스미스머신 인클라인 벤치프레스', part: '가슴', type: 'weight', tier: 2 },
-  { id: 'ex-standing-cable-fly', name: '스탠딩 케이블 플라이', part: '가슴', type: 'weight', tier: 2 },
-  { id: 'ex-incline-cable-fly', name: '인클라인 케이블 플라이', part: '가슴', type: 'weight', tier: 2 },
   { id: 'ex-db-fly', name: '덤벨 플라이', part: '가슴', type: 'weight', tier: 2 },
-  { id: 'ex-incline-db-fly', name: '인클라인 덤벨 플라이', part: '가슴', type: 'weight', tier: 2 },
-  { id: 'ex-assist-dips', name: '어시스트 딥스 머신', part: '가슴', type: 'weight', tier: 2 },
-  { id: 'ex-seated-dips', name: '시티드 딥스 머신', part: '가슴', type: 'weight', tier: 2 },
-  { id: 'ex-decline-chest-m', name: '디클라인 체스트 프레스 머신', part: '가슴', type: 'weight', tier: 2 },
   { id: 'ex-pushup', name: '푸시업', part: '가슴', type: 'weight', tier: 2 },
-  { id: 'ex-weighted-dips', name: '중량 딥스', part: '가슴', type: 'weight', tier: 2 },
   { id: 'ex-db-pullover', name: '덤벨 풀오버', part: '가슴', type: 'weight', tier: 2 },
-  // 가슴 (Tier 3: 검색 전용 DB)
-  { id: 'ex-bench-m', name: '벤치프레스 머신', part: '가슴', type: 'weight', tier: 3 },
-  { id: 'ex-chest-fly-m', name: '체스트 플라이 머신', part: '가슴', type: 'weight', tier: 3 },
-  { id: 'ex-incline-fly-m', name: '인클라인 플라이 머신', part: '가슴', type: 'weight', tier: 3 },
-  { id: 'ex-iso-incline-m', name: '아이소 레터럴 인클라인 프레스 머신', part: '가슴', type: 'weight', tier: 3 },
-  { id: 'ex-hammer-bench', name: '해머 벤치프레스', part: '가슴', type: 'weight', tier: 3 },
-  { id: 'ex-lowpulley-fly', name: '로우풀리 케이블 플라이', part: '가슴', type: 'weight', tier: 3 },
-  { id: 'ex-seated-cable-fly', name: '시티드 케이블 플라이', part: '가슴', type: 'weight', tier: 3 },
-  { id: 'ex-lying-cable-fly', name: '라잉 케이블 플라이', part: '가슴', type: 'weight', tier: 3 },
-  { id: 'ex-onearm-cable-fly', name: '원암 케이블 플라이', part: '가슴', type: 'weight', tier: 3 },
-  { id: 'ex-decline-bb', name: '디클라인 벤치프레스', part: '가슴', type: 'weight', tier: 3 },
-  { id: 'ex-decline-db', name: '디클라인 덤벨 벤치프레스', part: '가슴', type: 'weight', tier: 3 },
-  { id: 'ex-decline-smith', name: '스미스머신 디클라인 벤치프레스', part: '가슴', type: 'weight', tier: 3 },
-  { id: 'ex-decline-db-fly', name: '디클라인 덤벨 플라이', part: '가슴', type: 'weight', tier: 3 },
-  { id: 'ex-inner-chest-m', name: '이너 체스트 프레스 머신', part: '가슴', type: 'weight', tier: 3 },
-  { id: 'ex-standing-chest-m', name: '스탠딩 체스트 프레스 머신', part: '가슴', type: 'weight', tier: 3 },
-  { id: 'ex-onearm-chest-m', name: '원암 체스트 프레스 머신', part: '가슴', type: 'weight', tier: 3 },
-  { id: 'ex-onearm-inc-m', name: '원암 인클라인 체스트 프레스 머신', part: '가슴', type: 'weight', tier: 3 },
-  { id: 'ex-standing-multi-fly', name: '스탠딩 멀티 플라이트 머신', part: '가슴', type: 'weight', tier: 3 },
-  { id: 'ex-spoto-bench', name: '스포토 벤치프레스', part: '가슴', type: 'weight', tier: 3 },
-  { id: 'ex-pause-bench', name: '정지 벤치프레스', part: '가슴', type: 'weight', tier: 3 },
-  { id: 'ex-revgrip-bench', name: '리버스그립 벤치프레스', part: '가슴', type: 'weight', tier: 3 },
-  { id: 'ex-feetup-bench', name: '핏업 벤치프레스', part: '가슴', type: 'weight', tier: 3 },
-  { id: 'ex-bb-floor-press', name: '바벨 플로어 프레스', part: '가슴', type: 'weight', tier: 3 },
-  { id: 'ex-cable-bench', name: '케이블 벤치프레스', part: '가슴', type: 'weight', tier: 3 },
-  { id: 'ex-standing-cable-chest', name: '스탠딩 케이블 체스트 프레스', part: '가슴', type: 'weight', tier: 3 },
-  { id: 'ex-onearm-cable-chest', name: '원암 케이블 체스트 프레스', part: '가슴', type: 'weight', tier: 3 },
-  { id: 'ex-onearm-db-bench', name: '원암 덤벨 벤치프레스', part: '가슴', type: 'weight', tier: 3 },
-  { id: 'ex-alt-db-bench', name: '얼터네이팅 덤벨 벤치프레스', part: '가슴', type: 'weight', tier: 3 },
-  { id: 'ex-inc-db-twist', name: '인클라인 덤벨 트위스트 프레스', part: '가슴', type: 'weight', tier: 3 },
-  { id: 'ex-db-squeeze', name: '덤벨 스퀴즈 프레스', part: '가슴', type: 'weight', tier: 3 },
-  { id: 'ex-db-svend', name: '덤벨 스벤드 프레스', part: '가슴', type: 'weight', tier: 3 },
-  { id: 'ex-inc-db-pullover', name: '인클라인 덤벨 풀오버', part: '가슴', type: 'weight', tier: 3 },
-  { id: 'ex-lying-cable-pullover', name: '라잉 케이블 풀오버', part: '가슴', type: 'weight', tier: 3 },
-  { id: 'ex-incline-pushup', name: '인클라인 푸시업', part: '가슴', type: 'weight', tier: 3 },
-  { id: 'ex-decline-pushup', name: '디클라인 푸시업', part: '가슴', type: 'weight', tier: 3 },
-  { id: 'ex-knee-pushup', name: '무릎 푸시업', part: '가슴', type: 'weight', tier: 3 },
-  { id: 'ex-close-pushup', name: '클로즈그립 푸시업', part: '가슴', type: 'weight', tier: 3 },
-  { id: 'ex-wide-pushup', name: '와이드 푸시업', part: '가슴', type: 'weight', tier: 3 },
-  { id: 'ex-weighted-pushup', name: '중량 푸시업', part: '가슴', type: 'weight', tier: 3 },
-  { id: 'ex-clap-pushup', name: '클랩 푸시업', part: '가슴', type: 'weight', tier: 3 },
-  { id: 'ex-hindu-pushup', name: '힌두 푸시업', part: '가슴', type: 'weight', tier: 3 },
-  { id: 'ex-archer-pushup', name: '아처 푸시업', part: '가슴', type: 'weight', tier: 3 },
-  { id: 'ex-shouldertap-pushup', name: '숄더 탭 푸시업', part: '가슴', type: 'weight', tier: 3 },
-  { id: 'ex-onearm-pushup', name: '원암 푸시업', part: '가슴', type: 'weight', tier: 3 },
-  { id: 'ex-wall-pushup', name: '월 푸시업', part: '가슴', type: 'weight', tier: 3 },
-  { id: 'ex-bear-pushup', name: '베어 푸시업', part: '가슴', type: 'weight', tier: 3 },
-  { id: 'ex-handrelease-pushup', name: '핸드 릴리즈 푸시업', part: '가슴', type: 'weight', tier: 3 },
-  { id: 'ex-knuckle-pushup', name: '너클 푸시업', part: '가슴', type: 'weight', tier: 3 },
-  { id: 'ex-pushup-plus', name: '푸시업 플러스', part: '가슴', type: 'weight', tier: 3 },
-  { id: 'ex-kb-pushup', name: '케틀벨 푸시업', part: '가슴', type: 'weight', tier: 3 },
-
-  // ===================== 등 (Tier 1: 핵심 8종) =====================
+  // 등
   { id: 'ex-latpull', name: '랫풀다운', part: '등', type: 'weight', tier: 1 },
   { id: 'ex-seatedrow', name: '시티드 케이블 로우', part: '등', type: 'weight', tier: 1 },
   { id: 'ex-machine-row', name: '시티드 로우 머신', part: '등', type: 'weight', tier: 1 },
@@ -272,82 +217,12 @@ const EXERCISE_LIBRARY = [
   { id: 'ex-barbellrow', name: '바벨 로우', part: '등', type: 'weight', tier: 1 },
   { id: 'ex-onearm-dbrow', name: '원암 덤벨 로우', part: '등', type: 'weight', tier: 1 },
   { id: 'ex-mag-latpull', name: '맥그립 랫풀다운', part: '등', type: 'weight', tier: 1 },
-  // 등 (Tier 2: 더 보기 인기순)
   { id: 'ex-cable-arm-pulldown', name: '케이블 암 풀다운', part: '등', type: 'weight', tier: 2 },
   { id: 'ex-tbar-row-m', name: '티바 로우 머신', part: '등', type: 'weight', tier: 2 },
-  { id: 'ex-chest-sup-tbar', name: '체스트 서포티드 티바 로우', part: '등', type: 'weight', tier: 2 },
   { id: 'ex-high-row-m', name: '하이 로우 머신', part: '등', type: 'weight', tier: 2 },
   { id: 'ex-low-row-m', name: '로우 로우 머신', part: '등', type: 'weight', tier: 2 },
-  { id: 'ex-mid-row-m', name: '미드 로우 머신', part: '등', type: 'weight', tier: 2 },
-  { id: 'ex-lat-wide-pulldown', name: '레터럴 와이드 풀다운', part: '등', type: 'weight', tier: 2 },
-  { id: 'ex-front-pulldown-m', name: '프론트 풀다운 머신', part: '등', type: 'weight', tier: 2 },
-  { id: 'ex-parallel-latpull', name: '패러럴그립 랫풀다운', part: '등', type: 'weight', tier: 2 },
-  { id: 'ex-undergrip-latpull', name: '언더그립 랫풀다운', part: '등', type: 'weight', tier: 2 },
-  { id: 'ex-closegrip-latpull', name: '클로즈그립 랫풀다운', part: '등', type: 'weight', tier: 2 },
-  { id: 'ex-weighted-pullup', name: '중량 풀업', part: '등', type: 'weight', tier: 2 },
-  { id: 'ex-chinup', name: '친업', part: '등', type: 'weight', tier: 2 },
-  { id: 'ex-db-row', name: '덤벨 로우', part: '등', type: 'weight', tier: 2 },
-  { id: 'ex-db-incline-row', name: '덤벨 인클라인 로우', part: '등', type: 'weight', tier: 2 },
   { id: 'ex-hyperext', name: '하이퍼 익스텐션', part: '등', type: 'weight', tier: 2 },
-  { id: 'ex-back-ext-m', name: '백 익스텐션 머신', part: '등', type: 'weight', tier: 2 },
-  // 등 (Tier 3: 검색 전용 DB)
-  { id: 'ex-pendlay-row', name: '펜들레이 로우', part: '등', type: 'weight', tier: 3 },
-  { id: 'ex-bb-incline-row', name: '바벨 인클라인 로우', part: '등', type: 'weight', tier: 3 },
-  { id: 'ex-goodmorning', name: '굿모닝 엑서사이즈', part: '등', type: 'weight', tier: 3 },
-  { id: 'ex-weighted-chinup', name: '중량 친업', part: '등', type: 'weight', tier: 3 },
-  { id: 'ex-inverted-row', name: '인버티드 로우', part: '등', type: 'weight', tier: 3 },
-  { id: 'ex-bb-pullover', name: '바벨 풀오버', part: '등', type: 'weight', tier: 3 },
-  { id: 'ex-weighted-hyperext', name: '중량 하이퍼 익스텐션', part: '등', type: 'weight', tier: 3 },
-  { id: 'ex-back-ext', name: '백 익스텐션', part: '등', type: 'weight', tier: 3 },
-  { id: 'ex-smith-row', name: '스미스머신 로우', part: '등', type: 'weight', tier: 3 },
-  { id: 'ex-pause-bb-row', name: '정지 바벨 로우', part: '등', type: 'weight', tier: 3 },
-  { id: 'ex-floor-seated-row', name: '플로어 시티드 케이블 로우', part: '등', type: 'weight', tier: 3 },
-  { id: 'ex-undergrip-bb-row', name: '언더그립 바벨 로우', part: '등', type: 'weight', tier: 3 },
-  { id: 'ex-lying-bb-row', name: '라잉 바벨 로우', part: '등', type: 'weight', tier: 3 },
-  { id: 'ex-btn-pulldown', name: '비하인드 넥 풀다운', part: '등', type: 'weight', tier: 3 },
-  { id: 'ex-onearm-cable-pd', name: '원암 케이블 풀다운', part: '등', type: 'weight', tier: 3 },
-  { id: 'ex-onearm-latwide-pd', name: '원암 레터럴 와이드 풀다운', part: '등', type: 'weight', tier: 3 },
-  { id: 'ex-onearm-lowlow-m', name: '원암 로우 로우 머신', part: '등', type: 'weight', tier: 3 },
-  { id: 'ex-undergrip-highrow-m', name: '언더그립 하이 로우 머신', part: '등', type: 'weight', tier: 3 },
-  { id: 'ex-onearm-highrow-m', name: '원암 하이 로우 머신', part: '등', type: 'weight', tier: 3 },
-  { id: 'ex-onearm-seated-cable', name: '원암 시티드 케이블 로우', part: '등', type: 'weight', tier: 3 },
-  { id: 'ex-rackpull', name: '랙풀', part: '등', type: 'weight', tier: 3 },
-  { id: 'ex-smith-rackpull', name: '스미스머신 랙풀', part: '등', type: 'weight', tier: 3 },
-  { id: 'ex-parallel-pullup', name: '패러럴그립 풀업', part: '등', type: 'weight', tier: 3 },
-  { id: 'ex-parallel-w-pullup', name: '패러럴그립 중량 풀업', part: '등', type: 'weight', tier: 3 },
-  { id: 'ex-onearm-pullup', name: '원암 풀업', part: '등', type: 'weight', tier: 3 },
-  { id: 'ex-onearm-cable-lat', name: '원암 케이블 랫풀다운', part: '등', type: 'weight', tier: 3 },
-  { id: 'ex-standing-cable-row', name: '스탠딩 케이블 로우', part: '등', type: 'weight', tier: 3 },
-  { id: 'ex-trapbar-row', name: '트랩바 로우', part: '등', type: 'weight', tier: 3 },
-  { id: 'ex-dy-row-m', name: 'DY 로우 머신', part: '등', type: 'weight', tier: 3 },
-  { id: 'ex-onearm-kb-row', name: '원암 케틀벨 로우', part: '등', type: 'weight', tier: 3 },
-  { id: 'ex-highpulley-row', name: '하이풀리 케이블 로우', part: '등', type: 'weight', tier: 3 },
-  { id: 'ex-highpulley-1a-row', name: '하이풀리 원암 케이블 로우', part: '등', type: 'weight', tier: 3 },
-  { id: 'ex-lowpulley-1a-row', name: '로우풀리 원암 케이블 로우', part: '등', type: 'weight', tier: 3 },
-  { id: 'ex-lowpulley-rope-row', name: '로우풀리 케이블 로프 로우', part: '등', type: 'weight', tier: 3 },
-  { id: 'ex-cable-pullover', name: '케이블 풀오버', part: '등', type: 'weight', tier: 3 },
-  { id: 'ex-pullover-m', name: '풀오버 머신', part: '등', type: 'weight', tier: 3 },
-  { id: 'ex-linear-row-m', name: '리니어 로우 머신', part: '등', type: 'weight', tier: 3 },
-  { id: 'ex-wide-seated-cable', name: '와이드그립 시티드 케이블 로우', part: '등', type: 'weight', tier: 3 },
-  { id: 'ex-jumping-pullup', name: '점핑 풀업', part: '등', type: 'weight', tier: 3 },
-  { id: 'ex-deadhang', name: '데드행', part: '등', type: 'weight', tier: 3 },
-  { id: 'ex-renegade-row', name: '레니게이드 로우', part: '등', type: 'weight', tier: 3 },
-  { id: 'ex-pushup-renegade', name: '푸시업 레니게이드 로우', part: '등', type: 'weight', tier: 3 },
-  { id: 'ex-onearm-seated-m', name: '원암 시티드 로우 머신', part: '등', type: 'weight', tier: 3 },
-  { id: 'ex-undergrip-smith-row', name: '언더그립 스미스머신 로우', part: '등', type: 'weight', tier: 3 },
-  { id: 'ex-archer-pullup', name: '아처 풀업', part: '등', type: 'weight', tier: 3 },
-  { id: 'ex-lsit-pullup', name: 'L 싯 풀업', part: '등', type: 'weight', tier: 3 },
-  { id: 'ex-lying-db-row', name: '라잉 덤벨 로우', part: '등', type: 'weight', tier: 3 },
-  { id: 'ex-meadows-row', name: '메도우스 로우', part: '등', type: 'weight', tier: 3 },
-  { id: 'ex-landmine-row', name: '랜드마인 로우', part: '등', type: 'weight', tier: 3 },
-  { id: 'ex-onearm-landmine-row', name: '원암 랜드마인 로우', part: '등', type: 'weight', tier: 3 },
-  { id: 'ex-front-lever', name: '프론트 레버', part: '등', type: 'weight', tier: 3 },
-  { id: 'ex-rev-elbow-pushup', name: '리버스 엘보우 푸시업', part: '등', type: 'weight', tier: 3 },
-  { id: 'ex-ug-db-inc-row', name: '언더그립 덤벨 인클라인 로우', part: '등', type: 'weight', tier: 3 },
-  { id: 'ex-ug-front-pd-m', name: '언더그립 프론트 풀다운 머신', part: '등', type: 'weight', tier: 3 },
-  { id: 'ex-kb-incline-row', name: '케틀벨 인클라인 로우', part: '등', type: 'weight', tier: 3 },
-
-  // ===================== 어깨 (Tier 1: 핵심 7종) =====================
+  // 어깨
   { id: 'ex-machine-shoulder', name: '숄더 프레스 머신', part: '어깨', type: 'weight', tier: 1 },
   { id: 'ex-db-shoulder', name: '덤벨 숄더 프레스', part: '어깨', type: 'weight', tier: 1 },
   { id: 'ex-ohp', name: '오버헤드 프레스', part: '어깨', type: 'weight', tier: 1 },
@@ -355,92 +230,11 @@ const EXERCISE_LIBRARY = [
   { id: 'ex-machine-sidelat', name: '레터럴 레이즈 머신', part: '어깨', type: 'weight', tier: 1 },
   { id: 'ex-reardelt', name: '리어 델토이드 플라이 머신', part: '어깨', type: 'weight', tier: 1 },
   { id: 'ex-facepull', name: '페이스 풀', part: '어깨', type: 'weight', tier: 1 },
-  // 어깨 (Tier 2: 더 보기 인기순)
-  { id: 'ex-seated-db-lat', name: '시티드 덤벨 레터럴 레이즈', part: '어깨', type: 'weight', tier: 2 },
   { id: 'ex-cable-sidelat', name: '케이블 레터럴 레이즈', part: '어깨', type: 'weight', tier: 2 },
-  { id: 'ex-smith-ohp', name: '스미스머신 오버헤드 프레스', part: '어깨', type: 'weight', tier: 2 },
   { id: 'ex-arnold-press', name: '아놀드 덤벨 프레스', part: '어깨', type: 'weight', tier: 2 },
-  { id: 'ex-bentover-lat', name: '벤트오버 덤벨 레터럴 레이즈', part: '어깨', type: 'weight', tier: 2 },
-  { id: 'ex-cable-rev-fly', name: '케이블 리버스 플라이', part: '어깨', type: 'weight', tier: 2 },
   { id: 'ex-db-front-raise', name: '덤벨 프론트 레이즈', part: '어깨', type: 'weight', tier: 2 },
   { id: 'ex-db-shrug', name: '덤벨 슈러그', part: '어깨', type: 'weight', tier: 2 },
-  { id: 'ex-bb-shrug', name: '바벨 슈러그', part: '어깨', type: 'weight', tier: 2 },
-  { id: 'ex-seated-db-shoulder', name: '시티드 덤벨 숄더 프레스', part: '어깨', type: 'weight', tier: 2 },
-  { id: 'ex-onearm-cable-lat', name: '원암 케이블 레터럴 레이즈', part: '어깨', type: 'weight', tier: 2 },
-  { id: 'ex-ez-upright-row', name: '이지바 업라이트 로우', part: '어깨', type: 'weight', tier: 2 },
-  // 어깨 (Tier 3: 검색 전용 DB)
-  { id: 'ex-btn-press', name: '비하인드 넥 프레스', part: '어깨', type: 'weight', tier: 3 },
-  { id: 'ex-handstand', name: '핸드스탠드', part: '어깨', type: 'weight', tier: 3 },
-  { id: 'ex-hspu', name: '핸드스탠드 푸시업', part: '어깨', type: 'weight', tier: 3 },
-  { id: 'ex-bb-upright-row', name: '바벨 업라이트 로우', part: '어깨', type: 'weight', tier: 3 },
-  { id: 'ex-db-upright-row', name: '덤벨 업라이트 로우', part: '어깨', type: 'weight', tier: 3 },
-  { id: 'ex-push-press', name: '푸시 프레스', part: '어깨', type: 'weight', tier: 3 },
-  { id: 'ex-cable-front-raise', name: '케이블 프론트 레이즈', part: '어깨', type: 'weight', tier: 3 },
-  { id: 'ex-smith-shrug', name: '스미스머신 슈러그', part: '어깨', type: 'weight', tier: 3 },
-  { id: 'ex-bb-front-raise', name: '바벨 프론트 레이즈', part: '어깨', type: 'weight', tier: 3 },
-  { id: 'ex-ez-front-raise', name: '이지바 프론트 레이즈', part: '어깨', type: 'weight', tier: 3 },
-  { id: 'ex-seated-db-rear', name: '시티드 덤벨 리어 레터럴 레이즈', part: '어깨', type: 'weight', tier: 3 },
-  { id: 'ex-pike-pushup', name: '파이크 푸시업', part: '어깨', type: 'weight', tier: 3 },
-  { id: 'ex-seated-bb-shoulder', name: '시티드 바벨 숄더 프레스', part: '어깨', type: 'weight', tier: 3 },
-  { id: 'ex-plate-shoulder', name: '플레이트 숄더 프레스', part: '어깨', type: 'weight', tier: 3 },
-  { id: 'ex-y-raise', name: 'Y 레이즈', part: '어깨', type: 'weight', tier: 3 },
-  { id: 'ex-db-y-raise', name: '덤벨 Y 레이즈', part: '어깨', type: 'weight', tier: 3 },
-  { id: 'ex-shrug-m', name: '슈러그 머신', part: '어깨', type: 'weight', tier: 3 },
-  { id: 'ex-cable-shrug', name: '케이블 슈러그', part: '어깨', type: 'weight', tier: 3 },
-  { id: 'ex-cable-int-rot', name: '케이블 인터널 로테이션', part: '어깨', type: 'weight', tier: 3 },
-  { id: 'ex-cable-ext-rot', name: '케이블 익스터널 로테이션', part: '어깨', type: 'weight', tier: 3 },
-  { id: 'ex-landmine-press', name: '랜드마인 프레스', part: '어깨', type: 'weight', tier: 3 },
-  { id: 'ex-1a-landmine-press', name: '원암 랜드마인 프레스', part: '어깨', type: 'weight', tier: 3 },
-  { id: 'ex-bo-cable-lat', name: '벤트오버 케이블 레터럴 레이즈', part: '어깨', type: 'weight', tier: 3 },
-  { id: 'ex-cable-upright', name: '케이블 업라이트 로우', part: '어깨', type: 'weight', tier: 3 },
-  { id: 'ex-1a-db-lat', name: '원암 덤벨 레터럴 레이즈', part: '어깨', type: 'weight', tier: 3 },
-  { id: 'ex-db-inc-rear-lat', name: '덤벨 인클라인 리어 레터럴 레이즈', part: '어깨', type: 'weight', tier: 3 },
-  { id: 'ex-kb-shoulder', name: '케틀벨 숄더 프레스', part: '어깨', type: 'weight', tier: 3 },
-  { id: 'ex-1a-kb-shoulder', name: '원암 케틀벨 숄더 프레스', part: '어깨', type: 'weight', tier: 3 },
-  { id: 'ex-1a-db-inc-lat', name: '원암 덤벨 인클라인 레터럴 레이즈', part: '어깨', type: 'weight', tier: 3 },
-  { id: 'ex-inc-db-shoulder', name: '인클라인 덤벨 숄더 프레스', part: '어깨', type: 'weight', tier: 3 },
-  { id: 'ex-bo-lat-m', name: '벤트오버 레터럴 레이즈 머신', part: '어깨', type: 'weight', tier: 3 },
-  { id: 'ex-standing-sh-m', name: '스탠딩 숄더 프레스 머신', part: '어깨', type: 'weight', tier: 3 },
-  { id: 'ex-sidelying-rear', name: '사이드 라잉 리어 레이즈', part: '어깨', type: 'weight', tier: 3 },
-  { id: 'ex-sidelying-lat', name: '사이드 라잉 레터럴 레이즈', part: '어깨', type: 'weight', tier: 3 },
-  { id: 'ex-inc-bb-front', name: '인클라인 바벨 프론트 레이즈', part: '어깨', type: 'weight', tier: 3 },
-  { id: 'ex-inc-ez-front', name: '인클라인 이지바 프론트 레이즈', part: '어깨', type: 'weight', tier: 3 },
-  { id: 'ex-inc-db-front', name: '인클라인 덤벨 프론트 레이즈', part: '어깨', type: 'weight', tier: 3 },
-  { id: 'ex-bb-inc-front', name: '바벨 인클라인 프론트 레이즈', part: '어깨', type: 'weight', tier: 3 },
-  { id: 'ex-ez-inc-front', name: '이지바 인클라인 프론트 레이즈', part: '어깨', type: 'weight', tier: 3 },
-  { id: 'ex-db-inc-front', name: '덤벨 인클라인 프론트 레이즈', part: '어깨', type: 'weight', tier: 3 },
-  { id: 'ex-plate-front-rot', name: '플레이트 프론트 로테이션 레이즈', part: '어깨', type: 'weight', tier: 3 },
-  { id: 'ex-smith-upright', name: '스미스머신 업라이트 로우', part: '어깨', type: 'weight', tier: 3 },
-  { id: 'ex-smith-btn-press', name: '스미스머신 비하인드 넥 프레스', part: '어깨', type: 'weight', tier: 3 },
-  { id: 'ex-standing-lat-m', name: '스탠딩 레터럴 레이즈 머신', part: '어깨', type: 'weight', tier: 3 },
-  { id: 'ex-trapbar-ohp', name: '트랩바 오버헤드 프레스', part: '어깨', type: 'weight', tier: 3 },
-  { id: 'ex-pseudo-planche', name: '수도 플란체 푸시업', part: '어깨', type: 'weight', tier: 3 },
-  { id: 'ex-1a-facepull', name: '원암 페이스 풀', part: '어깨', type: 'weight', tier: 3 },
-  { id: 'ex-bb-inc-reardelt', name: '바벨 인클라인 리어 델트 로우', part: '어깨', type: 'weight', tier: 3 },
-  { id: 'ex-seated-cable-rear', name: '시티드 케이블 리어 레터럴 레이즈', part: '어깨', type: 'weight', tier: 3 },
-  { id: 'ex-cable-rear-lat', name: '케이블 리어 레터럴 레이즈', part: '어깨', type: 'weight', tier: 3 },
-  { id: 'ex-neck-curl', name: '넥 컬', part: '어깨', type: 'weight', tier: 3 },
-  { id: 'ex-plate-front', name: '플레이트 프론트 레이즈', part: '어깨', type: 'weight', tier: 3 },
-  { id: 'ex-1a-reardelt-m', name: '원암 리어 델토이드 플라이 머신', part: '어깨', type: 'weight', tier: 3 },
-  { id: 'ex-kelso-shrug', name: '켈소 슈러그', part: '어깨', type: 'weight', tier: 3 },
-  { id: 'ex-neck-ext', name: '넥 익스텐션', part: '어깨', type: 'weight', tier: 3 },
-  { id: 'ex-t-raise', name: 'T 레이즈', part: '어깨', type: 'weight', tier: 3 },
-  { id: 'ex-planche', name: '플란체', part: '어깨', type: 'weight', tier: 3 },
-  { id: 'ex-tuck-planche', name: '턱 플란체', part: '어깨', type: 'weight', tier: 3 },
-  { id: 'ex-1a-db-shoulder', name: '원암 덤벨 숄더 프레스', part: '어깨', type: 'weight', tier: 3 },
-  { id: 'ex-1a-cable-front', name: '원암 케이블 프론트 레이즈', part: '어깨', type: 'weight', tier: 3 },
-  { id: 'ex-kb-halo', name: '케틀벨 헤일로', part: '어깨', type: 'weight', tier: 3 },
-  { id: 'ex-1a-db-front', name: '원암 덤벨 프론트 레이즈', part: '어깨', type: 'weight', tier: 3 },
-  { id: 'ex-1a-cable-revfly', name: '원암 케이블 리버스 플라이', part: '어깨', type: 'weight', tier: 3 },
-  { id: 'ex-cable-y-raise', name: '케이블 Y 레이즈', part: '어깨', type: 'weight', tier: 3 },
-  { id: 'ex-db-ext-rot', name: '덤벨 익스터널 로테이션', part: '어깨', type: 'weight', tier: 3 },
-  { id: 'ex-db-lu-raise', name: '덤벨 루 레이즈', part: '어깨', type: 'weight', tier: 3 },
-  { id: 'ex-kb-bottomup', name: '케틀벨 바텀업 프레스', part: '어깨', type: 'weight', tier: 3 },
-  { id: 'ex-scaption', name: '스캡션', part: '어깨', type: 'weight', tier: 3 },
-  { id: 'ex-std-cable-rearrow', name: '스탠딩 케이블 리어 델트 로우', part: '어깨', type: 'weight', tier: 3 },
-  { id: 'ex-kb-bent-press', name: '케틀벨 벤트 프레스', part: '어깨', type: 'weight', tier: 3 },
-
-  // ===================== 팔 (Tier 1: 핵심 7종) =====================
+  // 팔
   { id: 'ex-tricep', name: '케이블 푸시 다운', part: '팔', type: 'weight', tier: 1 },
   { id: 'ex-cablecurl', name: '케이블 컬', part: '팔', type: 'weight', tier: 1 },
   { id: 'ex-bicep', name: '덤벨 컬', part: '팔', type: 'weight', tier: 1 },
@@ -448,86 +242,10 @@ const EXERCISE_LIBRARY = [
   { id: 'ex-ezbar-curl', name: '이지바 컬', part: '팔', type: 'weight', tier: 1 },
   { id: 'ex-barbell-curl', name: '바벨 컬', part: '팔', type: 'weight', tier: 1 },
   { id: 'ex-lying-tri', name: '스컬 크러셔', part: '팔', type: 'weight', tier: 1 },
-  // 팔 (Tier 2: 더 보기 인기순)
   { id: 'ex-cable-rope-pd', name: '케이블 로프 푸시 다운', part: '팔', type: 'weight', tier: 2 },
-  { id: 'ex-cable-oh-tri', name: '케이블 오버헤드 트라이셉 익스텐션', part: '팔', type: 'weight', tier: 2 },
   { id: 'ex-preacher-m', name: '프리처 컬 머신', part: '팔', type: 'weight', tier: 2 },
-  { id: 'ex-ez-preacher', name: '이지바 프리처 컬', part: '팔', type: 'weight', tier: 2 },
   { id: 'ex-incline-db-curl', name: '인클라인 덤벨 컬', part: '팔', type: 'weight', tier: 2 },
-  { id: 'ex-db-tri-ext', name: '덤벨 트라이셉 익스텐션', part: '팔', type: 'weight', tier: 2 },
-  { id: 'ex-tri-ext-m', name: '트라이셉 익스텐션 머신', part: '팔', type: 'weight', tier: 2 },
-  { id: 'ex-tri-press-m', name: '트라이셉 프레스 머신', part: '팔', type: 'weight', tier: 2 },
-  { id: 'ex-arm-curl-m', name: '암 컬 머신', part: '팔', type: 'weight', tier: 2 },
-  { id: 'ex-bicep-curl-m', name: '바이셉 컬 머신', part: '팔', type: 'weight', tier: 2 },
-  { id: 'ex-cable-hammer', name: '케이블 해머 컬', part: '팔', type: 'weight', tier: 2 },
-  { id: 'ex-db-kickback', name: '덤벨 킥백', part: '팔', type: 'weight', tier: 2 },
-  { id: 'ex-bench-dips', name: '벤치 딥스', part: '팔', type: 'weight', tier: 2 },
-  // 팔 (Tier 3: 검색 전용 DB)
-  { id: 'ex-closegrip-bench', name: '클로즈그립 벤치프레스', part: '팔', type: 'weight', tier: 3 },
-  { id: 'ex-seated-db-tri', name: '시티드 덤벨 트라이셉 익스텐션', part: '팔', type: 'weight', tier: 3 },
-  { id: 'ex-cable-tri-ext', name: '케이블 트라이셉 익스텐션', part: '팔', type: 'weight', tier: 3 },
-  { id: 'ex-bb-wrist-curl', name: '바벨 리스트 컬', part: '팔', type: 'weight', tier: 3 },
-  { id: 'ex-ez-wrist-curl', name: '이지바 리스트 컬', part: '팔', type: 'weight', tier: 3 },
-  { id: 'ex-db-wrist-curl', name: '덤벨 리스트 컬', part: '팔', type: 'weight', tier: 3 },
-  { id: 'ex-bb-lying-tri', name: '바벨 라잉 트라이셉 익스텐션', part: '팔', type: 'weight', tier: 3 },
-  { id: 'ex-db-preacher', name: '덤벨 프리처 컬', part: '팔', type: 'weight', tier: 3 },
-  { id: 'ex-bb-preacher', name: '바벨 프리처 컬', part: '팔', type: 'weight', tier: 3 },
-  { id: 'ex-cable-lying-tri', name: '케이블 라잉 트라이셉 익스텐션', part: '팔', type: 'weight', tier: 3 },
-  { id: 'ex-rev-bb-wrist', name: '리버스 바벨 리스트 컬', part: '팔', type: 'weight', tier: 3 },
-  { id: 'ex-rev-db-wrist', name: '리버스 덤벨 리스트 컬', part: '팔', type: 'weight', tier: 3 },
-  { id: 'ex-wrist-roller', name: '리스트 롤러', part: '팔', type: 'weight', tier: 3 },
-  { id: 'ex-rev-bb-curl', name: '리버스 바벨 컬', part: '팔', type: 'weight', tier: 3 },
-  { id: 'ex-hand-gripper', name: '악력기', part: '팔', type: 'weight', tier: 3 },
-  { id: 'ex-conc-curl', name: '컨센트레이션 컬', part: '팔', type: 'weight', tier: 3 },
-  { id: 'ex-bb-jm-press', name: '바벨 JM 프레스', part: '팔', type: 'weight', tier: 3 },
-  { id: 'ex-smith-jm-press', name: '스미스머신 JM 프레스', part: '팔', type: 'weight', tier: 3 },
-  { id: 'ex-rev-ez-curl', name: '리버스 이지바 컬', part: '팔', type: 'weight', tier: 3 },
-  { id: 'ex-revgrip-pushup', name: '리버스그립 푸시업', part: '팔', type: 'weight', tier: 3 },
-  { id: 'ex-ez-tri-ext', name: '이지바 트라이셉 익스텐션', part: '팔', type: 'weight', tier: 3 },
-  { id: 'ex-cg-smith-bench', name: '클로즈그립 스미스머신 벤치프레스', part: '팔', type: 'weight', tier: 3 },
-  { id: 'ex-ez-btb-wrist', name: '이지바 비하인드 백 리스트 컬', part: '팔', type: 'weight', tier: 3 },
-  { id: 'ex-1a-db-wrist', name: '원암 덤벨 리스트 컬', part: '팔', type: 'weight', tier: 3 },
-  { id: 'ex-db-lying-tri', name: '덤벨 라잉 트라이셉 익스텐션', part: '팔', type: 'weight', tier: 3 },
-  { id: 'ex-ez-lying-tri', name: '이지바 라잉 트라이셉 익스텐션', part: '팔', type: 'weight', tier: 3 },
-  { id: 'ex-inc-db-hammer', name: '인클라인 덤벨 해머 컬', part: '팔', type: 'weight', tier: 3 },
-  { id: 'ex-db-skull', name: '덤벨 스컬 크러셔', part: '팔', type: 'weight', tier: 3 },
-  { id: 'ex-seated-bb-tri', name: '시티드 바벨 트라이셉 익스텐션', part: '팔', type: 'weight', tier: 3 },
-  { id: 'ex-btb-wrist', name: '비하인드 백 리스트 컬', part: '팔', type: 'weight', tier: 3 },
-  { id: 'ex-1a-db-curl', name: '원암 덤벨 컬', part: '팔', type: 'weight', tier: 3 },
-  { id: 'ex-1a-db-hammer', name: '원암 덤벨 해머 컬', part: '팔', type: 'weight', tier: 3 },
-  { id: 'ex-rev-ez-wrist', name: '리버스 이지바 리스트 컬', part: '팔', type: 'weight', tier: 3 },
-  { id: 'ex-db-wrist-sup', name: '덤벨 리스트 수피네이션', part: '팔', type: 'weight', tier: 3 },
-  { id: 'ex-db-wrist-rad', name: '덤벨 리스트 라디얼 플렉션', part: '팔', type: 'weight', tier: 3 },
-  { id: 'ex-cable-stretch-curl', name: '케이블 스트레치 컬', part: '팔', type: 'weight', tier: 3 },
-  { id: 'ex-cable-cross-tri', name: '케이블 크로스 트라이셉 익스텐션', part: '팔', type: 'weight', tier: 3 },
-  { id: 'ex-db-spider-curl', name: '덤벨 스파이더 컬', part: '팔', type: 'weight', tier: 3 },
-  { id: 'ex-ez-spider-curl', name: '이지바 스파이더 컬', part: '팔', type: 'weight', tier: 3 },
-  { id: 'ex-cable-ez-pd', name: '케이블 이지바 푸시 다운', part: '팔', type: 'weight', tier: 3 },
-  { id: 'ex-rev-db-curl', name: '리버스 덤벨 컬', part: '팔', type: 'weight', tier: 3 },
-  { id: 'ex-seated-db-hammer', name: '시티드 덤벨 해머 컬', part: '팔', type: 'weight', tier: 3 },
-  { id: 'ex-seated-db-curl', name: '시티드 덤벨 컬', part: '팔', type: 'weight', tier: 3 },
-  { id: 'ex-db-preacher-hm', name: '덤벨 프리처 해머 컬', part: '팔', type: 'weight', tier: 3 },
-  { id: 'ex-db-inc-kickback', name: '덤벨 인클라인 킥백', part: '팔', type: 'weight', tier: 3 },
-  { id: 'ex-bb-spider-curl', name: '바벨 스파이더 컬', part: '팔', type: 'weight', tier: 3 },
-  { id: 'ex-1a-db-tri', name: '원암 덤벨 트라이셉 익스텐션', part: '팔', type: 'weight', tier: 3 },
-  { id: 'ex-1a-cable-kick', name: '원암 케이블 트라이셉 킥백', part: '팔', type: 'weight', tier: 3 },
-  { id: 'ex-1a-cable-pd', name: '원암 케이블 푸시 다운', part: '팔', type: 'weight', tier: 3 },
-  { id: 'ex-zottman-curl', name: '조트맨 컬', part: '팔', type: 'weight', tier: 3 },
-  { id: 'ex-crossbody-hammer', name: '크로스 바디 해머 컬', part: '팔', type: 'weight', tier: 3 },
-  { id: 'ex-1a-cable-ohtri', name: '원암 케이블 오버헤드 트라이셉 익스텐션', part: '팔', type: 'weight', tier: 3 },
-  { id: 'ex-floor-dips', name: '플로어 딥스', part: '팔', type: 'weight', tier: 3 },
-  { id: 'ex-db-tate-press', name: '덤벨 테이트 프레스', part: '팔', type: 'weight', tier: 3 },
-  { id: 'ex-rev-cable-pd', name: '리버스그립 케이블 푸시 다운', part: '팔', type: 'weight', tier: 3 },
-  { id: 'ex-oh-cable-curl', name: '오버헤드 케이블 컬', part: '팔', type: 'weight', tier: 3 },
-  { id: 'ex-cable-preacher', name: '케이블 프리처 컬', part: '팔', type: 'weight', tier: 3 },
-  { id: 'ex-1a-cable-curl', name: '원암 케이블 컬', part: '팔', type: 'weight', tier: 3 },
-  { id: 'ex-db-drag-curl', name: '덤벨 드래그 컬', part: '팔', type: 'weight', tier: 3 },
-  { id: 'ex-cable-drag-curl', name: '케이블 드래그 컬', part: '팔', type: 'weight', tier: 3 },
-  { id: 'ex-bb-drag-curl', name: '바벨 드래그 컬', part: '팔', type: 'weight', tier: 3 },
-  { id: 'ex-1a-preacher-m', name: '원암 프리처 컬 머신', part: '팔', type: 'weight', tier: 3 },
-  { id: 'ex-rev-bb-spider', name: '리버스 바벨 스파이더 컬', part: '팔', type: 'weight', tier: 3 },
-
-  // ===================== 하체 (Tier 1: 핵심 8종) =====================
+  // 하체
   { id: 'ex-squat', name: '바벨 백스쿼트', part: '하체', type: 'weight', tier: 1 },
   { id: 'ex-legpress', name: '레그 프레스', part: '하체', type: 'weight', tier: 1 },
   { id: 'ex-legext', name: '레그 익스텐션', part: '하체', type: 'weight', tier: 1 },
@@ -536,147 +254,12 @@ const EXERCISE_LIBRARY = [
   { id: 'ex-rdl', name: '루마니안 데드리프트', part: '하체', type: 'weight', tier: 1 },
   { id: 'ex-hacksquat', name: '핵 스쿼트 머신', part: '하체', type: 'weight', tier: 1 },
   { id: 'ex-hipthrust', name: '힙 쓰러스트 머신', part: '하체', type: 'weight', tier: 1 },
-  // 하체 (Tier 2: 더 보기 인기순)
   { id: 'ex-laying-legcurl', name: '레그 컬 (라잉)', part: '하체', type: 'weight', tier: 2 },
   { id: 'ex-smith-squat', name: '스미스머신 스쿼트', part: '하체', type: 'weight', tier: 2 },
-  { id: 'ex-v-squat', name: '브이 스쿼트', part: '하체', type: 'weight', tier: 2 },
   { id: 'ex-hip-abd-m', name: '힙 어브덕션 머신', part: '하체', type: 'weight', tier: 2 },
   { id: 'ex-hip-add-m', name: '힙 어덕션 머신', part: '하체', type: 'weight', tier: 2 },
   { id: 'ex-lunge', name: '덤벨 런지', part: '하체', type: 'weight', tier: 2 },
-  { id: 'ex-db-bulgarian', name: '덤벨 불가리안 스플릿 스쿼트', part: '하체', type: 'weight', tier: 2 },
-  { id: 'ex-db-goblet', name: '덤벨 고블릿 스쿼트', part: '하체', type: 'weight', tier: 2 },
-  { id: 'ex-bb-hipthrust', name: '바벨 힙 쓰러스트', part: '하체', type: 'weight', tier: 2 },
-  { id: 'ex-standing-calf-m', name: '스탠딩 카프 레이즈 머신', part: '하체', type: 'weight', tier: 2 },
-  { id: 'ex-seated-calf-m', name: '시티드 카프 레이즈 머신', part: '하체', type: 'weight', tier: 2 },
-  { id: 'ex-front-squat', name: '프론트 스쿼트', part: '하체', type: 'weight', tier: 2 },
-  { id: 'ex-sumo-dead', name: '스모 데드리프트', part: '하체', type: 'weight', tier: 2 },
-  { id: 'ex-glute-kick-m', name: '글루트 킥백 머신', part: '하체', type: 'weight', tier: 2 },
-  { id: 'ex-pendulum-squat', name: '펜듈럼 스쿼트 머신', part: '하체', type: 'weight', tier: 2 },
-  // 하체 (Tier 3: 검색 전용 DB)
-  { id: 'ex-zercher-squat', name: '저처 스쿼트', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-bb-bulgarian', name: '바벨 불가리안 스플릿 스쿼트', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-db-split-squat', name: '덤벨 스플릿 스쿼트', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-bw-split-squat', name: '맨몸 스플릿 스쿼트', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-air-squat', name: '에어 스쿼트', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-jump-squat', name: '점프 스쿼트', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-kb-goblet', name: '케틀벨 고블릿 스쿼트', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-bw-lunge', name: '런지', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-stepup', name: '스텝업', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-weighted-stepup', name: '중량 스텝업', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-bw-hipthrust', name: '힙 쓰러스트', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-bb-oh-squat', name: '바벨 오버헤드 스쿼트', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-rev-vsquat', name: '리버스 브이 스쿼트', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-pause-backsquat', name: '정지 백스쿼트', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-trapbar-dead', name: '트랩바 데드리프트', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-smith-split', name: '스미스머신 스플릿 스쿼트', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-smith-dead', name: '스미스머신 데드리프트', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-cable-hip-abd', name: '케이블 힙 어브덕션', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-pause-dead', name: '정지 데드리프트', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-pause-sumo', name: '정지 스모 데드리프트', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-bb-box-squat', name: '바벨 박스 스쿼트', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-bb-front-lunge', name: '바벨 프론트 랙 런지', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-bb-jump-squat', name: '바벨 점프 스쿼트', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-bb-lunge', name: '바벨 런지', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-bb-lat-lunge', name: '바벨 레터럴 런지', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-bb-split-squat', name: '바벨 스플릿 스쿼트', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-bb-standing-calf', name: '바벨 스탠딩 카프 레이즈', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-stiff-dead', name: '스티프 레그 데드리프트', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-bw-oh-squat', name: '맨몸 오버헤드 스쿼트', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-db-sumo-squat', name: '덤벨 스모 스쿼트', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-db-leg-curl', name: '덤벨 레그 컬', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-db-squat', name: '덤벨 스쿼트', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-bb-hack-squat', name: '바벨 핵 스쿼트', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-bw-calf-raise', name: '맨몸 카프 레이즈', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-glute-bridge', name: '글루트 브릿지', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-db-rdl', name: '덤벨 루마니안 데드리프트', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-lying-hip-abd', name: '라잉 힙 어브덕션', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-1leg-glute-br', name: '원레그 글루트 브릿지', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-pistol-box-sq', name: '피스톨 박스 스쿼트', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-sidelying-clam', name: '사이드 라잉 클램', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-bw-1leg-dead', name: '맨몸 원레그 데드리프트', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-bb-1leg-dead', name: '바벨 원레그 데드리프트', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-db-1leg-dead', name: '덤벨 원레그 데드리프트', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-kb-dead', name: '케틀벨 데드리프트', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-kb-sumo-dead', name: '케틀벨 스모 데드리프트', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-db-sumo-dead', name: '덤벨 스모 데드리프트', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-db-stiff-dead', name: '덤벨 스티프 레그 데드리프트', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-db-lat-lunge', name: '덤벨 레터럴 런지', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-kb-lat-lunge', name: '케틀벨 레터럴 런지', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-bw-lat-lunge', name: '맨몸 레터럴 런지', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-1leg-ext', name: '원레그 익스텐션', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-1leg-curl', name: '원레그 컬', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-1leg-press', name: '원레그 프레스', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-horiz-legpress', name: '수평 레그 프레스', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-horiz-1legpress', name: '수평 원레그 프레스', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-seated-1legcurl', name: '시티드 원레그 컬', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-nordic-ham', name: '노르딕 햄스트링 컬', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-bb-sumo-squat', name: '바벨 스모 스쿼트', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-kb-sumo-squat', name: '케틀벨 스모 스쿼트', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-sumo-air-squat', name: '스모 에어 스쿼트', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-pistol-squat', name: '피스톨 스쿼트', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-donkey-kick', name: '덩키 킥', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-cable-kickback', name: '케이블 킥백', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-deficit-dead', name: '데피싯 데드리프트', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-lunge-twist', name: '런지 트위스트', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-kb-lunge-twist', name: '케틀벨 런지 트위스트', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-cable-pullthru', name: '케이블 풀 스루', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-monster-glute', name: '몬스터 글루트 머신', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-linear-hacksquat', name: '리니어 핵 스쿼트 머신', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-smith-calf', name: '스미스머신 카프 레이즈', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-db-standing-calf', name: '덤벨 스탠딩 카프 레이즈', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-bb-back-lunge', name: '바벨 백워드 런지', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-kb-back-lunge', name: '케틀벨 백워드 런지', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-bw-back-lunge', name: '맨몸 백워드 런지', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-standing-ham-m', name: '스탠딩 햄스트링 컬 머신', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-ghr', name: '글루트 햄 레이즈', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-smith-bulgarian', name: '스미스머신 불가리안 스플릿 스쿼트', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-belt-squat', name: '벨트 스쿼트 머신', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-safetybar-squat', name: '세이프티바 스쿼트', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-smith-hipthrust', name: '스미스머신 힙 쓰러스트', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-donkey-calf', name: '덩키 카프 레이즈', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-trapbar-squat', name: '트랩바 스쿼트', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-db-front-squat', name: '덤벨 프론트 스쿼트', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-bosu-1leg-dead', name: '보수볼 원레그 데드리프트', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-bosu-db-1leg', name: '보수볼 덤벨 원레그 데드리프트', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-leverage-squat', name: '레버리지 스쿼트 머신', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-fire-hydrant', name: '파이어 하이드런트', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-wide-air-squat', name: '와이드 에어 스쿼트', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-standing-hip-abd', name: '스탠딩 힙 어브덕션', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-rotary-calf-m', name: '로터리 카프 머신', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-kb-1leg-dead', name: '케틀벨 원레그 데드리프트', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-sissy-squat', name: '시시 스쿼트', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-weighted-sissy', name: '중량 시시 스쿼트', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-smith-hacksquat', name: '스미스머신 핵 스쿼트', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-db-walk-lunge', name: '덤벨 워킹 런지', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-db-deadlift', name: '덤벨 데드리프트', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-bw-walk-lunge', name: '맨몸 워킹 런지', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-jump-lunge', name: '점프 런지', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-wall-sit', name: '월 싯', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-legpress-calf', name: '레그 프레스 카프 레이즈', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-rev-hacksquat', name: '리버스 핵 스쿼트 머신', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-db-hipthrust', name: '덤벨 힙 쓰러스트', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-bw-1leg-calf', name: '맨몸 원레그 카프 레이즈', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-bw-bulgarian', name: '맨몸 불가리안 스플릿 스쿼트', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-smith-lunge', name: '스미스머신 런지', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-curtsy-lunge', name: '커트시 런지', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-bb-1leg-hipth', name: '바벨 원레그 힙 쓰러스트', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-kb-front-squat', name: '케틀벨 프론트 스쿼트', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-cable-hip-add', name: '케이블 힙 어덕션', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-rev-hyper-m', name: '리버스 하이퍼 머신', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-bb-walk-lunge', name: '바벨 워킹 런지', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-db-lat-stepup', name: '덤벨 레터럴 스텝업', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-tibialis-raise', name: '티비알리스 레이즈', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-sled-push', name: '슬레드 푸시', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-landmine-squat', name: '랜드마인 스쿼트', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-box-squat', name: '박스 스쿼트', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-sled-drag', name: '슬레드 드래그', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-bb-bstance-rdl', name: '바벨 B 스탠스 루마니안 데드리프트', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-sm-bstance-rdl', name: '스미스머신 B 스탠스 루마니안 데드리프트', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-db-bstance-rdl', name: '덤벨 B 스탠스 루마니안 데드리프트', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-db-1leg-calf', name: '덤벨 원레그 카프 레이즈', part: '하체', type: 'weight', tier: 3 },
-  { id: 'ex-squat-press-m', name: '스쿼트 프레스 머신', part: '하체', type: 'weight', tier: 3 },
-
-  // ===================== 복부 (Tier 1: 핵심 7종) =====================
+  // 복부
   { id: 'ex-crunch', name: '크런치', part: '복부', type: 'weight', tier: 1 },
   { id: 'ex-crunch-machine', name: '복근 크런치 머신', part: '복부', type: 'weight', tier: 1 },
   { id: 'ex-plank', name: '행잉 레그 레이즈', part: '복부', type: 'weight', tier: 1 },
@@ -684,121 +267,21 @@ const EXERCISE_LIBRARY = [
   { id: 'ex-plank-basic', name: '플랭크', part: '복부', type: 'weight', tier: 1 },
   { id: 'ex-cable-crunch', name: '케이블 크런치', part: '복부', type: 'weight', tier: 1 },
   { id: 'ex-ab-wheel', name: '복근 롤아웃', part: '복부', type: 'weight', tier: 1 },
-  // 복부 (Tier 2: 더 보기 인기순)
-  { id: 'ex-hanging-knee', name: '행잉 니 레이즈', part: '복부', type: 'weight', tier: 2 },
-  { id: 'ex-captains-chair', name: '캡틴스 체어 니 레이즈', part: '복부', type: 'weight', tier: 2 },
-  { id: 'ex-situp', name: '싯업', part: '복부', type: 'weight', tier: 2 },
-  { id: 'ex-russian-twist', name: '러시안 트위스트', part: '복부', type: 'weight', tier: 2 },
-  { id: 'ex-bicycle-crunch', name: '바이시클 크런치', part: '복부', type: 'weight', tier: 2 },
-  { id: 'ex-torso-rotation', name: '토르소 로테이션 머신', part: '복부', type: 'weight', tier: 2 },
-  { id: 'ex-decline-crunch', name: '디클라인 크런치', part: '복부', type: 'weight', tier: 2 },
-  { id: 'ex-decline-situp', name: '디클라인 싯업', part: '복부', type: 'weight', tier: 2 },
-  { id: 'ex-side-plank', name: '사이드 플랭크', part: '복부', type: 'weight', tier: 2 },
-  { id: 'ex-toes-to-bar', name: '토즈 투 바', part: '복부', type: 'weight', tier: 2 },
-  { id: 'ex-ab-coaster', name: '복근 코스터 머신', part: '복부', type: 'weight', tier: 2 },
-  // 복부 (Tier 3: 검색 전용 DB)
-  { id: 'ex-v-up', name: '브이 업', part: '복부', type: 'weight', tier: 3 },
-  { id: 'ex-heel-touch', name: '힐 터치', part: '복부', type: 'weight', tier: 3 },
-  { id: 'ex-hollow-rock', name: '할로우 락', part: '복부', type: 'weight', tier: 3 },
-  { id: 'ex-hollow-pos', name: '할로우 포지션', part: '복부', type: 'weight', tier: 3 },
-  { id: 'ex-db-side-bend', name: '덤벨 사이드 벤드', part: '복부', type: 'weight', tier: 3 },
-  { id: 'ex-shoulder-tap', name: '숄더 탭', part: '복부', type: 'weight', tier: 3 },
-  { id: 'ex-w-hanging-knee', name: '중량 행잉 니 레이즈', part: '복부', type: 'weight', tier: 3 },
-  { id: 'ex-pilates-jack', name: '필라테스 잭나이프', part: '복부', type: 'weight', tier: 3 },
-  { id: 'ex-rev-crunch', name: '리버스 크런치', part: '복부', type: 'weight', tier: 3 },
-  { id: 'ex-45-side-bend', name: '45도 사이드 벤드', part: '복부', type: 'weight', tier: 3 },
-  { id: 'ex-rkc-plank', name: 'RKC 플랭크', part: '복부', type: 'weight', tier: 3 },
-  { id: 'ex-cable-side-bend', name: '케이블 사이드 벤드', part: '복부', type: 'weight', tier: 3 },
-  { id: 'ex-w-decline-crunch', name: '중량 디클라인 크런치', part: '복부', type: 'weight', tier: 3 },
-  { id: 'ex-dec-rev-crunch', name: '디클라인 리버스 크런치', part: '복부', type: 'weight', tier: 3 },
-  { id: 'ex-w-decline-situp', name: '중량 디클라인 싯업', part: '복부', type: 'weight', tier: 3 },
-  { id: 'ex-side-crunch', name: '사이드 크런치', part: '복부', type: 'weight', tier: 3 },
-  { id: 'ex-cable-twist', name: '케이블 트위스트', part: '복부', type: 'weight', tier: 3 },
-  { id: 'ex-abd-hipthrust', name: '업도미널 힙 쓰러스트', part: '복부', type: 'weight', tier: 3 },
-  { id: 'ex-w-abd-hipth', name: '중량 업도미널 힙 쓰러스트', part: '복부', type: 'weight', tier: 3 },
-  { id: 'ex-seated-kneeup', name: '시티드 니업', part: '복부', type: 'weight', tier: 3 },
-  { id: 'ex-plank-twist', name: '플랭크 트위스트', part: '복부', type: 'weight', tier: 3 },
-  { id: 'ex-deadbug', name: '데드버그', part: '복부', type: 'weight', tier: 3 },
-  { id: 'ex-bird-dog', name: '버드독', part: '복부', type: 'weight', tier: 3 },
-  { id: 'ex-cat-cow', name: '캣 카우 스트레치', part: '복부', type: 'weight', tier: 3 },
-  { id: 'ex-dragon-flag', name: '드래곤 플래그', part: '복부', type: 'weight', tier: 3 },
-  { id: 'ex-pallof-press', name: '케이블 팔로프 프레스', part: '복부', type: 'weight', tier: 3 },
-  { id: 'ex-kb-windmill', name: '케틀벨 윈드밀', part: '복부', type: 'weight', tier: 3 },
-  { id: 'ex-landmine-rot', name: '랜드마인 로테이션', part: '복부', type: 'weight', tier: 3 },
-  { id: 'ex-crossbody-crunch', name: '크로스 바디 크런치', part: '복부', type: 'weight', tier: 3 },
-  { id: 'ex-rev-plank', name: '리버스 플랭크', part: '복부', type: 'weight', tier: 3 },
-  { id: 'ex-plank-jack', name: '플랭크 잭', part: '복부', type: 'weight', tier: 3 },
-  { id: 'ex-flutter-kick', name: '플러터 킥', part: '복부', type: 'weight', tier: 3 },
-  { id: 'ex-db-russian-twist', name: '덤벨 러시안 트위스트', part: '복부', type: 'weight', tier: 3 },
-  { id: 'ex-v-sit', name: '브이 싯', part: '복부', type: 'weight', tier: 3 },
-  { id: 'ex-kb-side-bend', name: '케틀벨 사이드 벤드', part: '복부', type: 'weight', tier: 3 },
-  { id: 'ex-legraise-hiplift', name: '레그 레이즈 힙 리프트', part: '복부', type: 'weight', tier: 3 },
-  { id: 'ex-knee-side-plank', name: '무릎 사이드 플랭크', part: '복부', type: 'weight', tier: 3 },
-  { id: 'ex-gymball-plank', name: '짐볼 플랭크', part: '복부', type: 'weight', tier: 3 },
-
-  // ===================== 유산소 (Tier 1: 핵심 6종) =====================
+  // 유산소
   { id: 'ex-treadmill', name: '트레드밀', part: '유산소', type: 'cardio', tier: 1 },
   { id: 'ex-cycle', name: '사이클', part: '유산소', type: 'cardio', tier: 1 },
   { id: 'ex-stair', name: '계단 오르기 (천국의 계단)', part: '유산소', type: 'cardio', tier: 1 },
   { id: 'ex-rowing', name: '로잉 머신', part: '유산소', type: 'cardio', tier: 1 },
   { id: 'ex-elliptical', name: '일립티컬 머신', part: '유산소', type: 'cardio', tier: 1 },
   { id: 'ex-incline-walk', name: '걷기 (인클라인)', part: '유산소', type: 'cardio', tier: 1 },
-  // 유산소 (Tier 2: 더 보기 인기순)
-  { id: 'ex-assault-bike', name: '어썰트 바이크', part: '유산소', type: 'cardio', tier: 2 },
-  { id: 'ex-stepmill', name: '스텝밀', part: '유산소', type: 'cardio', tier: 2 },
-  { id: 'ex-running', name: '달리기', part: '유산소', type: 'cardio', tier: 2 },
-  { id: 'ex-jumprope', name: '줄넘기', part: '유산소', type: 'cardio', tier: 2 },
-  { id: 'ex-ski-erg', name: '스키 머신', part: '유산소', type: 'cardio', tier: 2 },
-  // 유산소 (Tier 3: 검색 전용 DB)
-  { id: 'ex-double-under', name: '이단 뛰기', part: '유산소', type: 'cardio', tier: 3 },
-  { id: 'ex-highknee-skip', name: '하이니 스킵', part: '유산소', type: 'cardio', tier: 3 },
-  { id: 'ex-swimming', name: '수영', part: '유산소', type: 'cardio', tier: 3 },
-  { id: 'ex-step-machine', name: '스텝 머신', part: '유산소', type: 'cardio', tier: 3 },
-  { id: 'ex-curved-treadmill', name: '무동력 트레드밀', part: '유산소', type: 'cardio', tier: 3 },
-  { id: 'ex-hulahoop', name: '훌라후프', part: '유산소', type: 'cardio', tier: 3 },
-
-  // ===================== 전신/기타 (역도 통합 · Tier 1: 핵심 6종) =====================
+  // 전신/기타
   { id: 'ex-kb-swing', name: '케틀벨 스윙', part: '전신/기타', type: 'weight', tier: 1 },
   { id: 'ex-burpee', name: '버피', part: '전신/기타', type: 'weight', tier: 1 },
   { id: 'ex-thruster', name: '쓰러스터', part: '전신/기타', type: 'weight', tier: 1 },
   { id: 'ex-farmers-walk', name: '파머스 워크', part: '전신/기타', type: 'weight', tier: 1 },
-  { id: 'ex-battle-rope', name: '배틀링 로프', part: '전신/기타', type: 'weight', tier: 1 },
-  { id: 'ex-box-jump', name: '박스 점프', part: '전신/기타', type: 'weight', tier: 1 },
-  // 전신/기타 (Tier 2: 더 보기 인기순 — 역도 핵심 포함)
   { id: 'ex-power-clean', name: '파워 클린', part: '전신/기타', type: 'weight', tier: 2 },
   { id: 'ex-clean-jerk', name: '클린 & 저크', part: '전신/기타', type: 'weight', tier: 2 },
   { id: 'ex-snatch', name: '스내치', part: '전신/기타', type: 'weight', tier: 2 },
-  { id: 'ex-wallball-shot', name: '월볼 샷', part: '전신/기타', type: 'weight', tier: 2 },
-  { id: 'ex-mountain-climber', name: '마운틴 클라이머', part: '전신/기타', type: 'weight', tier: 2 },
-  { id: 'ex-db-thruster', name: '덤벨 쓰러스터', part: '전신/기타', type: 'weight', tier: 2 },
-  { id: 'ex-devil-press', name: '데빌 프레스', part: '전신/기타', type: 'weight', tier: 2 },
-  { id: 'ex-turkish-getup', name: '터키쉬 겟업', part: '전신/기타', type: 'weight', tier: 2 },
-  { id: 'ex-bar-muscleup', name: '바 머슬업', part: '전신/기타', type: 'weight', tier: 2 },
-  // 전신/기타 (Tier 3: 검색 전용 DB)
-  { id: 'ex-clean', name: '클린', part: '전신/기타', type: 'weight', tier: 3 },
-  { id: 'ex-jerk', name: '저크', part: '전신/기타', type: 'weight', tier: 3 },
-  { id: 'ex-power-snatch', name: '파워 스내치', part: '전신/기타', type: 'weight', tier: 3 },
-  { id: 'ex-hang-clean', name: '행 클린', part: '전신/기타', type: 'weight', tier: 3 },
-  { id: 'ex-hang-snatch', name: '행 스내치', part: '전신/기타', type: 'weight', tier: 3 },
-  { id: 'ex-clean-highpull', name: '클린 하이풀', part: '전신/기타', type: 'weight', tier: 3 },
-  { id: 'ex-snatch-highpull', name: '스내치 하이풀', part: '전신/기타', type: 'weight', tier: 3 },
-  { id: 'ex-snatch-balance', name: '스내치 밸런스', part: '전신/기타', type: 'weight', tier: 3 },
-  { id: 'ex-db-snatch', name: '덤벨 스내치', part: '전신/기타', type: 'weight', tier: 3 },
-  { id: 'ex-kb-snatch', name: '케틀벨 스내치', part: '전신/기타', type: 'weight', tier: 3 },
-  { id: 'ex-kb-clean', name: '케틀벨 클린', part: '전신/기타', type: 'weight', tier: 3 },
-  { id: 'ex-kb-clean-jerk', name: '케틀벨 클린 & 저크', part: '전신/기타', type: 'weight', tier: 3 },
-  { id: 'ex-sumo-dl-highpull', name: '스모 데드리프트 하이풀', part: '전신/기타', type: 'weight', tier: 3 },
-  { id: 'ex-kb-sumo-highpull', name: '케틀벨 스모 하이풀', part: '전신/기타', type: 'weight', tier: 3 },
-  { id: 'ex-jumping-jack', name: '점핑 잭', part: '전신/기타', type: 'weight', tier: 3 },
-  { id: 'ex-ring-muscleup', name: '링 머슬업', part: '전신/기타', type: 'weight', tier: 3 },
-  { id: 'ex-db-burpee', name: '덤벨 버피', part: '전신/기타', type: 'weight', tier: 3 },
-  { id: 'ex-inchworm', name: '인치웜', part: '전신/기타', type: 'weight', tier: 3 },
-  { id: 'ex-stand-bridge', name: '스탠드 투 스탠드 브릿지', part: '전신/기타', type: 'weight', tier: 3 },
-  { id: 'ex-full-back-bridge', name: '풀 백 브릿지', part: '전신/기타', type: 'weight', tier: 3 },
-  { id: 'ex-yoga', name: '요가', part: '전신/기타', type: 'weight', tier: 3 },
-  { id: 'ex-kickboxing', name: '킥복싱', part: '전신/기타', type: 'weight', tier: 3 },
-  { id: 'ex-tyson-pushup', name: '타이슨 푸시업', part: '전신/기타', type: 'weight', tier: 3 },
-  { id: 'ex-1a-kb-swing', name: '원암 케틀벨 스윙', part: '전신/기타', type: 'weight', tier: 3 },
 ];
 
 const INITIAL_ROUTINES = [
@@ -818,9 +301,9 @@ const GOLF_VENUE_DIRECTORY = [
   { name: '웰링턴 CC', region: '경기 이천', type: 'field' },
   { name: '중문 CC', region: '제주 서귀포', type: 'field' },
   { name: '핀크스 GC', region: '제주 서귀포', type: 'field' },
-  { name: 'GDR 아카데미 강남점', region: '서울 강남', type: 'range' },
-  { name: '골프존파크 역삼점', region: '서울 강남', type: 'range' },
+  { name: '밀리토피아 골프연습장', region: '경기 성남', type: 'range' },
   { name: '쇼골프 김포공항점', region: '서울 강서', type: 'range' },
+  { name: 'GDR 아카데미 강남점', region: '서울 강남', type: 'range' },
   { name: '카카오VX 판교점', region: '경기 성남', type: 'range' },
 ];
 
@@ -828,94 +311,46 @@ const HIKING_COURSE_DIRECTORY = [
   { name: '북한산', region: '서울 강북 · 고양', lat: 37.6584, lng: 126.9780, avgDist: 4.5, avgElev: 520 },
   { name: '북악산', region: '서울 종로', lat: 37.5934, lng: 126.9765, avgDist: 3.4, avgElev: 342 },
   { name: '인왕산', region: '서울 종로 · 서대문', lat: 37.5849, lng: 126.9578, avgDist: 3.8, avgElev: 338 },
-  { name: '안산 (서대문)', region: '서울 서대문', lat: 37.5736, lng: 126.9442, avgDist: 3.6, avgElev: 296 },
   { name: '남산', region: '서울 중구 · 용산', lat: 37.5512, lng: 126.9882, avgDist: 5.5, avgElev: 262 },
   { name: '관악산', region: '서울 관악 · 과천', lat: 37.4453, lng: 126.9642, avgDist: 5.8, avgElev: 632 },
   { name: '청계산', region: '서울 서초 · 성남', lat: 37.4223, lng: 127.0428, avgDist: 5.4, avgElev: 618 },
-  { name: '우면산', region: '서울 서초', lat: 37.4712, lng: 127.0085, avgDist: 4.1, avgElev: 293 },
-  { name: '구룡산', region: '서울 강남 · 서초', lat: 37.4638, lng: 127.0642, avgDist: 4.3, avgElev: 306 },
-  { name: '대모산', region: '서울 강남', lat: 37.4742, lng: 127.0815, avgDist: 4.5, avgElev: 293 },
   { name: '도봉산', region: '서울 도봉 · 의정부', lat: 37.6989, lng: 127.0156, avgDist: 6.5, avgElev: 740 },
   { name: '수락산', region: '서울 노원 · 의정부', lat: 37.6992, lng: 127.0814, avgDist: 6.1, avgElev: 638 },
   { name: '불암산', region: '서울 노원 · 남양주', lat: 37.6634, lng: 127.0952, avgDist: 4.5, avgElev: 508 },
   { name: '아차산', region: '서울 광진 · 구리', lat: 37.5675, lng: 127.1028, avgDist: 4.2, avgElev: 295 },
   { name: '용마산', region: '서울 중랑 · 광진', lat: 37.5742, lng: 127.0938, avgDist: 4.6, avgElev: 348 },
-  { name: '봉화산 (중랑)', region: '서울 중랑', lat: 37.6085, lng: 127.0882, avgDist: 3.2, avgElev: 160 },
-  { name: '배봉산', region: '서울 동대문', lat: 37.5812, lng: 127.0638, avgDist: 2.8, avgElev: 108 },
-  { name: '응봉산', region: '서울 성동', lat: 37.5478, lng: 127.0305, avgDist: 2.5, avgElev: 95 },
-  { name: '매봉산 (옥수)', region: '서울 성동 · 용산', lat: 37.5432, lng: 127.0118, avgDist: 3.1, avgElev: 173 },
-  { name: '일자산', region: '서울 강동', lat: 37.5355, lng: 127.1528, avgDist: 3.9, avgElev: 155 },
-  { name: '개화산', region: '서울 강서', lat: 37.5805, lng: 126.8065, avgDist: 3.4, avgElev: 128 },
   { name: '어린이대공원', region: '서울 광진', lat: 37.5482, lng: 127.0809, avgDist: 3.2, avgElev: 45 },
-  { name: '뚝섬한강공원', region: '서울 광진', lat: 37.5295, lng: 127.0695, avgDist: 4.5, avgElev: 25 },
-  { name: '광나루한강공원', region: '서울 강동 · 광진', lat: 37.5472, lng: 127.1205, avgDist: 4.8, avgElev: 25 },
   { name: '올림픽공원', region: '서울 송파', lat: 37.5209, lng: 127.1215, avgDist: 4.8, avgElev: 85 },
-  { name: '석촌호수 공원', region: '서울 송파', lat: 37.5085, lng: 127.1045, avgDist: 2.6, avgElev: 25 },
   { name: '서울숲', region: '서울 성동', lat: 37.5444, lng: 127.0374, avgDist: 3.6, avgElev: 35 },
   { name: '반포한강공원', region: '서울 서초', lat: 37.5105, lng: 126.9960, avgDist: 5.2, avgElev: 30 },
-  { name: '여의도한강공원', region: '서울 영등포', lat: 37.5285, lng: 126.9345, avgDist: 5.0, avgElev: 25 },
-  { name: '월드컵공원 (하늘공원)', region: '서울 마포', lat: 37.5682, lng: 126.8855, avgDist: 4.6, avgElev: 98 },
-  { name: '북서울꿈의숲', region: '서울 강북', lat: 37.6205, lng: 127.0412, avgDist: 3.4, avgElev: 139 },
-  { name: '보라매공원', region: '서울 동작', lat: 37.4925, lng: 126.9185, avgDist: 3.0, avgElev: 40 },
-  { name: '양재시민의숲', region: '서울 서초', lat: 37.4715, lng: 127.0355, avgDist: 3.5, avgElev: 35 },
   { name: '광교산', region: '경기 수원 · 용인', lat: 37.3389, lng: 127.0222, avgDist: 6.8, avgElev: 582 },
   { name: '검단산', region: '경기 하남', lat: 37.5264, lng: 127.2456, avgDist: 5.6, avgElev: 657 },
-  { name: '예봉산', region: '경기 남양주', lat: 37.5612, lng: 127.2692, avgDist: 5.8, avgElev: 683 },
-  { name: '천마산', region: '경기 남양주', lat: 37.6808, lng: 127.2725, avgDist: 6.4, avgElev: 812 },
-  { name: '운길산', region: '경기 남양주', lat: 37.5835, lng: 127.3025, avgDist: 5.2, avgElev: 610 },
-  { name: '축령산', region: '경기 남양주 · 가평', lat: 37.7615, lng: 127.3112, avgDist: 6.8, avgElev: 886 },
-  { name: '유명산', region: '경기 가평 · 양평', lat: 37.5752, lng: 127.4865, avgDist: 6.5, avgElev: 862 },
-  { name: '용문산', region: '경기 양평', lat: 37.5625, lng: 127.5472, avgDist: 8.2, avgElev: 1157 },
-  { name: '명지산', region: '경기 가평', lat: 37.9405, lng: 127.4312, avgDist: 8.5, avgElev: 1267 },
-  { name: '화악산', region: '경기 가평 · 강원 화천', lat: 37.9972, lng: 127.5125, avgDist: 9.0, avgElev: 1468 },
-  { name: '소요산', region: '경기 동두천', lat: 37.9452, lng: 127.0815, avgDist: 5.4, avgElev: 587 },
-  { name: '감악산', region: '경기 파주 · 양주', lat: 37.9422, lng: 126.9685, avgDist: 5.8, avgElev: 675 },
-  { name: '수리산', region: '경기 안양 · 군포', lat: 37.3685, lng: 126.9125, avgDist: 6.2, avgElev: 489 },
-  { name: '모락산', region: '경기 의왕', lat: 37.3622, lng: 126.9765, avgDist: 4.2, avgElev: 385 },
-  { name: '바라산', region: '경기 의왕 · 용인', lat: 37.3825, lng: 127.0315, avgDist: 4.8, avgElev: 428 },
-  { name: '남한산성 (청량산)', region: '경기 광주 · 성남', lat: 37.4792, lng: 127.1812, avgDist: 5.5, avgElev: 497 },
-  { name: '분당 중앙공원', region: '경기 성남', lat: 37.3765, lng: 127.1255, avgDist: 3.4, avgElev: 65 },
-  { name: '일산 호수공원', region: '경기 고양', lat: 37.6562, lng: 126.7665, avgDist: 4.8, avgElev: 30 },
-  { name: '광교 호수공원', region: '경기 수원', lat: 37.2835, lng: 127.0655, avgDist: 4.5, avgElev: 45 },
   { name: '마니산', region: '인천 강화', lat: 37.6112, lng: 126.4342, avgDist: 4.8, avgElev: 472 },
   { name: '계양산', region: '인천 계양', lat: 37.5542, lng: 126.7155, avgDist: 4.1, avgElev: 395 },
-  { name: '문학산', region: '인천 미추홀 · 연수', lat: 37.4345, lng: 126.6812, avgDist: 3.8, avgElev: 217 },
-  { name: '송도 센트럴파크', region: '인천 연수', lat: 37.3925, lng: 126.6385, avgDist: 3.6, avgElev: 20 },
+  { name: '지리산', region: '전남 구례 · 경남 산청', lat: 35.3369, lng: 127.7306, avgDist: 9.5, avgElev: 1150 },
   { name: '설악산', region: '강원 속초 · 인제', lat: 38.1194, lng: 128.4656, avgDist: 8.2, avgElev: 850 },
   { name: '오대산', region: '강원 평창 · 홍천', lat: 37.7942, lng: 128.5435, avgDist: 7.5, avgElev: 920 },
-  { name: '치악산', region: '강원 원주 · 횡성', lat: 37.3652, lng: 128.0558, avgDist: 7.8, avgElev: 1288 },
   { name: '태백산', region: '강원 태백 · 경북 봉화', lat: 37.0964, lng: 128.9167, avgDist: 8.0, avgElev: 980 },
-  { name: '가리왕산', region: '강원 정선 · 평창', lat: 37.4615, lng: 128.5625, avgDist: 8.4, avgElev: 1561 },
   { name: '계룡산', region: '충남 공주 · 대전', lat: 36.3422, lng: 127.2064, avgDist: 6.5, avgElev: 720 },
   { name: '속리산', region: '충북 보은 · 경북 상주', lat: 36.5431, lng: 127.8706, avgDist: 7.2, avgElev: 810 },
-  { name: '월악산', region: '충북 제천 · 충주', lat: 36.8855, lng: 128.1055, avgDist: 6.8, avgElev: 1097 },
-  { name: '소백산', region: '충북 단양 · 경북 영주', lat: 36.9575, lng: 128.4845, avgDist: 8.6, avgElev: 1439 },
-  { name: '칠갑산', region: '충남 청양', lat: 36.4125, lng: 126.8835, avgDist: 5.4, avgElev: 561 },
   { name: '덕유산', region: '전북 무주 · 경남 거창', lat: 35.8597, lng: 127.7464, avgDist: 7.4, avgElev: 940 },
   { name: '내장산', region: '전북 정읍 · 전남 장성', lat: 35.4783, lng: 126.8894, avgDist: 6.2, avgElev: 640 },
-  { name: '마이산', region: '전북 진안', lat: 35.7645, lng: 127.4125, avgDist: 4.6, avgElev: 686 },
-  { name: '모악산', region: '전북 전주 · 김제', lat: 35.7292, lng: 127.0842, avgDist: 5.8, avgElev: 793 },
   { name: '무등산', region: '광주 · 전남 담양', lat: 35.1342, lng: 126.9886, avgDist: 7.6, avgElev: 820 },
-  { name: '월출산', region: '전남 영암 · 강진', lat: 34.7665, lng: 126.7042, avgDist: 5.9, avgElev: 809 },
-  { name: '두륜산', region: '전남 해남', lat: 34.4742, lng: 126.6365, avgDist: 5.5, avgElev: 703 },
-  { name: '조계산', region: '전남 순천', lat: 34.9942, lng: 127.3115, avgDist: 6.4, avgElev: 884 },
-  { name: '지리산', region: '전남 구례 · 경남 산청', lat: 35.3369, lng: 127.7306, avgDist: 9.5, avgElev: 1150 },
   { name: '팔공산', region: '대구 · 경북 영천', lat: 36.0164, lng: 128.6956, avgDist: 6.8, avgElev: 780 },
-  { name: '앞산 (대구)', region: '대구 남구', lat: 35.8225, lng: 128.5785, avgDist: 4.8, avgElev: 658 },
-  { name: '주왕산', region: '경북 청송', lat: 36.3955, lng: 129.1625, avgDist: 6.2, avgElev: 721 },
-  { name: '금오산', region: '경북 구미 · 칠곡', lat: 36.0915, lng: 128.3012, avgDist: 5.6, avgElev: 976 },
-  { name: '가야산', region: '경남 합천 · 경북 성주', lat: 35.8228, lng: 128.1185, avgDist: 7.1, avgElev: 1430 },
-  { name: '황매산', region: '경남 합천 · 산청', lat: 35.4965, lng: 127.9742, avgDist: 5.4, avgElev: 1113 },
   { name: '금정산', region: '부산 금정 · 경남 양산', lat: 35.2808, lng: 129.0511, avgDist: 6.5, avgElev: 720 },
-  { name: '장산 (해운대)', region: '부산 해운대', lat: 35.1892, lng: 129.1465, avgDist: 5.2, avgElev: 634 },
-  { name: '가지산', region: '울산 울주 · 경남 밀양', lat: 35.6215, lng: 129.0035, avgDist: 7.4, avgElev: 1241 },
   { name: '한라산', region: '제주 제주시 · 서귀포', lat: 33.3617, lng: 126.5292, avgDist: 9.4, avgElev: 1250 },
-  { name: '성산일출봉', region: '제주 서귀포', lat: 33.4585, lng: 126.9425, avgDist: 2.2, avgElev: 182 },
-  { name: '새별오름', region: '제주 제주시 애월', lat: 33.3662, lng: 126.3575, avgDist: 2.0, avgElev: 519 },
-  { name: '사려니숲길', region: '제주 제주시 조천', lat: 33.4075, lng: 126.6425, avgDist: 6.5, avgElev: 550 },
 ];
 
 const DEFAULT_PAR_18 = [4, 4, 3, 5, 4, 4, 3, 4, 5, 4, 4, 3, 5, 4, 4, 3, 4, 5];
+const FITLOG_SESSION_STORAGE_KEY = 'fitlog_active_session_v3';
+const FITLOG_LAST_RANGE_KEY = 'fitlog_last_golf_range_v1';
+
+const TIME_SLOTS = [
+  { id: 'dawn', label: '새벽', hour: 5 },
+  { id: 'morning', label: '오전', hour: 9 },
+  { id: 'afternoon', label: '오후', hour: 14 },
+  { id: 'evening', label: '저녁', hour: 19 },
+];
 
 // ============================================================================
 // 3. 유틸리티 함수
@@ -1082,39 +517,68 @@ function getGolfVenueGhostComparison(venueName, golfType, allWorkouts, excludeId
   };
 }
 
-function summarizeHoleScores(holeScores) {
+function summarizeHoleScores(holeScores, holePars = DEFAULT_PAR_18) {
   if (!Array.isArray(holeScores) || holeScores.length !== 18) return null;
   const valid = holeScores.map((v) => Number(v) || 0);
   if (valid.every((v) => v === 0)) return null;
 
+  const pars = Array.isArray(holePars) && holePars.length === 18
+    ? holePars.map((p, idx) => ([3, 4, 5].includes(Number(p)) ? Number(p) : DEFAULT_PAR_18[idx]))
+    : DEFAULT_PAR_18;
+
   let outSum = 0;
   let inSum = 0;
+  let outParSum = 0;
+  let inParSum = 0;
+  let playedParSum = 0;
   let birdieOrBetter = 0;
   let parCount = 0;
   let bogeyCount = 0;
   let doubleOrWorse = 0;
 
   valid.forEach((strokes, idx) => {
+    const holePar = pars[idx];
+    if (idx < 9) outParSum += holePar;
+    else inParSum += holePar;
+
     if (strokes <= 0) return;
+    playedParSum += holePar;
     if (idx < 9) outSum += strokes;
     else inSum += strokes;
 
-    const diff = strokes - DEFAULT_PAR_18[idx];
+    const diff = strokes - holePar;
     if (diff <= -1) birdieOrBetter += 1;
     else if (diff === 0) parCount += 1;
     else if (diff === 1) bogeyCount += 1;
     else doubleOrWorse += 1;
   });
 
+  const total = outSum + inSum;
+  const relToPar = playedParSum > 0 ? total - playedParSum : 0;
+
   return {
     outSum,
     inSum,
-    total: outSum + inSum,
+    outParSum,
+    inParSum,
+    totalParSum: outParSum + inParSum,
+    playedParSum,
+    relToPar,
+    total,
     birdieOrBetter,
     parCount,
     bogeyCount,
     doubleOrWorse,
   };
+}
+
+function formatScoreRelativeToPar(scoreVal, parTotal = 72) {
+  const num = Number(scoreVal);
+  if (!num || Number.isNaN(num)) return '';
+  const basePar = Number(parTotal) || 72;
+  const diff = num - basePar;
+  if (diff === 0) return 'E (이븐파)';
+  return diff > 0 ? `+${diff}` : `${diff}`;
 }
 
 function resolveGeminiApiKey() {
@@ -1125,14 +589,19 @@ function resolveGeminiApiKey() {
 }
 
 async function analyzeSmartScoreImageWithGemini(base64Data, mimeType) {
-  const prompt = `당신은 골프 스코어카드(스마트스코어 앱 캡처, 골프존/카카오VX 스크린 스코어카드 또는 인쇄된 종이 스코어카드) 분석 전문가입니다.
+  const prompt = `당신은 골프 스코어카드(스마트스코어 앱 캡처, 프렌즈스크린·골프존·카카오VX 스크린 스코어카드 또는 종이 스코어카드) 분석 전문가입니다.
 첨부된 이미지에서 다음 항목을 정확히 추출해 주세요:
-1. venue: 골프장 또는 스크린 매장 이름 (예: 레이크사이드 CC, 골프존파크 역삼점)
+1. venue: 골프장 또는 스크린 매장 이름 (예: 레이크사이드 CC, 골프존파크 역삼점, 프렌즈스크린)
 2. outCourse: 전반 9홀 코스 이름 (예: 레이크, 동코스, 남코스 등, 없으면 빈 문자열)
 3. inCourse: 후반 9홀 코스 이름 (예: 힐, 서코스, 북코스 등, 없으면 빈 문자열)
 4. date: 라운드 날짜 (YYYY-MM-DD 형식, 연도가 없으면 올해 기준으로 추정, 알 수 없으면 빈 문자열)
-5. holeScores: 1번 홀부터 18번 홀까지의 각 홀별 실제 타수(strokes) 숫자 배열 (파 기준 상대타수인 +1/-1/0/버디/보기로 적혀있으면 PAR와 합산하여 실제 타수로 환산, 안 보이는 홀은 0)
-6. totalScore: 최종 합계 타수 (숫자)
+5. holePars: 1번 홀부터 18번 홀까지의 각 홀별 기준 PAR 숫자 배열 (예: [4,4,3,5,...], 안 보이면 기본 72파 기준 배열)
+6. players: 스코어카드에 기록된 모든 플레이어(1~4명) 목록 배열. 각 객체는 다음을 포함:
+   - name: 플레이어 이름/닉네임 (없으면 "플레이어1" 등)
+   - totalScore: 해당 플레이어의 최종 합계 타수 (숫자)
+   - holeScores: 1번 홀부터 18번 홀까지 해당 플레이어의 실제 타수(strokes) 18개 숫자 배열 (파 대비 상대타수 +1/-1/0/버디/보기로 적혀있으면 PAR와 합산하여 실제 타수로 환산, 안 보이는 홀은 0)
+7. holeScores: 대표 1번째 플레이어의 18홀 실제 타수 배열
+8. totalScore: 대표 1번째 플레이어의 최종 합계 타수
 
 반드시 유효한 JSON 객체만 응답해 주세요.`;
 
@@ -1161,12 +630,31 @@ async function analyzeSmartScoreImageWithGemini(base64Data, mimeType) {
           inCourse: { type: 'STRING' },
           date: { type: 'STRING' },
           totalScore: { type: 'NUMBER' },
+          holePars: {
+            type: 'ARRAY',
+            items: { type: 'NUMBER' },
+          },
           holeScores: {
             type: 'ARRAY',
             items: { type: 'NUMBER' },
           },
+          players: {
+            type: 'ARRAY',
+            items: {
+              type: 'OBJECT',
+              properties: {
+                name: { type: 'STRING' },
+                totalScore: { type: 'NUMBER' },
+                holeScores: {
+                  type: 'ARRAY',
+                  items: { type: 'NUMBER' },
+                },
+              },
+              propertyOrdering: ['name', 'totalScore', 'holeScores'],
+            },
+          },
         },
-        propertyOrdering: ['venue', 'outCourse', 'inCourse', 'date', 'totalScore', 'holeScores'],
+        propertyOrdering: ['venue', 'outCourse', 'inCourse', 'date', 'totalScore', 'holePars', 'holeScores', 'players'],
       },
     },
   };
@@ -1235,8 +723,9 @@ function optimizeImageFileForAi(file) {
   });
 }
 
-async function fetchRealWeatherForLocation(locationName) {
-  const fallback = { condition: '맑음', temp: 12, wind: 2.1, icon: 'sun' };
+async function fetchRealWeatherForLocation(locationName, targetDateStr = null, timeSlot = null) {
+  const slotMeta = TIME_SLOTS.find((s) => s.id === timeSlot);
+  const fallback = { condition: '맑음', temp: 12, wind: 2.1, icon: 'sun', timeLabel: slotMeta?.label || '' };
   try {
     let lat = 37.5665;
     let lon = 126.978;
@@ -1251,25 +740,50 @@ async function fetchRealWeatherForLocation(locationName) {
         }
       }
     }
+
+    const mapWeatherCode = (code) => {
+      const c = Number(code ?? 0);
+      if (c >= 1 && c <= 3) return { condition: '구름많음', icon: 'cloud' };
+      if (c >= 45 && c <= 48) return { condition: '안개', icon: 'cloud' };
+      if ((c >= 51 && c <= 67) || (c >= 80 && c <= 82)) return { condition: '비', icon: 'rain' };
+      if (c >= 71 && c <= 77) return { condition: '눈', icon: 'cloud' };
+      return { condition: '맑음', icon: 'sun' };
+    };
+
+    if (targetDateStr && slotMeta) {
+      const hourlyUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=temperature_2m,weather_code,wind_speed_10m&wind_speed_unit=ms&timezone=Asia%2FSeoul&start_date=${targetDateStr}&end_date=${targetDateStr}`;
+      const hRes = await fetch(hourlyUrl);
+      if (hRes.ok) {
+        const hData = await hRes.json();
+        const times = hData?.hourly?.time || [];
+        const targetPrefix = `${targetDateStr}T${String(slotMeta.hour).padStart(2, '0')}:`;
+        const idx = times.findIndex((t) => t.startsWith(targetPrefix));
+        if (idx >= 0) {
+          const { condition, icon } = mapWeatherCode(hData.hourly.weather_code?.[idx]);
+          return {
+            condition,
+            temp: Math.round(Number(hData.hourly.temperature_2m?.[idx] ?? 12)),
+            wind: Number(Number(hData.hourly.wind_speed_10m?.[idx] ?? 2.0).toFixed(1)),
+            icon,
+            timeLabel: slotMeta.label,
+          };
+        }
+      }
+    }
+
     const weatherRes = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code,wind_speed_10m&wind_speed_unit=ms&timezone=Asia%2FSeoul`);
     if (!weatherRes.ok) return fallback;
     const wData = await weatherRes.json();
     const cur = wData.current;
     if (!cur) return fallback;
 
-    const code = Number(cur.weather_code ?? 0);
-    let condition = '맑음';
-    let icon = 'sun';
-    if (code >= 1 && code <= 3) { condition = '구름많음'; icon = 'cloud'; }
-    else if (code >= 45 && code <= 48) { condition = '안개'; icon = 'cloud'; }
-    else if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) { condition = '비'; icon = 'rain'; }
-    else if (code >= 71 && code <= 77) { condition = '눈'; icon = 'cloud'; }
-
+    const { condition, icon } = mapWeatherCode(cur.weather_code);
     return {
       condition,
       temp: Math.round(Number(cur.temperature_2m ?? 12)),
       wind: Number(Number(cur.wind_speed_10m ?? 2.0).toFixed(1)),
       icon,
+      timeLabel: slotMeta?.label || '',
     };
   } catch {
     return fallback;
@@ -1372,10 +886,166 @@ function latLngToPixelInTile(lat, lng, zoom) {
 }
 
 // ============================================================================
-// 4. 지도 · 고도 · 통계 · 공유 컴포넌트
+// 4. 프렌즈스크린 스타일 스코어카드 · 지도 · 고도 · 통계 · 공유 컴포넌트
 // ============================================================================
+function FriendsStyleScorecard({
+  holeScores,
+  holePars = DEFAULT_PAR_18,
+  outCourse = '',
+  inCourse = '',
+  darkMode = false,
+  editable = false,
+  onChangeHole,
+  onChangePar,
+}) {
+  const pars = Array.isArray(holePars) && holePars.length === 18
+    ? holePars.map((p, idx) => ([3, 4, 5].includes(Number(p)) ? Number(p) : DEFAULT_PAR_18[idx]))
+    : DEFAULT_PAR_18;
+  const scores = Array.isArray(holeScores) && holeScores.length === 18 ? holeScores : Array(18).fill('');
+  const summary = summarizeHoleScores(scores, pars);
+
+  const renderHalfTable = (startIdx, title) => {
+    const indices = Array.from({ length: 9 }, (_, i) => startIdx + i);
+    const parSubtotal = indices.reduce((acc, idx) => acc + pars[idx], 0);
+    const scoreSubtotal = indices.reduce((acc, idx) => acc + (Number(scores[idx]) || 0), 0);
+
+    return (
+      <div className={`rounded-2xl border overflow-hidden ${darkMode ? 'border-slate-700 bg-slate-900/90' : 'border-emerald-200/90 bg-white'}`}>
+        <div className={`px-3 py-1.5 flex items-center justify-between text-[11px] font-extrabold ${darkMode ? 'bg-emerald-950/70 text-emerald-300 border-b border-slate-700' : 'bg-emerald-600 text-white'}`}>
+          <span>{title}</span>
+          <span>
+            PAR {parSubtotal} {scoreSubtotal > 0 ? `· 합계 ${scoreSubtotal}타 (${formatScoreRelativeToPar(scoreSubtotal, parSubtotal)})` : ''}
+          </span>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-center border-collapse table-fixed">
+            <thead>
+              <tr className={`text-[10px] font-extrabold border-b ${darkMode ? 'bg-slate-800/90 text-slate-300 border-slate-700' : 'bg-slate-100 text-slate-600 border-slate-200'}`}>
+                <th className="w-11 py-1.5 text-left pl-2">HOLE</th>
+                {indices.map((idx) => (
+                  <th key={idx} className="py-1.5">{idx + 1}</th>
+                ))}
+                <th className="w-11 py-1.5 bg-emerald-500/10 text-emerald-500">계</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr className={`text-[10px] font-bold border-b ${darkMode ? 'border-slate-800 text-slate-400' : 'border-slate-100 text-slate-500'}`}>
+                <td className="py-1.5 text-left pl-2 font-extrabold">PAR</td>
+                {indices.map((idx) => (
+                  <td key={idx} className="py-1">
+                    {editable && onChangePar ? (
+                      <button
+                        type="button"
+                        onClick={() => onChangePar(idx, pars[idx] === 3 ? 4 : pars[idx] === 4 ? 5 : 3)}
+                        className={`w-6 h-5 rounded text-[10px] font-extrabold transition ${
+                          pars[idx] === 3
+                            ? 'bg-sky-500/15 text-sky-400'
+                            : pars[idx] === 5
+                            ? 'bg-amber-500/15 text-amber-400'
+                            : darkMode
+                            ? 'bg-slate-800 text-slate-300'
+                            : 'bg-slate-100 text-slate-700'
+                        }`}
+                      >
+                        {pars[idx]}
+                      </button>
+                    ) : (
+                      <span
+                        className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-extrabold ${
+                          pars[idx] === 3
+                            ? 'text-sky-500'
+                            : pars[idx] === 5
+                            ? 'text-amber-500'
+                            : ''
+                        }`}
+                      >
+                        {pars[idx]}
+                      </span>
+                    )}
+                  </td>
+                ))}
+                <td className="py-1.5 font-extrabold bg-emerald-500/10 text-emerald-500">{parSubtotal}</td>
+              </tr>
+
+              <tr className="text-xs font-extrabold">
+                <td className="py-1.5 text-left pl-2 text-[10px] text-emerald-500">SCORE</td>
+                {indices.map((idx) => {
+                  const sc = Number(scores[idx]) || 0;
+                  const diff = sc > 0 ? sc - pars[idx] : 0;
+                  const badgeStyle =
+                    sc <= 0
+                      ? ''
+                      : diff <= -2
+                      ? 'bg-amber-400 text-slate-950 rounded-full'
+                      : diff === -1
+                      ? 'bg-sky-500 text-white rounded-full'
+                      : diff === 0
+                      ? 'text-emerald-500'
+                      : diff === 1
+                      ? 'text-orange-500'
+                      : 'bg-rose-500/20 text-rose-400 rounded-md';
+
+                  return (
+                    <td key={idx} className="py-1 px-0.5">
+                      {editable && onChangeHole ? (
+                        <input
+                          type="number"
+                          min="1"
+                          max="15"
+                          value={scores[idx]}
+                          onChange={(e) => onChangeHole(idx, e.target.value)}
+                          placeholder="-"
+                          className={`w-full text-center py-1 rounded-md border text-xs font-extrabold focus:outline-none focus:border-emerald-500 ${
+                            darkMode
+                              ? 'bg-slate-800 border-slate-700 text-slate-100'
+                              : 'bg-slate-50 border-slate-200 text-slate-900'
+                          }`}
+                        />
+                      ) : (
+                        <span className={`inline-flex items-center justify-center w-6 h-6 text-xs font-extrabold ${badgeStyle}`}>
+                          {sc > 0 ? sc : '-'}
+                        </span>
+                      )}
+                    </td>
+                  );
+                })}
+                <td className="py-1.5 font-extrabold bg-emerald-500/10 text-emerald-500">
+                  {scoreSubtotal > 0 ? scoreSubtotal : '-'}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <div className="space-y-2.5">
+      {renderHalfTable(0, outCourse.trim() ? `전반 OUT · ${outCourse.trim()}` : '전반 OUT (1~9H)')}
+      {renderHalfTable(9, inCourse.trim() ? `후반 IN · ${inCourse.trim()}` : '후반 IN (10~18H)')}
+      {summary && (
+        <div className={`flex items-center justify-between px-3 py-2 rounded-xl border text-[11px] font-extrabold ${darkMode ? 'bg-slate-800/90 border-slate-700 text-slate-200' : 'bg-emerald-50/70 border-emerald-200 text-emerald-950'}`}>
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="text-sky-500">버디+ {summary.birdieOrBetter}</span>
+            <span className="text-emerald-500">파 {summary.parCount}</span>
+            <span className="text-orange-500">보기 {summary.bogeyCount}</span>
+            <span className="text-rose-500">더블+ {summary.doubleOrWorse}</span>
+          </div>
+          <span className="text-emerald-500">
+            총 {summary.total}타 ({formatScoreRelativeToPar(summary.total, summary.playedParSum)})
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function InteractiveMapViewport({
   points,
+  hasRealTrack = false,
+  userCurrentPos = null,
   mapMode,
   setMapMode,
   zoom,
@@ -1394,7 +1064,14 @@ function InteractiveMapViewport({
 }) {
   const hasValidVworldKey = VWORLD_API_KEY && VWORLD_API_KEY !== 'YOUR_VWORLD_API_KEY';
   const dragStateRef = useRef({ dragging: false, startX: 0, startY: 0, origX: 0, origY: 0, moved: false });
-  const pinchStateRef = useRef({ active: false, startDist: 0, startZoom: zoom });
+  const pinchStateRef = useRef({ active: false, startDist: 0, startZoom: zoom, liveScale: 1 });
+  const [livePinchScale, setLivePinchScale] = useState(1);
+  const [isSmoothTransition, setIsSmoothTransition] = useState(false);
+
+  const triggerSmoothStep = () => {
+    setIsSmoothTransition(true);
+    setTimeout(() => setIsSmoothTransition(false), 240);
+  };
 
   const lats = points.map((p) => p.lat);
   const lngs = points.map((p) => p.lng);
@@ -1454,7 +1131,17 @@ function InteractiveMapViewport({
     });
   }, [points, zoom, halfW, halfH, centerTile.x, centerTile.y, centerPxInfo.px, centerPxInfo.py]);
 
+  const userCurrentSvgPt = useMemo(() => {
+    if (!userCurrentPos || typeof userCurrentPos.lat !== 'number' || typeof userCurrentPos.lng !== 'number') return null;
+    const info = latLngToPixelInTile(userCurrentPos.lat, userCurrentPos.lng, zoom);
+    return {
+      x: halfW + (info.tileX - centerTile.x) * 256 + (info.px - centerPxInfo.px),
+      y: halfH + (info.tileY - centerTile.y) * 256 + (info.py - centerPxInfo.py),
+    };
+  }, [userCurrentPos, zoom, halfW, halfH, centerTile.x, centerTile.y, centerPxInfo.px, centerPxInfo.py]);
+
   const { slopeSegments, kmMarkers, peakMarker } = useMemo(() => {
+    if (!hasRealTrack) return { slopeSegments: [], kmMarkers: [], peakMarker: null };
     const segs = [];
     const markers = [];
     let cumDist = 0;
@@ -1493,13 +1180,13 @@ function InteractiveMapViewport({
     }
 
     return { slopeSegments: segs, kmMarkers: markers, peakMarker: peak };
-  }, [svgPoints]);
+  }, [svgPoints, hasRealTrack]);
 
-  const polylineStr = svgPoints.map((pt) => `${pt.x.toFixed(1)},${pt.y.toFixed(1)}`).join(' ');
-  const startPt = svgPoints[0];
-  const endPt = svgPoints[svgPoints.length - 1];
+  const polylineStr = hasRealTrack ? svgPoints.map((pt) => `${pt.x.toFixed(1)},${pt.y.toFixed(1)}`).join(' ') : '';
+  const startPt = hasRealTrack ? svgPoints[0] : null;
+  const endPt = hasRealTrack ? svgPoints[svgPoints.length - 1] : null;
   const highlightPt =
-    typeof highlightIndex === 'number' && svgPoints[highlightIndex] ? svgPoints[highlightIndex] : null;
+    hasRealTrack && typeof highlightIndex === 'number' && svgPoints[highlightIndex] ? svgPoints[highlightIndex] : null;
 
   const getTouchDistance = (t1, t2) => Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
 
@@ -1512,6 +1199,7 @@ function InteractiveMapViewport({
         active: true,
         startDist: getTouchDistance(e.touches[0], e.touches[1]),
         startZoom: zoom,
+        liveScale: 1,
       };
       return;
     }
@@ -1531,13 +1219,10 @@ function InteractiveMapViewport({
     if (e.touches && e.touches.length === 2 && pinchStateRef.current.active) {
       const curDist = getTouchDistance(e.touches[0], e.touches[1]);
       if (pinchStateRef.current.startDist > 0) {
-        const scale = curDist / pinchStateRef.current.startDist;
-        const deltaZoom = Math.round(Math.log2(scale));
-        const nextZoom = Math.max(10, Math.min(18, pinchStateRef.current.startZoom + deltaZoom));
-        if (nextZoom !== zoom) {
-          onManualZoom?.();
-          setZoom(nextZoom);
-        }
+        const rawScale = curDist / pinchStateRef.current.startDist;
+        const clampedScale = Math.max(0.55, Math.min(1.9, rawScale));
+        pinchStateRef.current.liveScale = clampedScale;
+        setLivePinchScale(clampedScale);
       }
       return;
     }
@@ -1558,7 +1243,16 @@ function InteractiveMapViewport({
   const handlePointerUp = (e) => {
     if (pinchStateRef.current.active) {
       if (!e.touches || e.touches.length < 2) {
+        const finalScale = pinchStateRef.current.liveScale;
+        const deltaZoom = Math.round(Math.log2(finalScale));
+        const nextZoom = Math.max(10, Math.min(18, pinchStateRef.current.startZoom + deltaZoom));
         pinchStateRef.current.active = false;
+        setLivePinchScale(1);
+        if (nextZoom !== zoom) {
+          onManualZoom?.();
+          triggerSmoothStep();
+          setZoom(nextZoom);
+        }
       }
       return;
     }
@@ -1592,7 +1286,9 @@ function InteractiveMapViewport({
           height: viewH,
           left: '50%',
           top: '50%',
-          transform: `translate(calc(-50% + ${panOffset.x}px), calc(-50% + ${panOffset.y}px))`,
+          transform: `translate(calc(-50% + ${panOffset.x}px), calc(-50% + ${panOffset.y}px)) scale(${livePinchScale})`,
+          transition: isSmoothTransition ? 'transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)' : 'none',
+          willChange: 'transform',
         }}
       >
         {tiles.map((t) => (
@@ -1618,37 +1314,49 @@ function InteractiveMapViewport({
           viewBox={`0 0 ${viewW} ${viewH}`}
           className="absolute inset-0 z-10 pointer-events-none overflow-visible"
         >
-          <polyline fill="none" stroke={mapMode === 'satellite' || darkMode ? '#0F172A' : '#FFFFFF'} strokeWidth={isFullscreen ? '8.5' : '7.5'} strokeLinecap="round" strokeLinejoin="round" strokeOpacity="0.92" points={polylineStr} />
-          {slopeSegments.map((seg, idx) => (
-            <line key={idx} x1={seg.x1} y1={seg.y1} x2={seg.x2} y2={seg.y2} stroke={seg.color} strokeWidth={isFullscreen ? '5.2' : '4.5'} strokeLinecap="round" />
-          ))}
+          {hasRealTrack && (
+            <>
+              <polyline fill="none" stroke={mapMode === 'satellite' || darkMode ? '#0F172A' : '#FFFFFF'} strokeWidth={isFullscreen ? '8.5' : '7.5'} strokeLinecap="round" strokeLinejoin="round" strokeOpacity="0.92" points={polylineStr} />
+              {slopeSegments.map((seg, idx) => (
+                <line key={idx} x1={seg.x1} y1={seg.y1} x2={seg.x2} y2={seg.y2} stroke={seg.color} strokeWidth={isFullscreen ? '5.2' : '4.5'} strokeLinecap="round" />
+              ))}
 
-          {!compact &&
-            kmMarkers.map((mk) => (
-              <g key={`km-${mk.km}`}>
-                <rect x={mk.x - 13} y={mk.y - 8} width="26" height="16" rx="8" fill="#0F172A" stroke="#FFFFFF" strokeWidth="1.4" />
-                <text x={mk.x} y={mk.y + 3} textAnchor="middle" fontSize="8.5" fontWeight="800" fill="#FFFFFF">
-                  {mk.km}k
-                </text>
-              </g>
-            ))}
+              {!compact &&
+                kmMarkers.map((mk) => (
+                  <g key={`km-${mk.km}`}>
+                    <rect x={mk.x - 13} y={mk.y - 8} width="26" height="16" rx="8" fill="#0F172A" stroke="#FFFFFF" strokeWidth="1.4" />
+                    <text x={mk.x} y={mk.y + 3} textAnchor="middle" fontSize="8.5" fontWeight="800" fill="#FFFFFF">
+                      {mk.km}k
+                    </text>
+                  </g>
+                ))}
 
-          {!compact && peakMarker && peakMarker.ele > 0 && (
-            <g>
-              <circle cx={peakMarker.x} cy={peakMarker.y} r="8.5" fill="#F97316" stroke="#FFFFFF" strokeWidth="1.8" />
-              <text x={peakMarker.x} y={peakMarker.y + 3} textAnchor="middle" fontSize="8.5" fontWeight="900" fill="#FFFFFF">
-                ▲
-              </text>
-            </g>
+              {!compact && peakMarker && peakMarker.ele > 0 && (
+                <g>
+                  <circle cx={peakMarker.x} cy={peakMarker.y} r="8.5" fill="#F97316" stroke="#FFFFFF" strokeWidth="1.8" />
+                  <text x={peakMarker.x} y={peakMarker.y + 3} textAnchor="middle" fontSize="8.5" fontWeight="900" fill="#FFFFFF">
+                    ▲
+                  </text>
+                </g>
+              )}
+
+              {startPt && <g><circle cx={startPt.x} cy={startPt.y} r="6.5" fill="#FFFFFF" /><circle cx={startPt.x} cy={startPt.y} r="4.5" fill="#10B981" /></g>}
+              {endPt && <g><circle cx={endPt.x} cy={endPt.y} r="7.5" fill="#FFFFFF" /><circle cx={endPt.x} cy={endPt.y} r="5" fill="#EF4444" /></g>}
+              {highlightPt && (
+                <g>
+                  <circle cx={highlightPt.x} cy={highlightPt.y} r="11" fill="#3B82F6" fillOpacity="0.28" />
+                  <circle cx={highlightPt.x} cy={highlightPt.y} r="6.5" fill="#FFFFFF" />
+                  <circle cx={highlightPt.x} cy={highlightPt.y} r="4.5" fill="#2563EB" />
+                </g>
+              )}
+            </>
           )}
 
-          {startPt && <g><circle cx={startPt.x} cy={startPt.y} r="6.5" fill="#FFFFFF" /><circle cx={startPt.x} cy={startPt.y} r="4.5" fill="#10B981" /></g>}
-          {endPt && <g><circle cx={endPt.x} cy={endPt.y} r="7.5" fill="#FFFFFF" /><circle cx={endPt.x} cy={endPt.y} r="5" fill="#EF4444" /></g>}
-          {highlightPt && (
+          {userCurrentSvgPt && (
             <g>
-              <circle cx={highlightPt.x} cy={highlightPt.y} r="11" fill="#3B82F6" fillOpacity="0.28" />
-              <circle cx={highlightPt.x} cy={highlightPt.y} r="6.5" fill="#FFFFFF" />
-              <circle cx={highlightPt.x} cy={highlightPt.y} r="4.5" fill="#2563EB" />
+              <circle cx={userCurrentSvgPt.x} cy={userCurrentSvgPt.y} r="14" fill="#3B82F6" fillOpacity="0.26" />
+              <circle cx={userCurrentSvgPt.x} cy={userCurrentSvgPt.y} r="7.5" fill="#FFFFFF" />
+              <circle cx={userCurrentSvgPt.x} cy={userCurrentSvgPt.y} r="5.2" fill="#2563EB" />
             </g>
           )}
         </svg>
@@ -1689,13 +1397,13 @@ function InteractiveMapViewport({
           onTouchStart={(e) => e.stopPropagation()}
           className="absolute right-2.5 top-1/2 -translate-y-1/2 z-20 flex flex-col rounded-xl overflow-hidden shadow-md border border-slate-300/80 bg-white/95 backdrop-blur-xs divide-y divide-slate-200"
         >
-          <button type="button" onClick={() => { onManualZoom?.(); setZoom((z) => Math.min(18, z + 1)); }} aria-label="지도 확대" className="p-2 text-slate-700 hover:bg-slate-100 active:bg-slate-200 transition">
+          <button type="button" onClick={() => { onManualZoom?.(); triggerSmoothStep(); setZoom((z) => Math.min(18, z + 1)); }} aria-label="지도 확대" className="p-2 text-slate-700 hover:bg-slate-100 active:bg-slate-200 transition">
             <ZoomIn className="w-4 h-4" />
           </button>
-          <button type="button" onClick={() => { onManualZoom?.(); setZoom((z) => Math.max(10, z - 1)); }} aria-label="지도 축소" className="p-2 text-slate-700 hover:bg-slate-100 active:bg-slate-200 transition">
+          <button type="button" onClick={() => { onManualZoom?.(); triggerSmoothStep(); setZoom((z) => Math.max(10, z - 1)); }} aria-label="지도 축소" className="p-2 text-slate-700 hover:bg-slate-100 active:bg-slate-200 transition">
             <ZoomOut className="w-4 h-4" />
           </button>
-          <button type="button" onClick={onResetView} aria-label="경로 중심으로 이동" className="p-2 text-orange-600 hover:bg-orange-50 active:bg-orange-100 transition">
+          <button type="button" onClick={() => { triggerSmoothStep(); onResetView(); }} aria-label="내 위치·경로 중심으로 이동" className="p-2 text-orange-600 hover:bg-orange-50 active:bg-orange-100 transition">
             <LocateFixed className="w-4 h-4" />
           </button>
         </div>
@@ -1703,11 +1411,18 @@ function InteractiveMapViewport({
 
       {!compact && (
         <div className="absolute bottom-2.5 left-2.5 right-2.5 z-20 flex items-center justify-between text-[10px] font-bold px-2.5 py-1.5 rounded-lg bg-slate-900/85 backdrop-blur-xs text-slate-100 shadow-xs border border-slate-700/70 pointer-events-none">
-          <span className="flex items-center gap-1.5 flex-wrap">
-            <span className="w-2 h-2 rounded-full bg-rose-500 inline-block" /> 오르막
-            <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block ml-1" /> 평지
-            <span className="w-2 h-2 rounded-full bg-blue-500 inline-block ml-1" /> 내리막
-          </span>
+          {hasRealTrack ? (
+            <span className="flex items-center gap-1.5 flex-wrap">
+              <span className="w-2 h-2 rounded-full bg-rose-500 inline-block" /> 오르막
+              <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block ml-1" /> 평지
+              <span className="w-2 h-2 rounded-full bg-blue-500 inline-block ml-1" /> 내리막
+            </span>
+          ) : (
+            <span className="flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-blue-500 inline-block" />
+              {userCurrentPos ? '현재 내 위치 중심' : '현재 위치 탐색 중...'}
+            </span>
+          )}
           <span className="text-slate-300 shrink-0">배율 {zoom}x</span>
         </div>
       )}
@@ -1715,25 +1430,26 @@ function InteractiveMapViewport({
   );
 }
 
-function GpsRouteMapCanvas({ track, height = 165, compact = false, darkMode = false, highlightIndex = null }) {
+function GpsRouteMapCanvas({ track, userCurrentPos = null, onRequestLocate, height = 165, compact = false, darkMode = false, highlightIndex = null }) {
   const [mapMode, setMapMode] = useState('base');
   const [isFullscreen, setIsFullscreen] = useState(false);
 
-  const points = useMemo(
-    () =>
-      track && track.length > 1
-        ? track
-        : [
-            { lat: 37.5528, lng: 126.9812, ele: 95 },
-            { lat: 37.5542, lng: 126.9845, ele: 145 },
-            { lat: 37.5521, lng: 126.9888, ele: 215 },
-            { lat: 37.5495, lng: 126.9918, ele: 180 },
-            { lat: 37.5504, lng: 126.9862, ele: 120 },
-          ],
-    [track]
-  );
+  const hasRealTrack = Boolean(track && track.length > 1);
+  const effectiveCurrentPos = useMemo(() => {
+    if (track && track.length === 1) return track[0];
+    return userCurrentPos;
+  }, [track, userCurrentPos]);
+
+  const points = useMemo(() => {
+    if (hasRealTrack) return track;
+    if (effectiveCurrentPos && typeof effectiveCurrentPos.lat === 'number' && typeof effectiveCurrentPos.lng === 'number') {
+      return [effectiveCurrentPos];
+    }
+    return [{ lat: 37.5528, lng: 126.9812, ele: 95 }];
+  }, [hasRealTrack, track, effectiveCurrentPos]);
 
   const fitZoom = useMemo(() => {
+    if (!hasRealTrack) return 15;
     const lats = points.map((p) => p.lat);
     const lngs = points.map((p) => p.lng);
     const span = Math.max(Math.max(...lats) - Math.min(...lats), Math.max(...lngs) - Math.min(...lngs), 0.0025);
@@ -1744,35 +1460,38 @@ function GpsRouteMapCanvas({ track, height = 165, compact = false, darkMode = fa
     if (span > 0.009) return 14;
     if (span > 0.004) return 15;
     return 16;
-  }, [points]);
+  }, [hasRealTrack, points]);
 
   const [zoom, setZoom] = useState(fitZoom);
   const [panOffset, setPanOffset] = useState({ x: 0, y: 0 });
   const [userOverrodeZoom, setUserOverrodeZoom] = useState(false);
 
   useEffect(() => {
-    if (!track || track.length <= 1) {
+    if (!hasRealTrack) {
       setUserOverrodeZoom(false);
     }
-  }, [track]);
+  }, [hasRealTrack]);
 
   useEffect(() => {
     if (!userOverrodeZoom) {
       setZoom(fitZoom);
       setPanOffset({ x: 0, y: 0 });
     }
-  }, [fitZoom, userOverrodeZoom]);
+  }, [fitZoom, userOverrodeZoom, effectiveCurrentPos?.lat, effectiveCurrentPos?.lng]);
 
   const handleResetView = () => {
     setUserOverrodeZoom(false);
     setZoom(fitZoom);
     setPanOffset({ x: 0, y: 0 });
+    onRequestLocate?.();
   };
 
   return (
     <>
       <InteractiveMapViewport
         points={points}
+        hasRealTrack={hasRealTrack}
+        userCurrentPos={effectiveCurrentPos}
         mapMode={mapMode}
         setMapMode={setMapMode}
         zoom={zoom}
@@ -1792,6 +1511,8 @@ function GpsRouteMapCanvas({ track, height = 165, compact = false, darkMode = fa
         <div className="fixed inset-0 z-50 bg-slate-950 flex flex-col">
           <InteractiveMapViewport
             points={points}
+            hasRealTrack={hasRealTrack}
+            userCurrentPos={effectiveCurrentPos}
             mapMode={mapMode}
             setMapMode={setMapMode}
             zoom={zoom}
@@ -2398,7 +2119,7 @@ function WorkoutShareModal({ workout, userName, onClose, onShowToast, darkMode =
     }
     if (workout.sport === 'golf') {
       const compList = Array.isArray(workout.companions) ? workout.companions : [];
-      const holeSum = summarizeHoleScores(workout.holeScores);
+      const holeSum = summarizeHoleScores(workout.holeScores, workout.holePars);
       const courseLabel =
         workout.outCourse || workout.inCourse
           ? ` (${[workout.outCourse && `전반 ${workout.outCourse}`, workout.inCourse && `후반 ${workout.inCourse}`].filter(Boolean).join(' · ')})`
@@ -2413,7 +2134,7 @@ function WorkoutShareModal({ workout, userName, onClose, onShowToast, darkMode =
         header,
         typeLabel,
         workout.golfType === 'field' || workout.golfType === 'screen'
-          ? `• 최종 스코어: ${workout.score}타${holeSum ? ` (전반 ${holeSum.outSum} / 후반 ${holeSum.inSum})` : ''}`
+          ? `• 최종 스코어: ${workout.score}타 (${formatScoreRelativeToPar(workout.score, holeSum?.playedParSum || 72)})${holeSum ? ` · 전반 ${holeSum.outSum} / 후반 ${holeSum.inSum}` : ''}`
           : `• 연습 시간: ${workout.duration || 0}분 / 볼 ${workout.ballsCount || 0}구`,
         workout.golfType === 'field' && workout.weather ? `• 날씨: ${workout.weather.condition} ${workout.weather.temp}°C (바람 ${workout.weather.wind}m/s)` : null,
         compList.length > 0 ? `• 동반자: ${compList.join(', ')}` : null,
@@ -2444,7 +2165,7 @@ function WorkoutShareModal({ workout, userName, onClose, onShowToast, darkMode =
   };
 
   const groupedParts = workout.sport === 'fitness' ? getFitnessGroupedExercisesByPart(workout) : [];
-  const golfHoleSummary = workout.sport === 'golf' ? summarizeHoleScores(workout.holeScores) : null;
+  const golfHoleSummary = workout.sport === 'golf' ? summarizeHoleScores(workout.holeScores, workout.holePars) : null;
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4">
@@ -2512,7 +2233,10 @@ function WorkoutShareModal({ workout, userName, onClose, onShowToast, darkMode =
                   <div className="bg-white/10 rounded-xl p-3.5 flex items-center justify-between">
                     <div>
                       <div className="text-[11px] text-slate-300">최종 스코어</div>
-                      <div className="text-2xl font-extrabold text-emerald-400 mt-0.5">{workout.score}타</div>
+                      <div className="text-2xl font-extrabold text-emerald-400 mt-0.5">
+                        {workout.score}타
+                        <span className="text-sm ml-1.5 text-emerald-200">({formatScoreRelativeToPar(workout.score, golfHoleSummary?.playedParSum || 72)})</span>
+                      </div>
                     </div>
                     {golfHoleSummary && (
                       <div className="text-right text-xs text-slate-300 space-y-0.5">
@@ -2668,10 +2392,11 @@ export default function App() {
 
   const showToast = (msg) => {
     setToastMsg(msg);
-    setTimeout(() => setToastMsg(''), 2800);
+    setTimeout(() => setToastMsg(''), 3000);
   };
 
   const [editingWorkoutId, setEditingWorkoutId] = useState(null);
+  const [editingWorkoutDurationMin, setEditingWorkoutDurationMin] = useState('');
   const [logSport, setLogSport] = useState('fitness');
   const [activeRoutineId, setActiveRoutineId] = useState(() => INITIAL_ROUTINES[0]?.id || 'rt-full');
   const [routineName, setRoutineName] = useState(() => INITIAL_ROUTINES[0]?.name || '전신 루틴');
@@ -2711,6 +2436,8 @@ export default function App() {
   const [workoutStartEpochMs, setWorkoutStartEpochMs] = useState(null);
   const [workoutElapsedBaseSec, setWorkoutElapsedBaseSec] = useState(0);
   const [workoutElapsedSec, setWorkoutElapsedSec] = useState(0);
+  const [isWorkoutTimePopupOpen, setIsWorkoutTimePopupOpen] = useState(false);
+  const [isRestConfigPopupOpen, setIsRestConfigPopupOpen] = useState(false);
   const [restTimerEnabled, setRestTimerEnabled] = useState(() => {
     try { const s = localStorage.getItem('fitlog_rest_timer_enabled'); return s !== null ? JSON.parse(s) : true; } catch { return true; }
   });
@@ -2720,6 +2447,7 @@ export default function App() {
   const [restEndEpochMs, setRestEndEpochMs] = useState(null);
   const [restRemainingSec, setRestRemainingSec] = useState(0);
   const [isRestRunning, setIsRestRunning] = useState(false);
+  const [restFinishedBanner, setRestFinishedBanner] = useState(false);
 
   // 골프 상태
   const [golfType, setGolfType] = useState('field');
@@ -2729,19 +2457,39 @@ export default function App() {
   const [isCourseInputExpanded, setIsCourseInputExpanded] = useState(false);
   const [isVenueMenuOpen, setIsVenueMenuOpen] = useState(false);
   const [isGolfVenueFocused, setIsGolfVenueFocused] = useState(false);
-  const [golfDuration, setGolfDuration] = useState('60');
-  const [golfBallsCount, setGolfBallsCount] = useState('150');
-  const [golfScore, setGolfScore] = useState('90');
+  const [golfDuration, setGolfDuration] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(FITLOG_LAST_RANGE_KEY) || 'null');
+      return saved?.duration ? String(saved.duration) : '60';
+    } catch { return '60'; }
+  });
+  const [golfBallsCount, setGolfBallsCount] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(FITLOG_LAST_RANGE_KEY) || 'null');
+      return saved?.ballsCount !== undefined ? String(saved.ballsCount) : '150';
+    } catch { return '150'; }
+  });
+  const [golfScore, setGolfScore] = useState('');
+  const [golfHolePars, setGolfHolePars] = useState(() => [...DEFAULT_PAR_18]);
   const [isHoleInputExpanded, setIsHoleInputExpanded] = useState(false);
   const [isScoreMenuOpen, setIsScoreMenuOpen] = useState(false);
   const [golfHoleScores, setGolfHoleScores] = useState(() => Array(18).fill(''));
+  const [scannedPlayers, setScannedPlayers] = useState([]);
+  const [selectedScannedPlayerIdx, setSelectedScannedPlayerIdx] = useState(0);
   const [isSmartScoreScanning, setIsSmartScoreScanning] = useState(false);
   const smartScoreFileRef = useRef(null);
   const [golfCompanions, setGolfCompanions] = useState([]);
   const [companionInput, setCompanionInput] = useState('');
   const [golfMemo, setGolfMemo] = useState('');
+  const [weatherTimeSlot, setWeatherTimeSlot] = useState(() => {
+    const h = new Date().getHours();
+    if (h < 7) return 'dawn';
+    if (h < 12) return 'morning';
+    if (h < 18) return 'afternoon';
+    return 'evening';
+  });
 
-  // 하이킹 상태 + GPS 주변 산·공원 자동 감지 추천
+  // 하이킹 상태 + GPS 주변 산·공원 자동 감지 추천 + 일시정지/재개
   const [hikingCourse, setHikingCourse] = useState('');
   const [isHikingCourseFocused, setIsHikingCourseFocused] = useState(false);
   const [nearbyHikingPlaces, setNearbyHikingPlaces] = useState([]);
@@ -2754,16 +2502,21 @@ export default function App() {
   const [hikingMemo, setHikingMemo] = useState('');
 
   const [isGpsTracking, setIsGpsTracking] = useState(false);
+  const [isGpsPaused, setIsGpsPaused] = useState(false);
   const [gpsTrack, setGpsTrack] = useState([]);
+  const [gpsElapsedBaseSec, setGpsElapsedBaseSec] = useState(0);
   const [gpsElapsedSec, setGpsElapsedSec] = useState(0);
   const [gpsStartEpochMs, setGpsStartEpochMs] = useState(null);
   const [gpsStartTime, setGpsStartTime] = useState(null);
   const [gpsStatusText, setGpsStatusText] = useState('');
+  const [currentUserGeoPos, setCurrentUserGeoPos] = useState(null);
   const geoWatchIdRef = useRef(null);
   const wakeLockRef = useRef(null);
+  const sessionRestoredRef = useRef(false);
 
-  const [outdoorWeather, setOutdoorWeather] = useState({ condition: '맑음', temp: 12, wind: 2.1, icon: 'sun' });
+  const [outdoorWeather, setOutdoorWeather] = useState({ condition: '맑음', temp: 12, wind: 2.1, icon: 'sun', timeLabel: '' });
 
+  // 통계 상태
   const [statsSport, setStatsSport] = useState('all');
   const [statsPeriod, setStatsPeriod] = useState('thisMonth');
   const [customSubMode, setCustomSubMode] = useState('month');
@@ -2775,7 +2528,7 @@ export default function App() {
   const [customEndDate, setCustomEndDate] = useState(TODAY_STR);
   const [statsRoutineFilter, setStatsRoutineFilter] = useState('상체 루틴');
   const [statsExerciseId, setStatsExerciseId] = useState('ex-latpull');
-  const [statsExerciseMetric, setStatsExerciseMetric] = useState('maxWeight'); // 'maxWeight' | 'volume'
+  const [statsExerciseMetric, setStatsExerciseMetric] = useState('maxWeight');
   const [statsGolfType, setStatsGolfType] = useState('field');
 
   const [isLogDatePickerOpen, setIsLogDatePickerOpen] = useState(false);
@@ -2796,6 +2549,151 @@ export default function App() {
     return cells;
   }, [logPickerMonth]);
 
+  // ============================================================================
+  // 백그라운드 새로고침·화면 꺼짐·앱 재실행 세션 복원 & 실시간 저장
+  // ============================================================================
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(FITLOG_SESSION_STORAGE_KEY);
+      if (!raw) {
+        sessionRestoredRef.current = true;
+        return;
+      }
+      const saved = JSON.parse(raw);
+      if (!saved || typeof saved !== 'object') {
+        sessionRestoredRef.current = true;
+        return;
+      }
+      if (saved.activeTab) setActiveTab(saved.activeTab);
+      if (saved.selectedDate) setSelectedDate(saved.selectedDate);
+      if (saved.logSport) setLogSport(saved.logSport);
+      if (saved.editingWorkoutId !== undefined) setEditingWorkoutId(saved.editingWorkoutId);
+      if (saved.editingWorkoutDurationMin !== undefined) setEditingWorkoutDurationMin(saved.editingWorkoutDurationMin);
+
+      if (saved.activeRoutineId !== undefined) setActiveRoutineId(saved.activeRoutineId);
+      if (saved.routineName) setRoutineName(saved.routineName);
+      if (Array.isArray(saved.fitnessExercises) && saved.fitnessExercises.length > 0) {
+        setFitnessExercises(saved.fitnessExercises);
+      }
+      if (typeof saved.fitnessMemo === 'string') setFitnessMemo(saved.fitnessMemo);
+
+      if (saved.workoutStartTime) setWorkoutStartTime(saved.workoutStartTime);
+      const baseSec = Number(saved.workoutElapsedBaseSec) || 0;
+      setWorkoutElapsedBaseSec(baseSec);
+      if (saved.workoutStartEpochMs) {
+        setWorkoutStartEpochMs(saved.workoutStartEpochMs);
+        setWorkoutElapsedSec(baseSec + Math.max(0, Math.floor((Date.now() - saved.workoutStartEpochMs) / 1000)));
+      } else {
+        setWorkoutElapsedSec(baseSec);
+      }
+
+      if (saved.isRestRunning && saved.restEndEpochMs) {
+        const rem = Math.ceil((saved.restEndEpochMs - Date.now()) / 1000);
+        if (rem > 0) {
+          setRestEndEpochMs(saved.restEndEpochMs);
+          setRestRemainingSec(rem);
+          setIsRestRunning(true);
+        }
+      }
+
+      if (saved.golfType) setGolfType(saved.golfType);
+      if (typeof saved.golfVenue === 'string') setGolfVenue(saved.golfVenue);
+      if (typeof saved.golfOutCourse === 'string') setGolfOutCourse(saved.golfOutCourse);
+      if (typeof saved.golfInCourse === 'string') setGolfInCourse(saved.golfInCourse);
+      if (typeof saved.golfScore === 'string') setGolfScore(saved.golfScore);
+      if (Array.isArray(saved.golfHoleScores) && saved.golfHoleScores.length === 18) setGolfHoleScores(saved.golfHoleScores);
+      if (Array.isArray(saved.golfHolePars) && saved.golfHolePars.length === 18) setGolfHolePars(saved.golfHolePars);
+      if (Array.isArray(saved.golfCompanions)) setGolfCompanions(saved.golfCompanions);
+      if (typeof saved.golfMemo === 'string') setGolfMemo(saved.golfMemo);
+      if (saved.weatherTimeSlot) setWeatherTimeSlot(saved.weatherTimeSlot);
+
+      if (typeof saved.hikingCourse === 'string') setHikingCourse(saved.hikingCourse);
+      if (typeof saved.hikingDuration === 'string') setHikingDuration(saved.hikingDuration);
+      if (typeof saved.hikingDistance === 'string') setHikingDistance(saved.hikingDistance);
+      if (typeof saved.hikingElevation === 'string') setHikingElevation(saved.hikingElevation);
+      if (Array.isArray(saved.hikingCompanions)) setHikingCompanions(saved.hikingCompanions);
+      if (typeof saved.hikingMemo === 'string') setHikingMemo(saved.hikingMemo);
+      if (Array.isArray(saved.gpsTrack) && saved.gpsTrack.length > 0) setGpsTrack(saved.gpsTrack);
+      if (saved.gpsStartTime) setGpsStartTime(saved.gpsStartTime);
+
+      const gBase = Number(saved.gpsElapsedBaseSec) || 0;
+      setGpsElapsedBaseSec(gBase);
+      if (saved.isGpsTracking) {
+        setIsGpsTracking(true);
+        if (saved.isGpsPaused) {
+          setIsGpsPaused(true);
+          setGpsElapsedSec(gBase);
+        } else if (saved.gpsStartEpochMs) {
+          setGpsStartEpochMs(saved.gpsStartEpochMs);
+          setGpsElapsedSec(gBase + Math.max(0, Math.floor((Date.now() - saved.gpsStartEpochMs) / 1000)));
+        }
+      }
+    } catch {}
+    sessionRestoredRef.current = true;
+  }, []);
+
+  useEffect(() => {
+    if (!sessionRestoredRef.current) return;
+    try {
+      const snapshot = {
+        activeTab,
+        selectedDate,
+        logSport,
+        editingWorkoutId,
+        editingWorkoutDurationMin,
+        activeRoutineId,
+        routineName,
+        fitnessExercises,
+        fitnessMemo,
+        workoutStartTime,
+        workoutStartEpochMs,
+        workoutElapsedBaseSec,
+        isRestRunning,
+        restEndEpochMs,
+        golfType,
+        golfVenue,
+        golfOutCourse,
+        golfInCourse,
+        golfScore,
+        golfHoleScores,
+        golfHolePars,
+        golfCompanions,
+        golfMemo,
+        weatherTimeSlot,
+        hikingCourse,
+        hikingDuration,
+        hikingDistance,
+        hikingElevation,
+        hikingCompanions,
+        hikingMemo,
+        isGpsTracking,
+        isGpsPaused,
+        gpsTrack,
+        gpsElapsedBaseSec,
+        gpsStartEpochMs,
+        gpsStartTime,
+      };
+      localStorage.setItem(FITLOG_SESSION_STORAGE_KEY, JSON.stringify(snapshot));
+    } catch {}
+  }, [
+    activeTab, selectedDate, logSport, editingWorkoutId, editingWorkoutDurationMin,
+    activeRoutineId, routineName, fitnessExercises, fitnessMemo,
+    workoutStartTime, workoutStartEpochMs, workoutElapsedBaseSec,
+    isRestRunning, restEndEpochMs,
+    golfType, golfVenue, golfOutCourse, golfInCourse, golfScore,
+    golfHoleScores, golfHolePars, golfCompanions, golfMemo, weatherTimeSlot,
+    hikingCourse, hikingDuration, hikingDistance, hikingElevation,
+    hikingCompanions, hikingMemo, isGpsTracking, isGpsPaused,
+    gpsTrack, gpsElapsedBaseSec, gpsStartEpochMs, gpsStartTime,
+  ]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('fitlog_rest_timer_enabled', JSON.stringify(restTimerEnabled));
+      localStorage.setItem('fitlog_rest_duration_sec', String(restDurationSec));
+    } catch {}
+  }, [restTimerEnabled, restDurationSec]);
+
   useEffect(() => {
     if (!workoutStartEpochMs && !isRestRunning) return;
     const syncTimers = () => {
@@ -2809,6 +2707,9 @@ export default function App() {
           setIsRestRunning(false);
           setRestEndEpochMs(null);
           setRestRemainingSec(0);
+          setRestFinishedBanner(true);
+          try { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); } catch {}
+          setTimeout(() => setRestFinishedBanner(false), 3800);
         } else {
           setRestRemainingSec(rem);
         }
@@ -2826,7 +2727,7 @@ export default function App() {
   }, [workoutStartEpochMs, workoutElapsedBaseSec, isRestRunning, restEndEpochMs]);
 
   useEffect(() => {
-    if (!isGpsTracking) {
+    if (!isGpsTracking || isGpsPaused) {
       if (geoWatchIdRef.current !== null && navigator.geolocation) { navigator.geolocation.clearWatch(geoWatchIdRef.current); geoWatchIdRef.current = null; }
       if (wakeLockRef.current) { wakeLockRef.current.release().catch(() => {}); wakeLockRef.current = null; }
       return;
@@ -2841,7 +2742,7 @@ export default function App() {
 
     const syncGpsElapsed = () => {
       if (gpsStartEpochMs) {
-        const elapsed = Math.max(0, Math.floor((Date.now() - gpsStartEpochMs) / 1000));
+        const elapsed = gpsElapsedBaseSec + Math.max(0, Math.floor((Date.now() - gpsStartEpochMs) / 1000));
         setGpsElapsedSec(elapsed);
         if (elapsed >= 60) {
           setHikingDuration(String(Math.max(1, Math.round(elapsed / 60))));
@@ -2869,6 +2770,7 @@ export default function App() {
             ele: pos.coords.altitude ? Math.round(pos.coords.altitude) : 100,
             ts: Date.now(),
           };
+          setCurrentUserGeoPos({ lat: newPt.lat, lng: newPt.lng, ele: newPt.ele });
           setGpsTrack((prev) => {
             if (prev.length === 0) return [newPt];
             const last = prev[prev.length - 1];
@@ -2897,17 +2799,34 @@ export default function App() {
       if (geoWatchIdRef.current !== null && navigator.geolocation) { navigator.geolocation.clearWatch(geoWatchIdRef.current); geoWatchIdRef.current = null; }
       if (wakeLockRef.current) { wakeLockRef.current.release().catch(() => {}); wakeLockRef.current = null; }
     };
-  }, [isGpsTracking, gpsStartEpochMs]);
+  }, [isGpsTracking, isGpsPaused, gpsStartEpochMs, gpsElapsedBaseSec]);
+
+  useEffect(() => {
+    if (activeTab !== 'log' || logSport !== 'hiking' || isGpsTracking) return;
+    if (!navigator.geolocation) return;
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setCurrentUserGeoPos({
+          lat: pos.coords.latitude,
+          lng: pos.coords.longitude,
+          ele: pos.coords.altitude ? Math.round(pos.coords.altitude) : 80,
+        });
+      },
+      () => {},
+      { enableHighAccuracy: true, timeout: 6000, maximumAge: 30000 }
+    );
+  }, [activeTab, logSport, isGpsTracking]);
 
   useEffect(() => {
     let cancelled = false;
     const loc = logSport === 'golf' ? golfVenue : hikingCourse;
+    const useSlot = (logSport === 'golf' && golfType === 'field') || (logSport === 'hiking' && !isGpsTracking);
     const timer = setTimeout(async () => {
-      const w = await fetchRealWeatherForLocation(loc);
+      const w = await fetchRealWeatherForLocation(loc, useSlot ? selectedDate : null, useSlot ? weatherTimeSlot : null);
       if (!cancelled) setOutdoorWeather(w);
     }, 450);
     return () => { cancelled = true; clearTimeout(timer); };
-  }, [logSport, golfVenue, hikingCourse, selectedDate]);
+  }, [logSport, golfType, golfVenue, hikingCourse, selectedDate, weatherTimeSlot, isGpsTracking]);
 
   const recentGolfVenues = useMemo(() => {
     const list = [];
@@ -2923,47 +2842,56 @@ export default function App() {
 
   const detectNearbyHikingLocations = (autoFillIfEmpty = false, silent = false) => {
     if (!navigator.geolocation) {
-      if (!silent) showToast('이 기기에서는 GPS 위치 감지를 지원하지 않습니다.');
+      if (!silent) showToast('이 기기에서는 GPS 위치 탐색을 지원하지 않습니다.');
       return;
     }
     setIsDetectingNearbyHiking(true);
     navigator.geolocation.getCurrentPosition(
       async (pos) => {
-        const places = await findNearbyMountainsAndParks(pos.coords.latitude, pos.coords.longitude);
+        const lat = pos.coords.latitude;
+        const lng = pos.coords.longitude;
+        setCurrentUserGeoPos({
+          lat,
+          lng,
+          ele: pos.coords.altitude ? Math.round(pos.coords.altitude) : 80,
+        });
+        const places = await findNearbyMountainsAndParks(lat, lng);
         setNearbyHikingPlaces(places);
         setIsDetectingNearbyHiking(false);
+
         if (places.length > 0) {
           const top = places[0];
-          if (autoFillIfEmpty) {
-            setHikingCourse((prev) => {
-              if (!prev.trim()) {
-                if (top.avgDist) setHikingDistance(String(top.avgDist));
-                if (top.avgElev) setHikingElevation(String(top.avgElev));
-                return top.name;
-              }
-              return prev;
-            });
-          } else if (!silent) {
+          if (autoFillIfEmpty && !hikingCourse.trim()) {
             setHikingCourse(top.name);
             if (top.avgDist) setHikingDistance(String(top.avgDist));
             if (top.avgElev) setHikingElevation(String(top.avgElev));
-            showToast(`현재 위치에서 가장 가까운 '${top.name}' (${top.distKm}km)이 선택되었습니다.`);
           }
+          if (!silent) {
+            showToast(`현재 위치에서 가장 가까운 '${top.name}'(${top.distKm}km) 외 ${places.length}곳을 찾았습니다!`);
+          }
+        } else if (!silent) {
+          showToast('반경 내 등록된 산·공원을 찾지 못했습니다.');
         }
       },
       () => {
         setIsDetectingNearbyHiking(false);
-        if (!silent) showToast('위치 권한이 꺼져 있어 최근 방문 코스를 표시합니다.');
+        if (!silent) showToast('위치 권한을 허용해 주시면 주변 산과 공원을 자동으로 찾아드립니다.');
       },
       { enableHighAccuracy: true, timeout: 7000, maximumAge: 60000 }
     );
   };
 
+  useEffect(() => {
+    if (activeTab === 'log' && logSport === 'hiking' && nearbyHikingPlaces.length === 0) {
+      detectNearbyHikingLocations(!editingWorkoutId, true);
+    }
+  }, [activeTab, logSport]);
+
   const golfVenueSuggestions = useMemo(() => {
     const query = golfVenue.trim().toLowerCase();
     if (!query) return [];
     const targetType = golfType === 'range' ? 'range' : 'field';
-    return GOLF_VENUE_DIRECTORY.filter((item) => (golfType === 'screen' ? true : item.type === targetType) && (item.name.toLowerCase().includes(query) || item.region.toLowerCase().includes(query))).slice(0, 6);
+    return GOLF_VENUE_DIRECTORY.filter((item) => item.type === targetType && (item.name.toLowerCase().includes(query) || item.region.toLowerCase().includes(query))).slice(0, 6);
   }, [golfVenue, golfType]);
 
   const hikingCourseSuggestions = useMemo(() => {
@@ -2982,15 +2910,48 @@ export default function App() {
     [golfVenue, golfType, workouts, editingWorkoutId, selectedDate]
   );
 
-  const currentHoleSummary = useMemo(() => summarizeHoleScores(golfHoleScores), [golfHoleScores]);
+  const currentHoleSummary = useMemo(() => summarizeHoleScores(golfHoleScores, golfHolePars), [golfHoleScores, golfHolePars]);
 
   const handleUpdateHoleScore = (holeIdx, val) => {
     const next = [...golfHoleScores];
     next[holeIdx] = val;
     setGolfHoleScores(next);
-    const sum = summarizeHoleScores(next);
+    const sum = summarizeHoleScores(next, golfHolePars);
     if (sum && sum.total > 0) {
       setGolfScore(String(sum.total));
+    }
+  };
+
+  const handleUpdateHolePar = (holeIdx, nextPar) => {
+    const next = [...golfHolePars];
+    next[holeIdx] = nextPar;
+    setGolfHolePars(next);
+  };
+
+  const applyScannedPlayerSelection = (playerIdx, playersList, parsArr = golfHolePars) => {
+    const chosen = playersList[playerIdx];
+    if (!chosen) return;
+    setSelectedScannedPlayerIdx(playerIdx);
+
+    if (Array.isArray(chosen.holeScores) && chosen.holeScores.length >= 9) {
+      const normalized = Array(18)
+        .fill('')
+        .map((_, idx) => (Number(chosen.holeScores[idx]) > 0 ? String(Number(chosen.holeScores[idx])) : ''));
+      setGolfHoleScores(normalized);
+      if (normalized.some((v) => v !== '')) setIsHoleInputExpanded(true);
+      const sum = summarizeHoleScores(normalized, parsArr);
+      if (sum && sum.total > 0) setGolfScore(String(sum.total));
+      else if (Number(chosen.totalScore) > 0) setGolfScore(String(Number(chosen.totalScore)));
+    } else if (Number(chosen.totalScore) > 0) {
+      setGolfScore(String(Number(chosen.totalScore)));
+    }
+
+    const others = playersList
+      .filter((_, idx) => idx !== playerIdx)
+      .map((p) => (p.name || '').trim())
+      .filter((n) => n && !/^플레이어\s*\d+$/i.test(n));
+    if (others.length > 0) {
+      setGolfCompanions(others);
     }
   };
 
@@ -3011,21 +2972,47 @@ export default function App() {
         }
         if (parsed.date && /^\d{4}-\d{2}-\d{2}$/.test(parsed.date)) setSelectedDate(parsed.date);
 
-        if (Array.isArray(parsed.holeScores) && parsed.holeScores.length >= 9) {
-          const normalized = Array(18)
-            .fill('')
-            .map((_, idx) => (Number(parsed.holeScores[idx]) > 0 ? String(Number(parsed.holeScores[idx])) : ''));
-          setGolfHoleScores(normalized);
-          if (normalized.some((v) => v !== '')) {
-            setIsHoleInputExpanded(true);
-          }
-          const sum = summarizeHoleScores(normalized);
-          if (sum && sum.total > 0) setGolfScore(String(sum.total));
-          else if (Number(parsed.totalScore) > 0) setGolfScore(String(Number(parsed.totalScore)));
-        } else if (Number(parsed.totalScore) > 0) {
-          setGolfScore(String(Number(parsed.totalScore)));
+        let nextPars = [...DEFAULT_PAR_18];
+        if (Array.isArray(parsed.holePars) && parsed.holePars.length >= 9) {
+          nextPars = Array(18)
+            .fill(4)
+            .map((_, idx) => ([3, 4, 5].includes(Number(parsed.holePars[idx])) ? Number(parsed.holePars[idx]) : DEFAULT_PAR_18[idx]));
+          setGolfHolePars(nextPars);
         }
-        showToast('스코어 카드를 인식해 골프장·코스·스코어를 채웠습니다!');
+
+        const playersList = Array.isArray(parsed.players) && parsed.players.length > 0
+          ? parsed.players
+          : [
+              {
+                name: currentAccountName !== '게스트' ? currentAccountName : '플레이어 1',
+                totalScore: Number(parsed.totalScore) || 0,
+                holeScores: Array.isArray(parsed.holeScores) ? parsed.holeScores : [],
+              },
+            ];
+
+        setScannedPlayers(playersList);
+
+        const myNameClean = (currentAccountName || '').trim().toLowerCase();
+        let matchedIdx = 0;
+        let autoMatched = false;
+        if (myNameClean && myNameClean !== '게스트') {
+          const foundIdx = playersList.findIndex((p) => {
+            const pName = (p.name || '').trim().toLowerCase();
+            return pName && (pName === myNameClean || pName.includes(myNameClean) || myNameClean.includes(pName));
+          });
+          if (foundIdx >= 0) {
+            matchedIdx = foundIdx;
+            autoMatched = true;
+          }
+        }
+
+        applyScannedPlayerSelection(matchedIdx, playersList, nextPars);
+
+        if (playersList.length > 1 && !autoMatched) {
+          showToast('4명 중 본인의 이름을 선택해 내 스코어를 확정해 주세요!');
+        } else {
+          showToast('스코어 카드를 인식해 내 스코어와 코스를 채웠습니다!');
+        }
       } else {
         showToast('스코어카드를 읽지 못했습니다. 글자가 선명한 사진으로 다시 시도해 주세요.');
       }
@@ -3078,16 +3065,41 @@ export default function App() {
   const handleToggleGpsTracking = () => {
     if (!isGpsTracking) {
       const now = Date.now();
-      setGpsTrack([]); setGpsElapsedSec(0); setGpsStartEpochMs(now); setGpsStartTime(getCurrentHHMM()); setIsGpsTracking(true);
+      setGpsTrack([]); setGpsElapsedBaseSec(0); setGpsElapsedSec(0); setGpsStartEpochMs(now); setGpsStartTime(getCurrentHHMM());
+      setIsGpsPaused(false); setIsGpsTracking(true);
       detectNearbyHikingLocations(true, true);
       showToast('GPS 하이킹 경로 트래킹을 시작합니다.');
     } else {
-      const finalSec = gpsStartEpochMs ? Math.max(0, Math.floor((Date.now() - gpsStartEpochMs) / 1000)) : gpsElapsedSec;
+      const finalSec = !isGpsPaused && gpsStartEpochMs
+        ? gpsElapsedBaseSec + Math.max(0, Math.floor((Date.now() - gpsStartEpochMs) / 1000))
+        : gpsElapsedSec;
       setIsGpsTracking(false);
+      setIsGpsPaused(false);
       setGpsStartEpochMs(null);
+      setGpsElapsedBaseSec(finalSec);
       const mins = Math.max(1, Math.round(finalSec / 60));
       setHikingDuration(String(mins)); setGpsStatusText('');
       showToast(`트래킹이 종료되어 소요 시간(${mins}분)과 거리가 반영되었습니다.`);
+    }
+  };
+
+  const handlePauseResumeGpsTracking = () => {
+    if (!isGpsTracking) return;
+    if (!isGpsPaused) {
+      const curSec = gpsStartEpochMs
+        ? gpsElapsedBaseSec + Math.max(0, Math.floor((Date.now() - gpsStartEpochMs) / 1000))
+        : gpsElapsedSec;
+      setGpsElapsedBaseSec(curSec);
+      setGpsElapsedSec(curSec);
+      setGpsStartEpochMs(null);
+      setIsGpsPaused(true);
+      setGpsStatusText('트래킹 일시정지됨 (휴식 중)');
+      showToast('하이킹 트래킹을 일시정지했습니다.');
+    } else {
+      setGpsStartEpochMs(Date.now());
+      setIsGpsPaused(false);
+      setGpsStatusText('실제 GPS 위성 신호 수신 중...');
+      showToast('하이킹 트래킹을 재개합니다.');
     }
   };
 
@@ -3373,6 +3385,9 @@ export default function App() {
   };
 
   const handleToggleSetComplete = (exIdx, setIdx) => {
+    let shouldTriggerStart = false;
+    let shouldResetRest = false;
+
     setFitnessExercises((prev) => prev.map((ex, i) => {
       if (i !== exIdx) return ex;
       return {
@@ -3381,37 +3396,124 @@ export default function App() {
           if (si !== setIdx) return s;
           const nextDone = !s.completed;
           if (nextDone) {
-            if (!workoutStartTime) setWorkoutStartTime(getCurrentHHMM());
-            if (!workoutStartEpochMs) setWorkoutStartEpochMs(Date.now());
-            if (restTimerEnabled) {
-              setRestRemainingSec(restDurationSec);
-              setRestEndEpochMs(Date.now() + restDurationSec * 1000);
-              setIsRestRunning(true);
-            }
+            shouldTriggerStart = true;
+            if (restTimerEnabled) shouldResetRest = true;
           }
           return { ...s, completed: nextDone };
         }),
       };
     }));
+
+    if (shouldTriggerStart) {
+      if (!workoutStartTime) setWorkoutStartTime(getCurrentHHMM());
+      if (!workoutStartEpochMs) setWorkoutStartEpochMs(Date.now());
+    }
+    if (shouldResetRest) {
+      setRestFinishedBanner(false);
+      setRestRemainingSec(restDurationSec);
+      setRestEndEpochMs(Date.now() + restDurationSec * 1000);
+      setIsRestRunning(true);
+    }
+  };
+
+  const handleToggleAllSetsComplete = () => {
+    const allCompleted = fitnessExercises.length > 0 && fitnessExercises.every((ex) => ex.sets.length > 0 && ex.sets.every((s) => s.completed));
+    const nextState = !allCompleted;
+    setFitnessExercises((prev) =>
+      prev.map((ex) => ({
+        ...ex,
+        sets: (ex.sets || []).map((s) => ({ ...s, completed: nextState })),
+      }))
+    );
+    if (nextState) {
+      if (!workoutStartTime) setWorkoutStartTime(getCurrentHHMM());
+      if (!workoutStartEpochMs) setWorkoutStartEpochMs(Date.now());
+      showToast('모든 세트가 완료 체크되었습니다.');
+    } else {
+      showToast('모든 세트 체크가 해제되었습니다.');
+    }
+  };
+
+  const handleAdjustWorkoutSeconds = (deltaSec) => {
+    const now = Date.now();
+    const curTotal = workoutStartEpochMs
+      ? workoutElapsedBaseSec + Math.max(0, Math.floor((now - workoutStartEpochMs) / 1000))
+      : workoutElapsedBaseSec;
+    const nextTotal = Math.max(0, curTotal + deltaSec);
+    setWorkoutElapsedBaseSec(nextTotal);
+    setWorkoutElapsedSec(nextTotal);
+    if (workoutStartEpochMs) {
+      setWorkoutStartEpochMs(now);
+    }
   };
 
   const formatSeconds = (sec) => `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
 
-  const handleStartNewLogForDate = (dateStr) => {
-    setSelectedDate(dateStr); setEditingWorkoutId(null);
-    setWorkoutStartTime(null); setWorkoutStartEpochMs(null); setWorkoutElapsedBaseSec(0); setWorkoutElapsedSec(0);
-    setIsRestRunning(false); setRestEndEpochMs(null);
-    setIsGpsTracking(false); setGpsTrack([]); setGpsStartTime(null); setGpsStartEpochMs(null); setGpsElapsedSec(0);
+  const resetAllDraftInputsForFreshEntry = () => {
+    setEditingWorkoutId(null);
+    setEditingWorkoutDurationMin('');
+    setWorkoutStartTime(null);
+    setWorkoutStartEpochMs(null);
+    setWorkoutElapsedBaseSec(0);
+    setWorkoutElapsedSec(0);
+    setIsWorkoutTimePopupOpen(false);
+    setIsRestConfigPopupOpen(false);
+    setIsRestRunning(false);
+    setRestEndEpochMs(null);
+    setRestFinishedBanner(false);
+
     setFitnessExercises((prev) =>
       prev.map((ex) => ({
         ...ex,
         sets: (ex.sets || []).map((s) => ({ ...s, completed: false })),
       }))
     );
-    setFitnessMemo(''); setGolfMemo(''); setGolfOutCourse(''); setGolfInCourse('');
-    setIsCourseInputExpanded(false); setIsVenueMenuOpen(false);
-    setGolfHoleScores(Array(18).fill('')); setIsHoleInputExpanded(false); setIsScoreMenuOpen(false);
-    setHikingCourse(''); setHikingCompanions([]); setHikingCompanionInput(''); setHikingMemo('');
+    setFitnessMemo('');
+
+    setGolfVenue('');
+    setGolfOutCourse('');
+    setGolfInCourse('');
+    setIsCourseInputExpanded(false);
+    setIsVenueMenuOpen(false);
+    setGolfScore('');
+    setGolfHolePars([...DEFAULT_PAR_18]);
+    setGolfHoleScores(Array(18).fill(''));
+    setScannedPlayers([]);
+    setSelectedScannedPlayerIdx(0);
+    setIsHoleInputExpanded(false);
+    setIsScoreMenuOpen(false);
+    setGolfCompanions([]);
+    setCompanionInput('');
+    setGolfMemo('');
+    try {
+      const savedRange = JSON.parse(localStorage.getItem(FITLOG_LAST_RANGE_KEY) || 'null');
+      setGolfDuration(savedRange?.duration ? String(savedRange.duration) : '60');
+      setGolfBallsCount(savedRange?.ballsCount !== undefined ? String(savedRange.ballsCount) : '150');
+    } catch {
+      setGolfDuration('60');
+      setGolfBallsCount('150');
+    }
+
+    setIsGpsTracking(false);
+    setIsGpsPaused(false);
+    setGpsTrack([]);
+    setGpsStartTime(null);
+    setGpsStartEpochMs(null);
+    setGpsElapsedBaseSec(0);
+    setGpsElapsedSec(0);
+    setGpsStatusText('');
+    setHikingCourse('');
+    setHikingDuration('80');
+    setHikingDistance('5.5');
+    setHikingElevation('220');
+    setHikingCompanions([]);
+    setHikingCompanionInput('');
+    setHikingMemo('');
+  };
+
+  const handleStartNewLogForDate = (dateStr) => {
+    setSelectedDate(dateStr);
+    resetAllDraftInputsForFreshEntry();
     setActiveTab('log');
     if (logSport === 'hiking') {
       detectNearbyHikingLocations(true, true);
@@ -3424,6 +3526,7 @@ export default function App() {
       setRoutineName(workout.routineName || '자유 루틴');
       const matchedRt = routines.find((r) => r.name === workout.routineName);
       setActiveRoutineId(matchedRt ? matchedRt.id : null);
+      setEditingWorkoutDurationMin(workout.duration ? String(workout.duration) : '60');
       setFitnessExercises((workout.exercises || []).map((ex) => ({ ...ex, sets: (ex.sets || []).map((s) => ({ ...s })) })));
       setFitnessMemo(workout.memo || '');
     } else if (workout.sport === 'golf') {
@@ -3434,7 +3537,12 @@ export default function App() {
       setIsVenueMenuOpen(false);
       setGolfDuration(workout.duration ? String(workout.duration) : '60');
       setGolfBallsCount(workout.ballsCount ? String(workout.ballsCount) : '150');
-      setGolfScore(workout.score ? String(workout.score) : '90');
+      setGolfScore(workout.score ? String(workout.score) : '');
+      setGolfHolePars(
+        Array.isArray(workout.holePars) && workout.holePars.length === 18
+          ? workout.holePars.map((p, idx) => ([3, 4, 5].includes(Number(p)) ? Number(p) : DEFAULT_PAR_18[idx]))
+          : [...DEFAULT_PAR_18]
+      );
       if (Array.isArray(workout.holeScores) && workout.holeScores.length === 18 && workout.holeScores.some((v) => Number(v) > 0)) {
         setGolfHoleScores(workout.holeScores.map((v) => (Number(v) > 0 ? String(v) : '')));
         setIsHoleInputExpanded(true);
@@ -3442,6 +3550,7 @@ export default function App() {
         setGolfHoleScores(Array(18).fill(''));
         setIsHoleInputExpanded(false);
       }
+      setScannedPlayers([]);
       setIsScoreMenuOpen(false);
       setGolfCompanions(Array.isArray(workout.companions) ? workout.companions : []);
       setCompanionInput(''); setGolfMemo(workout.memo || '');
@@ -3460,6 +3569,7 @@ export default function App() {
   const handleDeleteWorkout = async (id) => {
     setWorkouts((prev) => prev.filter((w) => w.id !== id));
     if (firebaseUser) { try { await deleteDoc(doc(db, 'artifacts', appId, 'users', firebaseUser.uid, 'workouts', id)); } catch {} }
+    resetAllDraftInputsForFreshEntry();
     showToast('운동 기록이 삭제되었습니다.');
   };
 
@@ -3476,9 +3586,21 @@ export default function App() {
         : workoutElapsedSec;
       const calcMins = Math.max(1, Math.round(liveElapsedSec / 60));
       const existing = editingWorkoutId ? workouts.find((w) => w.id === editingWorkoutId) : null;
-      payload = { id: recordId, date: selectedDate, sport: 'fitness', routineName: routineName || '자유 루틴', startTime: existing?.startTime || startStr, endTime: existing?.endTime || endStr, duration: existing?.duration || calcMins, exercises: fitnessExercises, memo: fitnessMemo.trim() };
+      const finalFitnessDuration = editingWorkoutId
+        ? Math.max(1, Number(editingWorkoutDurationMin) || existing?.duration || calcMins)
+        : calcMins;
+      payload = {
+        id: recordId,
+        date: selectedDate,
+        sport: 'fitness',
+        routineName: routineName || '자유 루틴',
+        startTime: existing?.startTime || startStr,
+        endTime: existing?.endTime || endStr,
+        duration: finalFitnessDuration,
+        exercises: fitnessExercises,
+        memo: fitnessMemo.trim(),
+      };
 
-      // 종목 구성·순서가 변경되어 있으면 별도 버튼을 누르지 않아도 해당 루틴에 자동 동기화
       if (activeRoutineId && isCurrentRoutineModified) {
         const updatedRoutineObj = {
           id: activeRoutineId,
@@ -3493,14 +3615,6 @@ export default function App() {
         }
         didAutoUpdateRoutine = true;
       }
-
-      // 저장 완료 후 다음 기록 시 이전 체크박스가 남아있지 않도록 완료 상태 초기화
-      setFitnessExercises((prev) =>
-        prev.map((ex) => ({
-          ...ex,
-          sets: (ex.sets || []).map((s) => ({ ...s, completed: false })),
-        }))
-      );
     } else if (logSport === 'golf') {
       const pendingComp = companionInput.trim();
       const finalCompanions = pendingComp && !golfCompanions.includes(pendingComp) ? [...golfCompanions, pendingComp] : golfCompanions;
@@ -3508,28 +3622,32 @@ export default function App() {
       const hasAnyHole = (golfType === 'field' || golfType === 'screen') && parsedHoles.some((v) => v > 0);
       const cleanOut = golfOutCourse.trim();
       const cleanIn = golfInCourse.trim();
+      const savedDuration = Number(golfDuration) || 60;
+      const savedBalls = Number(golfBallsCount) || 0;
+      if (golfType === 'range') {
+        try {
+          localStorage.setItem(FITLOG_LAST_RANGE_KEY, JSON.stringify({ duration: savedDuration, ballsCount: savedBalls }));
+        } catch {}
+      }
       payload = {
         id: recordId, date: selectedDate, sport: 'golf', golfType,
         venue: golfVenue.trim() || (golfType === 'field' ? '골프장' : golfType === 'screen' ? '스크린 골프' : '골프 연습장'),
         ...(golfType === 'range'
-          ? { duration: Number(golfDuration) || 60, ballsCount: Number(golfBallsCount) || 0 }
+          ? { duration: savedDuration, ballsCount: savedBalls }
           : {
-              score: Number(golfScore) || 90,
+              score: Number(golfScore) || 0,
               companions: finalCompanions,
               ...(cleanOut ? { outCourse: cleanOut } : {}),
               ...(cleanIn ? { inCourse: cleanIn } : {}),
-              ...(hasAnyHole ? { holeScores: parsedHoles } : {}),
+              ...(hasAnyHole ? { holeScores: parsedHoles, holePars: golfHolePars } : {}),
               ...(golfType === 'field' ? { weather: outdoorWeather } : {}),
             }),
         memo: golfMemo.trim(),
       };
-      setCompanionInput('');
     } else if (logSport === 'hiking') {
-      const finalGpsSec = isGpsTracking && gpsStartEpochMs
-        ? Math.max(0, Math.floor((Date.now() - gpsStartEpochMs) / 1000))
+      const finalGpsSec = isGpsTracking && !isGpsPaused && gpsStartEpochMs
+        ? gpsElapsedBaseSec + Math.max(0, Math.floor((Date.now() - gpsStartEpochMs) / 1000))
         : gpsElapsedSec;
-      setIsGpsTracking(false);
-      setGpsStartEpochMs(null);
       const hDurationMins = isGpsTracking && finalGpsSec >= 60
         ? Math.max(1, Math.round(finalGpsSec / 60))
         : (Number(hikingDuration) || 0);
@@ -3539,15 +3657,15 @@ export default function App() {
       const pendingHikingComp = hikingCompanionInput.trim();
       const finalHikingCompanions = pendingHikingComp && !hikingCompanions.includes(pendingHikingComp) ? [...hikingCompanions, pendingHikingComp] : hikingCompanions;
       payload = { id: recordId, date: selectedDate, sport: 'hiking', course: hikingCourse.trim() || '하이킹', startTime: hStartStr, endTime: hEndStr, duration: hDurationMins, distance: Number(hikingDistance) || 0, elevationGain: Number(hikingElevation) || 0, companions: finalHikingCompanions, weather: outdoorWeather, gpsTrack: gpsTrack.length > 1 ? gpsTrack : [], memo: hikingMemo.trim() };
-      setHikingCompanionInput('');
     }
 
     if (payload) {
       setWorkouts((prev) => editingWorkoutId ? prev.map((w) => (w.id === editingWorkoutId ? payload : w)) : [payload, ...prev]);
       if (firebaseUser) { try { await setDoc(doc(db, 'artifacts', appId, 'users', firebaseUser.uid, 'workouts', recordId), payload); } catch {} }
-      setEditingWorkoutId(null); setWorkoutStartTime(null); setWorkoutStartEpochMs(null); setWorkoutElapsedBaseSec(0); setWorkoutElapsedSec(0); setIsRestRunning(false); setRestEndEpochMs(null); setGpsStartTime(null);
+      const wasEditing = Boolean(editingWorkoutId);
+      resetAllDraftInputsForFreshEntry();
       setActiveTab('calendar');
-      if (editingWorkoutId) {
+      if (wasEditing) {
         showToast(didAutoUpdateRoutine ? `기록이 수정되고 '${routineName}' 구성도 자동 업데이트되었습니다.` : '운동 기록이 수정되었습니다.');
       } else {
         showToast(didAutoUpdateRoutine ? `기록 저장 및 '${routineName}' 구성이 자동 업데이트되었습니다!` : '오늘의 운동 기록이 저장되었습니다!');
@@ -3791,7 +3909,122 @@ export default function App() {
     };
   }, [periodFilteredWorkouts]);
 
-  const golfScoreHistory = useMemo(() => periodFilteredWorkouts.filter((w) => w.sport === 'golf' && w.golfType === statsGolfType).sort((a, b) => a.date.localeCompare(b.date)).map((w) => ({ label: formatShortDate(w.date), fullDate: w.date, value: Number(w.score) || 90 })), [periodFilteredWorkouts, statsGolfType]);
+  const statsAchievementBadges = useMemo(() => {
+    const badges = [];
+    const periodLabel = periodRangeBounds.title;
+
+    if (statsSport === 'all') {
+      const sortedDates = [...new Set(periodFilteredWorkouts.map((w) => w.date))].sort();
+      let maxStreak = sortedDates.length > 0 ? 1 : 0;
+      let curStreak = sortedDates.length > 0 ? 1 : 0;
+      for (let i = 1; i < sortedDates.length; i++) {
+        const [y0, m0, d0] = sortedDates[i - 1].split('-').map(Number);
+        const [y1, m1, d1] = sortedDates[i].split('-').map(Number);
+        const diffDays = Math.round((new Date(y1, m1 - 1, d1) - new Date(y0, m0 - 1, d0)) / 86400000);
+        if (diffDays === 1) {
+          curStreak += 1;
+          if (curStreak > maxStreak) maxStreak = curStreak;
+        } else {
+          curStreak = 1;
+        }
+      }
+      badges.push({
+        icon: 'calendar',
+        title: `${periodLabel} 출석 ${periodStats.activeDays}일`,
+        sub: periodStats.totalCount > 0 ? `총 ${periodStats.totalCount}회 운동 완료` : '첫 운동을 시작해 보세요',
+        tone: 'slate',
+      });
+      badges.push({
+        icon: 'flame',
+        title: maxStreak >= 2 ? `${maxStreak}일 연속 운동 달성` : '연속 운동 도전 중',
+        sub: maxStreak >= 2 ? '꾸준한 운동 리듬 유지 중!' : '이틀 연속 운동 시 스트릭 달성',
+        tone: 'amber',
+      });
+    } else if (statsSport === 'fitness') {
+      const vol = fitnessAnalytics.totalWeightVolume;
+      const topPr = fitnessAnalytics.topPRs[0];
+      badges.push({
+        icon: 'trophy',
+        title: vol >= 10000 ? `${(vol / 1000).toFixed(1)}톤 리프팅 달성` : `누적 볼륨 ${vol.toLocaleString()}kg`,
+        sub: `${periodLabel} · 총 ${fitnessAnalytics.totalCompletedSets}세트 수행`,
+        tone: 'blue',
+      });
+      badges.push({
+        icon: 'flame',
+        title: topPr ? `최고 1RM ${topPr.est1RM}kg` : '개인 최고 기록(PR) 대기',
+        sub: topPr ? `${topPr.name} (${topPr.maxWeight}kg × ${topPr.bestReps}회)` : '웨이트 세트 완료 시 자동 산출',
+        tone: 'amber',
+      });
+    } else if (statsSport === 'golf') {
+      const roundList = periodFilteredWorkouts.filter((w) => w.sport === 'golf' && (w.golfType === 'field' || w.golfType === 'screen') && Number(w.score) > 0);
+      const best = roundList.length > 0 ? Math.min(...roundList.map((w) => Number(w.score))) : null;
+      const avg = roundList.length > 0 ? Number((roundList.reduce((a, b) => a + Number(b.score), 0) / roundList.length).toFixed(1)) : null;
+      badges.push({
+        icon: 'trophy',
+        title: best !== null ? `${periodLabel} 최저 ${best}타 (${formatScoreRelativeToPar(best, 72)})` : '라운드 베스트 도전 중',
+        sub: best !== null ? `총 ${roundList.length}라운드 기준 베스트` : '필드·스크린 라운드 기록 시 표시',
+        tone: 'emerald',
+      });
+      badges.push({
+        icon: 'flame',
+        title: avg !== null ? `평균 스코어 ${avg}타` : `골프 활동 ${periodStats.totalCount}회`,
+        sub: avg !== null ? (avg < 80 ? '싱글 플레이어 페이스!' : avg < 90 ? '보기 플레이어 달성!' : '안정적인 라운드 감각 유지') : '연습장·라운드 기록 누적 중',
+        tone: 'amber',
+      });
+    } else if (statsSport === 'hiking') {
+      const hList = periodFilteredWorkouts.filter((w) => w.sport === 'hiking');
+      const totalKm = Number(hList.reduce((a, b) => a + (Number(b.distance) || 0), 0).toFixed(1));
+      const maxEle = hList.length > 0 ? Math.max(...hList.map((w) => getHikingPeakElevation(w))) : 0;
+      badges.push({
+        icon: 'trophy',
+        title: `${periodLabel} 누적 ${totalKm}km 완주`,
+        sub: `총 ${hList.length}회 산행·트레킹 달성`,
+        tone: 'orange',
+      });
+      badges.push({
+        icon: 'flame',
+        title: maxEle > 0 ? `최고 고도 ${maxEle}m 정복` : '고도 정복 배지 대기',
+        sub: maxEle >= 800 ? '명산 고지 정복 달성!' : maxEle > 0 ? '꾸준한 고도 상승 기록 중' : '산행 기록 시 최고 고도 표시',
+        tone: 'amber',
+      });
+    }
+
+    return badges;
+  }, [statsSport, periodRangeBounds, periodFilteredWorkouts, periodStats, fitnessAnalytics]);
+
+  const currentFitnessSummary = useMemo(() => {
+    let totalVolume = 0;
+    let totalCardioMin = 0;
+    let totalSets = 0;
+    let completedSets = 0;
+    fitnessExercises.forEach((ex) => {
+      (ex.sets || []).forEach((s) => {
+        totalSets += 1;
+        if (s.completed) completedSets += 1;
+        if (ex.type === 'weight') {
+          totalVolume += (Number(s.weight) || 0) * (Number(s.reps) || 0);
+        } else {
+          totalCardioMin += Number(s.minutes) || 0;
+        }
+      });
+    });
+    return { totalVolume, totalCardioMin, totalSets, completedSets };
+  }, [fitnessExercises]);
+
+  const liveHikingPaceStats = useMemo(() => {
+    const distKm = Number(hikingDistance) || 0;
+    const hrs = gpsElapsedSec / 3600;
+    const speedKmh = hrs > 0.002 && distKm > 0 ? Number((distKm / hrs).toFixed(1)) : 0;
+    const paceMinPerKm = distKm >= 0.05 && gpsElapsedSec > 0 ? (gpsElapsedSec / 60) / distKm : 0;
+    const paceM = Math.floor(paceMinPerKm);
+    const paceS = Math.round((paceMinPerKm - paceM) * 60);
+    return {
+      speedKmh,
+      paceText: paceMinPerKm > 0 && paceMinPerKm < 60 ? `${paceM}'${String(paceS).padStart(2, '0')}"/km` : `--'--"/km`,
+    };
+  }, [hikingDistance, gpsElapsedSec]);
+
+  const golfScoreHistory = useMemo(() => periodFilteredWorkouts.filter((w) => w.sport === 'golf' && w.golfType === statsGolfType && Number(w.score) > 0).sort((a, b) => a.date.localeCompare(b.date)).map((w) => ({ label: formatShortDate(w.date), fullDate: w.date, value: Number(w.score) })), [periodFilteredWorkouts, statsGolfType]);
 
   const hikingDistanceCumulativeHistory = useMemo(() => {
     let acc = 0;
@@ -3811,9 +4044,6 @@ export default function App() {
     setSelectedDate(dateStr); setCurrentMonth({ year: y, month: m }); setActiveTab('calendar');
   };
 
-  // ============================================================================
-  // 3단계 운동 종목 필터링 계산 (1: 핵심 기본, 2: 더 보기 인기순, 3: 검색 전용 DB)
-  // ============================================================================
   const { visibleExerciseLibrary, hiddenTier2Count } = useMemo(() => {
     const query = exerciseSearch.trim().toLowerCase();
     const partMatched = EXERCISE_LIBRARY.filter(
@@ -3845,14 +4075,15 @@ export default function App() {
     };
   }, [exercisePartFilter, exerciseSearch, showMoreExercises]);
 
+  // 다크 모드 내부 카드·박스 명암 대비 개선
   const cardCls = darkMode
-    ? 'bg-slate-900 border-slate-800 text-slate-100'
+    ? 'bg-slate-900/95 border-slate-700/80 text-slate-100 shadow-black/20'
     : 'bg-white border-slate-200/80 text-slate-900';
   const subSurfaceCls = darkMode
-    ? 'bg-slate-800/80 border-slate-700 text-slate-200'
+    ? 'bg-slate-800 border-slate-700 text-slate-100'
     : 'bg-slate-50 border-slate-200 text-slate-800';
   const inputCls = darkMode
-    ? 'bg-slate-800 border-slate-700 text-slate-100 placeholder-slate-500'
+    ? 'bg-slate-800/95 border-slate-600/80 text-slate-100 placeholder-slate-400'
     : 'bg-slate-50 border-slate-200 text-slate-900 placeholder-slate-400';
 
   // ============================================================================
@@ -4032,7 +4263,6 @@ export default function App() {
   // 메인 앱 화면 렌더링
   // ============================================================================
   const selectedExerciseObj = periodPerformedExercises.find((e) => e.id === activeStatsExerciseId) || EXERCISE_LIBRARY.find((e) => e.id === activeStatsExerciseId) || EXERCISE_LIBRARY[0];
-  const restProgressPct = restDurationSec > 0 ? Math.max(0, Math.min(100, (restRemainingSec / restDurationSec) * 100)) : 0;
 
   return (
     <div className={`min-h-screen flex flex-col max-w-xl mx-auto shadow-sm border-x transition-colors ${darkMode ? 'bg-slate-950 text-slate-100 border-slate-800' : 'bg-slate-50 text-slate-900 border-slate-200/70'}`}>
@@ -4081,6 +4311,13 @@ export default function App() {
         </div>
       )}
 
+      {restFinishedBanner && (
+        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 bg-blue-600 text-white text-xs font-extrabold px-4 py-2.5 rounded-full shadow-xl flex items-center gap-2 border border-blue-400 animate-bounce">
+          <Bell className="w-4 h-4" />
+          <span>휴식 종료! 다음 세트를 시작하세요 💪</span>
+        </div>
+      )}
+
       {shareTargetWorkout && <WorkoutShareModal workout={shareTargetWorkout} userName={currentAccountName} onClose={() => setShareTargetWorkout(null)} onShowToast={showToast} darkMode={darkMode} />}
 
       {elevationDetailTarget && (
@@ -4092,7 +4329,7 @@ export default function App() {
       )}
 
       {/* 본문 영역 */}
-      <main className="flex-1 px-4 pt-4 pb-36 space-y-5">
+      <main className="flex-1 px-4 pt-4 pb-44 space-y-5">
         {/* TAB 1: 캘린더 */}
         {activeTab === 'calendar' && (
           <>
@@ -4164,7 +4401,7 @@ export default function App() {
                   {selectedDayWorkouts.map((workout) => {
                     const meta = SPORT_META[workout.sport];
                     const isExpanded = !!expandedWorkoutIds[workout.id];
-                    const holeSum = workout.sport === 'golf' ? summarizeHoleScores(workout.holeScores) : null;
+                    const holeSum = workout.sport === 'golf' ? summarizeHoleScores(workout.holeScores, workout.holePars) : null;
                     const hikingGhost = workout.sport === 'hiking' ? getHikingGhostComparison(workout.course, workouts, workout.id, workout.date) : null;
                     const golfGhost = workout.sport === 'golf' ? getGolfVenueGhostComparison(workout.venue, workout.golfType, workouts, workout.id, workout.date) : null;
 
@@ -4181,8 +4418,20 @@ export default function App() {
                             {workout.sport === 'golf' && (
                               <div>
                                 <h4 className={`text-base font-extrabold ${darkMode ? 'text-white' : 'text-slate-900'}`}>
-                                  {workout.venue} · {workout.golfType === 'field' || workout.golfType === 'screen' ? `${workout.score}타` : `${workout.duration || 0}분 / ${workout.ballsCount || 0}구`}
-                                  {holeSum && <span className="text-xs font-bold text-emerald-500 ml-1.5">(전반 {holeSum.outSum} / 후반 {holeSum.inSum})</span>}
+                                  {workout.venue} ·{' '}
+                                  {workout.golfType === 'field' || workout.golfType === 'screen' ? (
+                                    <>
+                                      {workout.score}타
+                                      {Number(workout.score) > 0 && (
+                                        <span className="text-xs font-extrabold text-emerald-500 ml-1.5">
+                                          ({formatScoreRelativeToPar(workout.score, holeSum?.playedParSum || 72)})
+                                        </span>
+                                      )}
+                                    </>
+                                  ) : (
+                                    `${workout.duration || 0}분 / ${workout.ballsCount || 0}구`
+                                  )}
+                                  {holeSum && <span className="text-xs font-bold text-slate-400 ml-1.5">(전반 {holeSum.outSum} / 후반 {holeSum.inSum})</span>}
                                 </h4>
                                 {(workout.outCourse || workout.inCourse) && (
                                   <p className="text-[11px] font-bold text-emerald-500 mt-0.5">
@@ -4229,6 +4478,7 @@ export default function App() {
                           </div>
                         )}
 
+                        {/* 골프 18홀 스코어카드 요약 펼쳐보기 (프렌즈스크린 스타일) */}
                         {workout.sport === 'golf' && holeSum && (
                           <div className="pt-0.5">
                             <button
@@ -4239,23 +4489,14 @@ export default function App() {
                               {isExpanded ? <>18홀 스코어카드 접기 <ChevronUp className="w-3.5 h-3.5" /></> : <>18홀 스코어카드 보기 (버디 {holeSum.birdieOrBetter} · 파 {holeSum.parCount}) <ChevronDown className="w-3.5 h-3.5" /></>}
                             </button>
                             {isExpanded && (
-                              <div className={`mt-2 rounded-xl p-2.5 border space-y-2 text-[11px] ${subSurfaceCls}`}>
-                                <div className="grid grid-cols-9 gap-1 text-center">
-                                  {workout.holeScores.slice(0, 9).map((sc, idx) => (
-                                    <div key={idx} className={`rounded p-1 border ${darkMode ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200'}`}>
-                                      <div className="text-[9px] text-slate-400">{idx + 1}H</div>
-                                      <div className="font-extrabold">{sc || '-'}</div>
-                                    </div>
-                                  ))}
-                                </div>
-                                <div className="grid grid-cols-9 gap-1 text-center">
-                                  {workout.holeScores.slice(9, 18).map((sc, idx) => (
-                                    <div key={idx + 9} className={`rounded p-1 border ${darkMode ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200'}`}>
-                                      <div className="text-[9px] text-slate-400">{idx + 10}H</div>
-                                      <div className="font-extrabold">{sc || '-'}</div>
-                                    </div>
-                                  ))}
-                                </div>
+                              <div className="mt-2">
+                                <FriendsStyleScorecard
+                                  holeScores={workout.holeScores}
+                                  holePars={workout.holePars}
+                                  outCourse={workout.outCourse}
+                                  inCourse={workout.inCourse}
+                                  darkMode={darkMode}
+                                />
                               </div>
                             )}
                           </div>
@@ -4279,7 +4520,11 @@ export default function App() {
                           )}
                           {workout.sport === 'hiking' && !workout.startTime && <span className="inline-flex items-center gap-1"><Clock className="w-3.5 h-3.5" />소요 {workout.duration}분</span>}
                           {((workout.sport === 'golf' && workout.golfType === 'field') || workout.sport === 'hiking') && workout.weather && (
-                            <span className="inline-flex items-center gap-1"><Sun className="w-3.5 h-3.5 text-amber-500" />{workout.weather.condition} {workout.weather.temp}°C · 바람 {workout.weather.wind}m/s</span>
+                            <span className="inline-flex items-center gap-1">
+                              <Sun className="w-3.5 h-3.5 text-amber-500" />
+                              {workout.weather.timeLabel ? `[${workout.weather.timeLabel}] ` : ''}
+                              {workout.weather.condition} {workout.weather.temp}°C · 바람 {workout.weather.wind}m/s
+                            </span>
                           )}
                         </div>
 
@@ -4379,68 +4624,25 @@ export default function App() {
             {/* 2-A. 헬스 입력 폼 */}
             {logSport === 'fitness' && (
               <div className="space-y-4">
-                <div className="bg-slate-900 text-white rounded-2xl p-4 border border-slate-800 shadow-xs space-y-3">
-                  <div className="flex items-center justify-between">
+                {editingWorkoutId && (
+                  <div className={`rounded-2xl border p-3.5 flex items-center justify-between gap-2 ${cardCls}`}>
                     <div>
-                      <span className="text-[11px] font-bold text-slate-400">총 운동 시간</span>
-                      <div className="text-2xl font-extrabold tracking-tight mt-0.5">{formatSeconds(workoutElapsedSec)}</div>
+                      <div className="text-xs font-extrabold">저장된 기록 총 운동 시간 수정</div>
+                      <div className="text-[11px] text-slate-400">분 단위로 직접 수정할 수 있습니다</div>
                     </div>
-                    <div className="flex items-center gap-2">
-                      {!workoutStartEpochMs ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (!workoutStartTime) setWorkoutStartTime(getCurrentHHMM());
-                            setWorkoutStartEpochMs(Date.now());
-                          }}
-                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-xs font-extrabold transition"
-                        >
-                          <Play className="w-3.5 h-3.5 fill-current" /> 운동 시작
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setWorkoutElapsedBaseSec((prev) => prev + Math.max(0, Math.floor((Date.now() - workoutStartEpochMs) / 1000)));
-                            setWorkoutStartEpochMs(null);
-                          }}
-                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-xs font-extrabold transition"
-                        >
-                          <Square className="w-3.5 h-3.5 fill-current" /> 일시정지
-                        </button>
-                      )}
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="number"
+                        min="1"
+                        max="600"
+                        value={editingWorkoutDurationMin}
+                        onChange={(e) => setEditingWorkoutDurationMin(e.target.value)}
+                        className={`w-20 text-right rounded-xl border px-3 py-2 text-sm font-extrabold ${inputCls}`}
+                      />
+                      <span className="text-xs font-extrabold text-slate-400">분</span>
                     </div>
                   </div>
-
-                  <div className="pt-2.5 border-t border-slate-800 flex items-center justify-between gap-2 flex-wrap">
-                    <div className="flex items-center gap-2">
-                      <Timer className="w-4 h-4 text-blue-400" />
-                      <span className="text-xs font-bold text-slate-300">세트 후 휴식 타이머</span>
-                      <button type="button" onClick={() => setRestTimerEnabled((prev) => !prev)} className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full transition ${restTimerEnabled ? 'bg-blue-600 text-white' : 'bg-slate-800 text-slate-400'}`}>{restTimerEnabled ? 'ON' : 'OFF'}</button>
-                    </div>
-
-                    {restTimerEnabled && (
-                      <div className="flex items-center gap-1">
-                        {[30, 60, 90, 120, 180].map((sec) => (
-                          <button
-                            key={sec}
-                            type="button"
-                            onClick={() => {
-                              setRestDurationSec(sec);
-                              if (isRestRunning) {
-                                setRestRemainingSec(sec);
-                                setRestEndEpochMs(Date.now() + sec * 1000);
-                              }
-                            }}
-                            className={`text-[10px] font-bold px-2 py-1 rounded-lg transition ${restDurationSec === sec ? 'bg-blue-500 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}`}
-                          >
-                            {sec >= 60 ? `${sec / 60}분` : `${sec}초`}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                </div>
+                )}
 
                 {/* 루틴 선택 */}
                 <div className={`rounded-2xl border p-4 shadow-xs space-y-3 ${cardCls}`}>
@@ -4540,19 +4742,48 @@ export default function App() {
                   )}
                 </div>
 
+                {/* 전체 볼륨 요약 바 (루틴과 내 운동 사이) */}
+                <div className={`rounded-2xl border px-4 py-3 flex items-center justify-between shadow-xs ${cardCls}`}>
+                  <div className="flex items-center gap-2">
+                    <Dumbbell className="w-4 h-4 text-blue-500" />
+                    <span className="text-xs font-extrabold">전체 볼륨</span>
+                    {currentFitnessSummary.totalCardioMin > 0 && (
+                      <span className="text-[11px] font-bold text-emerald-500">· 유산소 {currentFitnessSummary.totalCardioMin}분</span>
+                    )}
+                  </div>
+                  <div className="text-base font-extrabold text-blue-500">
+                    {currentFitnessSummary.totalVolume.toLocaleString()}kg
+                  </div>
+                </div>
+
                 {/* 운동 종목 리스트 */}
                 <div className="space-y-3">
                   {fitnessExercises.map((ex, exIdx) => {
                     const prevInfo = getPreviousExerciseStats(ex.id, workouts, selectedDate);
+                    const exVolume = ex.type === 'weight'
+                      ? (ex.sets || []).reduce((acc, s) => acc + (Number(s.weight) || 0) * (Number(s.reps) || 0), 0)
+                      : 0;
+                    const exCardioMinutes = ex.type === 'cardio'
+                      ? (ex.sets || []).reduce((acc, s) => acc + (Number(s.minutes) || 0), 0)
+                      : 0;
+
                     return (
                       <div key={`${ex.id}-${exIdx}`} className={`rounded-2xl border p-4 shadow-xs space-y-3 ${cardCls}`}>
                         <div className="flex items-start justify-between gap-2">
                           <div>
                             <div className="flex items-center gap-1.5">
+                              <span className="text-xs font-extrabold text-blue-500">{exIdx + 1}</span>
                               <span className={`text-[10px] font-extrabold px-1.5 py-0.5 rounded ${darkMode ? 'bg-blue-950/80 text-blue-300' : 'bg-blue-50 text-blue-600'}`}>{ex.part}</span>
                               <h4 className="text-sm font-extrabold">{ex.name}</h4>
                             </div>
-                            {prevInfo && <p className="text-[11px] font-semibold text-slate-400 mt-0.5">{prevInfo.label}</p>}
+                            <div className="flex items-center gap-2 mt-1 text-[11px] font-bold">
+                              {ex.type === 'cardio' ? (
+                                <span className="text-emerald-500">종목 시간 {exCardioMinutes}분</span>
+                              ) : (
+                                <span className="text-blue-500">종목 볼륨 {exVolume.toLocaleString()}kg</span>
+                              )}
+                              {prevInfo && <span className="text-slate-400">· {prevInfo.label}</span>}
+                            </div>
                           </div>
                           <div className="flex items-center gap-1 shrink-0">
                             <button type="button" onClick={() => handleMoveExercise(exIdx, -1)} disabled={exIdx === 0} className={`p-1 rounded-lg disabled:opacity-30 ${darkMode ? 'text-slate-400 hover:bg-slate-800' : 'text-slate-400 hover:bg-slate-100'}`}><ArrowUp className="w-3.5 h-3.5" /></button>
@@ -4574,7 +4805,7 @@ export default function App() {
                                     <button
                                       type="button"
                                       onClick={() => openSetNumpad(exIdx, setIdx, 'weight', `${ex.name} · ${setIdx + 1}세트 무게`, 'kg', 2.5, 0)}
-                                      className={`min-w-0 flex-1 h-9 flex items-center justify-end border rounded-xl px-2.5 transition ${
+                                      className={`min-w-0 flex-1 h-9 flex items-center justify-end border rounded-xl px-2.5 transition touch-manipulation ${
                                         isWeightActive
                                           ? 'border-blue-500 bg-blue-500/10'
                                           : inputCls
@@ -4586,7 +4817,7 @@ export default function App() {
                                     <button
                                       type="button"
                                       onClick={() => openSetNumpad(exIdx, setIdx, 'reps', `${ex.name} · ${setIdx + 1}세트 횟수`, '회', 1, 1)}
-                                      className={`min-w-0 flex-1 h-9 flex items-center justify-end border rounded-xl px-2.5 transition ${
+                                      className={`min-w-0 flex-1 h-9 flex items-center justify-end border rounded-xl px-2.5 transition touch-manipulation ${
                                         isRepsActive
                                           ? 'border-blue-500 bg-blue-500/10'
                                           : inputCls
@@ -4600,7 +4831,7 @@ export default function App() {
                                   <button
                                     type="button"
                                     onClick={() => openSetNumpad(exIdx, setIdx, 'minutes', `${ex.name} · 운동 시간`, '분', 5, 1)}
-                                    className={`min-w-0 flex-1 h-9 flex items-center justify-end border rounded-xl px-3 transition ${
+                                    className={`min-w-0 flex-1 h-9 flex items-center justify-end border rounded-xl px-3 transition touch-manipulation ${
                                       isMinsActive
                                         ? 'border-blue-500 bg-blue-500/10'
                                         : inputCls
@@ -4613,15 +4844,16 @@ export default function App() {
                                 <button
                                   type="button"
                                   onClick={() => handleToggleSetComplete(exIdx, setIdx)}
-                                  className={`w-8 h-9 rounded-xl flex items-center justify-center border transition shrink-0 ${
+                                  style={{ touchAction: 'manipulation' }}
+                                  className={`w-9 h-9 rounded-xl flex items-center justify-center border active:scale-95 shrink-0 select-none ${
                                     s.completed
                                       ? 'bg-blue-600 border-blue-600 text-white'
                                       : darkMode
-                                      ? 'bg-slate-800 border-slate-700 text-slate-400 hover:border-blue-500'
-                                      : 'bg-white border-slate-200 text-slate-300 hover:border-blue-400'
+                                      ? 'bg-slate-800 border-slate-600 text-slate-400'
+                                      : 'bg-white border-slate-200 text-slate-300'
                                   }`}
                                 >
-                                  <Check className="w-4 h-4" />
+                                  <Check className="w-4 h-4 pointer-events-none" />
                                 </button>
                                 <button
                                   type="button"
@@ -4652,19 +4884,38 @@ export default function App() {
                   <label className={`text-xs font-extrabold ${darkMode ? 'text-slate-200' : 'text-slate-700'}`}>오늘의 운동 메모</label>
                   <textarea rows={2} value={fitnessMemo} onChange={(e) => setFitnessMemo(e.target.value)} placeholder="컨디션, 자극 부위, 다음 목표 등을 자유롭게 적어보세요." className={`w-full rounded-xl border px-3 py-2 text-xs font-medium focus:outline-none focus:border-blue-500 ${inputCls}`} />
                 </div>
+
+                {/* 저장 버튼 바로 위: 모든 세트 체크박스 한 번에 체크/해제 버튼 */}
+                {fitnessExercises.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleToggleAllSetsComplete}
+                    className={`w-full py-3 rounded-2xl border text-xs font-extrabold flex items-center justify-center gap-1.5 transition ${
+                      currentFitnessSummary.totalSets > 0 && currentFitnessSummary.completedSets === currentFitnessSummary.totalSets
+                        ? darkMode
+                          ? 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700'
+                          : 'bg-slate-100 border-slate-200 text-slate-700 hover:bg-slate-200/70'
+                        : darkMode
+                        ? 'bg-blue-950/50 border-blue-800 text-blue-300 hover:bg-blue-900/50'
+                        : 'bg-blue-50 border-blue-200 text-blue-700 hover:bg-blue-100'
+                    }`}
+                  >
+                    <CheckSquare className="w-4 h-4" />
+                    {currentFitnessSummary.totalSets > 0 && currentFitnessSummary.completedSets === currentFitnessSummary.totalSets
+                      ? `모든 세트 체크 해제 (${currentFitnessSummary.completedSets}/${currentFitnessSummary.totalSets})`
+                      : `모든 세트 한 번에 완료 체크 (${currentFitnessSummary.completedSets}/${currentFitnessSummary.totalSets})`}
+                  </button>
+                )}
               </div>
             )}
 
             {/* 2-B. 골프 입력 폼 */}
             {logSport === 'golf' && (
               <div className={`rounded-2xl border p-4 shadow-xs space-y-4 ${cardCls}`}>
-                <div>
-                  <label className={`block text-xs font-extrabold mb-2 ${darkMode ? 'text-slate-200' : 'text-slate-700'}`}>골프 유형</label>
-                  <div className="grid grid-cols-3 gap-2">
-                    {[{ id: 'field', label: '필드 라운드' }, { id: 'screen', label: '스크린 골프' }, { id: 'range', label: '골프 연습장' }].map((t) => (
-                      <button key={t.id} type="button" onClick={() => handleChangeGolfType(t.id)} className={`py-2 rounded-xl border text-xs font-extrabold transition ${golfType === t.id ? 'bg-emerald-600 text-white border-emerald-600' : darkMode ? 'bg-slate-800 text-slate-300 border-slate-700' : 'bg-slate-50 text-slate-600 border-slate-200'}`}>{t.label}</button>
-                    ))}
-                  </div>
+                <div className="grid grid-cols-3 gap-2">
+                  {[{ id: 'field', label: '필드 라운드' }, { id: 'screen', label: '스크린 골프' }, { id: 'range', label: '골프 연습장' }].map((t) => (
+                    <button key={t.id} type="button" onClick={() => handleChangeGolfType(t.id)} className={`py-2 rounded-xl border text-xs font-extrabold transition ${golfType === t.id ? 'bg-emerald-600 text-white border-emerald-600' : darkMode ? 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700' : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'}`}>{t.label}</button>
+                  ))}
                 </div>
 
                 <div className="relative">
@@ -4680,9 +4931,7 @@ export default function App() {
                       onChange={(e) => setGolfVenue(e.target.value)}
                       placeholder={
                         golfType === 'range'
-                          ? '예: GDR 아카데미 강남점, 쇼골프'
-                          : golfType === 'screen'
-                          ? '예: 골프존파크 역삼점, 카카오VX'
+                          ? '예: 밀리토피아, 쇼골프 김포공항점'
                           : '예: 레이크사이드 CC, 남서울 CC'
                       }
                       className={`w-full rounded-xl border pl-3.5 ${golfType === 'field' || golfType === 'screen' ? 'pr-11' : 'pr-3.5'} py-2.5 text-xs font-bold focus:outline-none focus:border-emerald-500 ${inputCls}`}
@@ -4747,11 +4996,23 @@ export default function App() {
                   <div className="grid grid-cols-2 gap-2">
                     <div>
                       <label className="block text-[11px] font-bold text-slate-400 mb-1">전반 코스명</label>
-                      <input type="text" value={golfOutCourse} onChange={(e) => setGolfOutCourse(e.target.value)} placeholder="예: 레이크, 동코스" className={`w-full rounded-xl border px-3 py-2 text-xs font-bold focus:outline-none focus:border-emerald-500 ${inputCls}`} />
+                      <input
+                        type="text"
+                        value={golfOutCourse}
+                        onChange={(e) => setGolfOutCourse(e.target.value)}
+                        placeholder="예: 레이크, 동코스"
+                        className={`w-full rounded-xl border px-3 py-2 text-xs font-bold focus:outline-none focus:border-emerald-500 ${inputCls}`}
+                      />
                     </div>
                     <div>
                       <label className="block text-[11px] font-bold text-slate-400 mb-1">후반 코스명</label>
-                      <input type="text" value={golfInCourse} onChange={(e) => setGolfInCourse(e.target.value)} placeholder="예: 힐, 서코스" className={`w-full rounded-xl border px-3 py-2 text-xs font-bold focus:outline-none focus:border-emerald-500 ${inputCls}`} />
+                      <input
+                        type="text"
+                        value={golfInCourse}
+                        onChange={(e) => setGolfInCourse(e.target.value)}
+                        placeholder="예: 힐, 서코스"
+                        className={`w-full rounded-xl border px-3 py-2 text-xs font-bold focus:outline-none focus:border-emerald-500 ${inputCls}`}
+                      />
                     </div>
                   </div>
                 )}
@@ -4773,22 +5034,46 @@ export default function App() {
                 )}
 
                 {golfType === 'field' && (
-                  <div className={`rounded-xl border px-3.5 py-2.5 flex items-center justify-between ${darkMode ? 'bg-emerald-950/40 border-emerald-800/70' : 'bg-emerald-50/70 border-emerald-200/80'}`}>
-                    <div className="flex items-center gap-2">
-                      {outdoorWeather.icon === 'rain' ? <CloudRain className="w-4 h-4 text-blue-400" /> : <Sun className="w-4 h-4 text-amber-500" />}
-                      <div>
-                        <div className={`text-[11px] font-extrabold ${darkMode ? 'text-emerald-200' : 'text-emerald-900'}`}>{golfVenue.trim() || '필드 기준 날씨'}</div>
-                        <div className={`text-[11px] font-semibold ${darkMode ? 'text-emerald-300' : 'text-emerald-700'}`}>{outdoorWeather.condition} · 기온 {outdoorWeather.temp}°C</div>
+                  <div className={`rounded-xl border px-3.5 py-2.5 space-y-2.5 ${darkMode ? 'bg-emerald-950/40 border-emerald-800/70' : 'bg-emerald-50/70 border-emerald-200/80'}`}>
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        {outdoorWeather.icon === 'rain' ? <CloudRain className="w-4 h-4 text-blue-400" /> : <Sun className="w-4 h-4 text-amber-500" />}
+                        <div>
+                          <div className={`text-[11px] font-extrabold ${darkMode ? 'text-emerald-200' : 'text-emerald-900'}`}>{golfVenue.trim() || '필드 기준 날씨'}</div>
+                          <div className={`text-[11px] font-semibold ${darkMode ? 'text-emerald-300' : 'text-emerald-700'}`}>{outdoorWeather.condition} · 기온 {outdoorWeather.temp}°C</div>
+                        </div>
+                      </div>
+                      <div className={`inline-flex items-center gap-1 text-[11px] font-extrabold px-2.5 py-1 rounded-lg border ${darkMode ? 'bg-slate-900 text-emerald-300 border-emerald-800' : 'bg-white/80 text-emerald-800 border-emerald-200/70'}`}>
+                        <Wind className="w-3.5 h-3.5 text-emerald-500" />풍속 {outdoorWeather.wind}m/s
                       </div>
                     </div>
-                    <div className={`inline-flex items-center gap-1 text-[11px] font-extrabold px-2.5 py-1 rounded-lg border ${darkMode ? 'bg-slate-900 text-emerald-300 border-emerald-800' : 'bg-white/80 text-emerald-800 border-emerald-200/70'}`}>
-                      <Wind className="w-3.5 h-3.5 text-emerald-500" />풍속 {outdoorWeather.wind}m/s
+
+                    <div className="flex items-center justify-between gap-2 pt-1 border-t border-emerald-500/15">
+                      <span className="text-[10px] font-bold text-slate-400">라운드 시간대</span>
+                      <div className="grid grid-cols-4 gap-1">
+                        {TIME_SLOTS.map((slot) => (
+                          <button
+                            key={slot.id}
+                            type="button"
+                            onClick={() => setWeatherTimeSlot(slot.id)}
+                            className={`px-2 py-1 rounded-lg text-[10px] font-extrabold transition ${
+                              weatherTimeSlot === slot.id
+                                ? 'bg-emerald-600 text-white'
+                                : darkMode
+                                ? 'bg-slate-900 text-slate-300 hover:bg-slate-800'
+                                : 'bg-white text-slate-600 hover:bg-emerald-100/60'
+                            }`}
+                          >
+                            {slot.label}
+                          </button>
+                        ))}
+                      </div>
                     </div>
                   </div>
                 )}
 
                 {(golfType === 'field' || golfType === 'screen') && (
-                  <div>
+                  <div className="space-y-2.5">
                     <input ref={smartScoreFileRef} type="file" accept="image/*" onChange={handleSmartScoreFileUpload} className="hidden" />
                     <button
                       type="button"
@@ -4810,18 +5095,57 @@ export default function App() {
                         </>
                       )}
                     </button>
+
+                    {/* 다인원 스코어카드 인식 시 4명 중 '내 스코어' 선택 바 */}
+                    {scannedPlayers.length > 1 && (
+                      <div className={`rounded-xl border p-3 space-y-2 ${darkMode ? 'bg-slate-800/90 border-emerald-700/70' : 'bg-emerald-50/70 border-emerald-300'}`}>
+                        <div className="flex items-center justify-between text-[11px] font-extrabold text-emerald-500">
+                          <span>동반자 포함 {scannedPlayers.length}명 인식됨 · 내 스코어를 선택하세요</span>
+                        </div>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          {scannedPlayers.map((pl, idx) => {
+                            const active = selectedScannedPlayerIdx === idx;
+                            return (
+                              <button
+                                key={idx}
+                                type="button"
+                                onClick={() => applyScannedPlayerSelection(idx, scannedPlayers, golfHolePars)}
+                                className={`px-3 py-2 rounded-xl border text-xs font-extrabold flex items-center justify-between transition ${
+                                  active
+                                    ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                                    : darkMode
+                                    ? 'bg-slate-900 text-slate-200 border-slate-700 hover:border-emerald-600'
+                                    : 'bg-white text-slate-800 border-slate-200 hover:border-emerald-400'
+                                }`}
+                              >
+                                <span className="truncate">{pl.name || `플레이어 ${idx + 1}`}</span>
+                                <span className="ml-1.5 shrink-0">{pl.totalScore ? `${pl.totalScore}타` : ''}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
 
                 {golfType === 'field' || golfType === 'screen' ? (
                   <>
                     <div className="space-y-2.5">
-                      <label className={`block text-xs font-extrabold ${darkMode ? 'text-slate-200' : 'text-slate-700'}`}>최종 스코어 (타수)</label>
+                      <div className="flex items-center justify-between">
+                        <label className={`block text-xs font-extrabold ${darkMode ? 'text-slate-200' : 'text-slate-700'}`}>최종 스코어 (타수)</label>
+                        {Number(golfScore) > 0 && (
+                          <span className="text-xs font-extrabold text-emerald-500">
+                            파 대비 {formatScoreRelativeToPar(golfScore, currentHoleSummary?.playedParSum || 72)}
+                          </span>
+                        )}
+                      </div>
                       <div className="relative flex items-center">
                         <input
                           type="number"
                           value={golfScore}
                           onChange={(e) => setGolfScore(e.target.value)}
+                          placeholder="스코어 입력 (예: 88)"
                           className={`w-full rounded-xl border pl-3.5 pr-11 py-2.5 text-sm font-extrabold focus:outline-none focus:border-emerald-500 ${inputCls}`}
                         />
                         <div className="absolute right-1.5">
@@ -4858,46 +5182,32 @@ export default function App() {
                         </div>
                       </div>
 
+                      {/* 프렌즈스크린 스타일 파 3·4·5 & 전·후반 합계 스코어카드 */}
                       {isHoleInputExpanded && (
-                        <div className={`rounded-2xl border p-3.5 space-y-2.5 ${darkMode ? 'bg-slate-800/50 border-slate-700' : 'bg-slate-50/80 border-slate-200/80'}`}>
-                          <div className="flex items-center justify-between text-[11px] font-bold">
-                            <span className="text-slate-400">
-                              {golfOutCourse.trim() ? `전반 (${golfOutCourse.trim()})` : '전반 (1~9H)'} · {golfInCourse.trim() ? `후반 (${golfInCourse.trim()})` : '후반 (10~18H)'}
-                            </span>
-                            {currentHoleSummary && (
-                              <span className="text-emerald-500">
-                                전반 {currentHoleSummary.outSum} + 후반 {currentHoleSummary.inSum} = {currentHoleSummary.total}타
-                              </span>
-                            )}
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between text-[10px] font-bold text-slate-400 px-0.5">
+                            <span>PAR 숫자를 누르면 파 3 · 4 · 5를 변경할 수 있습니다</span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setGolfHoleScores(Array(18).fill(''));
+                                setGolfHolePars([...DEFAULT_PAR_18]);
+                              }}
+                              className="text-rose-400 hover:underline"
+                            >
+                              초기화
+                            </button>
                           </div>
-
-                          <div className="grid grid-cols-9 gap-1">
-                            {Array.from({ length: 9 }).map((_, idx) => (
-                              <div key={idx} className="text-center">
-                                <div className="text-[9px] font-bold text-slate-400 mb-0.5">{idx + 1}H</div>
-                                <input type="number" min="1" max="15" value={golfHoleScores[idx]} onChange={(e) => handleUpdateHoleScore(idx, e.target.value)} placeholder={String(DEFAULT_PAR_18[idx])} className={`w-full text-center py-1.5 rounded-lg border text-xs font-extrabold ${inputCls}`} />
-                              </div>
-                            ))}
-                          </div>
-
-                          <div className="grid grid-cols-9 gap-1">
-                            {Array.from({ length: 9 }).map((_, idx) => {
-                              const hIdx = idx + 9;
-                              return (
-                                <div key={hIdx} className="text-center">
-                                  <div className="text-[9px] font-bold text-slate-400 mb-0.5">{hIdx + 1}H</div>
-                                  <input type="number" min="1" max="15" value={golfHoleScores[hIdx]} onChange={(e) => handleUpdateHoleScore(hIdx, e.target.value)} placeholder={String(DEFAULT_PAR_18[hIdx])} className={`w-full text-center py-1.5 rounded-lg border text-xs font-extrabold ${inputCls}`} />
-                                </div>
-                              );
-                            })}
-                          </div>
-
-                          {currentHoleSummary && (
-                            <div className="flex items-center justify-between text-[10px] font-bold text-slate-400 pt-0.5">
-                              <span>버디 이상 {currentHoleSummary.birdieOrBetter} · 파 {currentHoleSummary.parCount} · 보기 {currentHoleSummary.bogeyCount} · 더블+ {currentHoleSummary.doubleOrWorse}</span>
-                              <button type="button" onClick={() => setGolfHoleScores(Array(18).fill(''))} className="text-rose-400 hover:underline">초기화</button>
-                            </div>
-                          )}
+                          <FriendsStyleScorecard
+                            holeScores={golfHoleScores}
+                            holePars={golfHolePars}
+                            outCourse={golfOutCourse}
+                            inCourse={golfInCourse}
+                            darkMode={darkMode}
+                            editable
+                            onChangeHole={handleUpdateHoleScore}
+                            onChangePar={handleUpdateHolePar}
+                          />
                         </div>
                       )}
                     </div>
@@ -4935,17 +5245,55 @@ export default function App() {
             {logSport === 'hiking' && (
               <div className="space-y-4">
                 <div className="bg-slate-900 text-white rounded-2xl p-4 border border-slate-800 shadow-xs space-y-3">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <div>
                       <span className="text-[11px] font-bold text-orange-400">GPS 실시간 경로 트래킹</span>
                       <div className="text-2xl font-extrabold tracking-tight mt-0.5">{formatSeconds(gpsElapsedSec)}</div>
                       {gpsStatusText && <p className="text-[11px] text-slate-400 mt-0.5">{gpsStatusText}</p>}
                     </div>
-                    <button type="button" onClick={handleToggleGpsTracking} className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-extrabold transition ${isGpsTracking ? 'bg-rose-600 hover:bg-rose-500' : 'bg-orange-500 hover:bg-orange-400'}`}>
-                      {isGpsTracking ? <><Square className="w-3.5 h-3.5 fill-current" /> 트래킹 종료</> : <><Navigation className="w-3.5 h-3.5" /> 트래킹 시작</>}
-                    </button>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {isGpsTracking && (
+                        <button
+                          type="button"
+                          onClick={handlePauseResumeGpsTracking}
+                          className={`inline-flex items-center gap-1 px-3 py-2.5 rounded-xl text-xs font-extrabold transition ${
+                            isGpsPaused
+                              ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                              : 'bg-slate-700 hover:bg-slate-600 text-amber-300'
+                          }`}
+                        >
+                          {isGpsPaused ? <><Play className="w-3.5 h-3.5 fill-current" /> 재개</> : <><Pause className="w-3.5 h-3.5" /> 일시정지</>}
+                        </button>
+                      )}
+                      <button type="button" onClick={handleToggleGpsTracking} className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-extrabold transition ${isGpsTracking ? 'bg-rose-600 hover:bg-rose-500' : 'bg-orange-500 hover:bg-orange-400'}`}>
+                        {isGpsTracking ? <><Square className="w-3.5 h-3.5 fill-current" /> 트래킹 종료</> : <><Navigation className="w-3.5 h-3.5" /> 트래킹 시작</>}
+                      </button>
+                    </div>
                   </div>
-                  <GpsRouteMapCanvas track={gpsTrack} height={140} darkMode />
+
+                  {/* 실시간 페이스 & 이동 속도 표시 바 */}
+                  <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-800 text-center">
+                    <div className="bg-slate-800/80 rounded-xl py-2 px-2">
+                      <div className="text-[10px] font-bold text-slate-400">이동 거리</div>
+                      <div className="text-xs font-extrabold text-orange-400 mt-0.5">{hikingDistance || 0} km</div>
+                    </div>
+                    <div className="bg-slate-800/80 rounded-xl py-2 px-2">
+                      <div className="text-[10px] font-bold text-slate-400">평균 속도</div>
+                      <div className="text-xs font-extrabold text-blue-400 mt-0.5">{liveHikingPaceStats.speedKmh} km/h</div>
+                    </div>
+                    <div className="bg-slate-800/80 rounded-xl py-2 px-2">
+                      <div className="text-[10px] font-bold text-slate-400">평균 페이스</div>
+                      <div className="text-xs font-extrabold text-emerald-400 mt-0.5">{liveHikingPaceStats.paceText}</div>
+                    </div>
+                  </div>
+
+                  <GpsRouteMapCanvas
+                    track={gpsTrack}
+                    userCurrentPos={currentUserGeoPos}
+                    onRequestLocate={() => detectNearbyHikingLocations(false, true)}
+                    height={145}
+                    darkMode
+                  />
                 </div>
 
                 <div className={`rounded-2xl border p-4 shadow-xs space-y-4 ${cardCls}`}>
@@ -5056,17 +5404,43 @@ export default function App() {
                     </div>
                   )}
 
-                  <div className={`rounded-xl border px-3.5 py-2.5 flex items-center justify-between ${darkMode ? 'bg-orange-950/40 border-orange-800/70' : 'bg-orange-50/70 border-orange-200/80'}`}>
-                    <div className="flex items-center gap-2">
-                      {outdoorWeather.icon === 'rain' ? <CloudRain className="w-4 h-4 text-blue-400" /> : <Sun className="w-4 h-4 text-amber-500" />}
-                      <div>
-                        <div className={`text-[11px] font-extrabold ${darkMode ? 'text-orange-200' : 'text-orange-900'}`}>{hikingCourse.trim() || '산행 기준 날씨'}</div>
-                        <div className={`text-[11px] font-semibold ${darkMode ? 'text-orange-300' : 'text-orange-700'}`}>{outdoorWeather.condition} · 기온 {outdoorWeather.temp}°C</div>
+                  <div className={`rounded-xl border px-3.5 py-2.5 space-y-2.5 ${darkMode ? 'bg-orange-950/40 border-orange-800/70' : 'bg-orange-50/70 border-orange-200/80'}`}>
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        {outdoorWeather.icon === 'rain' ? <CloudRain className="w-4 h-4 text-blue-400" /> : <Sun className="w-4 h-4 text-amber-500" />}
+                        <div>
+                          <div className={`text-[11px] font-extrabold ${darkMode ? 'text-orange-200' : 'text-orange-900'}`}>{hikingCourse.trim() || '산행 기준 날씨'}</div>
+                          <div className={`text-[11px] font-semibold ${darkMode ? 'text-orange-300' : 'text-orange-700'}`}>{outdoorWeather.condition} · 기온 {outdoorWeather.temp}°C</div>
+                        </div>
+                      </div>
+                      <div className={`inline-flex items-center gap-1 text-[11px] font-extrabold px-2.5 py-1 rounded-lg border ${darkMode ? 'bg-slate-900 text-orange-300 border-orange-800' : 'bg-white/80 text-orange-800 border-orange-200/70'}`}>
+                        <Wind className="w-3.5 h-3.5 text-orange-500" />풍속 {outdoorWeather.wind}m/s
                       </div>
                     </div>
-                    <div className={`inline-flex items-center gap-1 text-[11px] font-extrabold px-2.5 py-1 rounded-lg border ${darkMode ? 'bg-slate-900 text-orange-300 border-orange-800' : 'bg-white/80 text-orange-800 border-orange-200/70'}`}>
-                      <Wind className="w-3.5 h-3.5 text-orange-500" />풍속 {outdoorWeather.wind}m/s
-                    </div>
+
+                    {!isGpsTracking && (
+                      <div className="flex items-center justify-between gap-2 pt-1 border-t border-orange-500/15">
+                        <span className="text-[10px] font-bold text-slate-400">산행 시간대</span>
+                        <div className="grid grid-cols-4 gap-1">
+                          {TIME_SLOTS.map((slot) => (
+                            <button
+                              key={slot.id}
+                              type="button"
+                              onClick={() => setWeatherTimeSlot(slot.id)}
+                              className={`px-2 py-1 rounded-lg text-[10px] font-extrabold transition ${
+                                weatherTimeSlot === slot.id
+                                  ? 'bg-orange-500 text-white'
+                                  : darkMode
+                                  ? 'bg-slate-900 text-slate-300 hover:bg-slate-800'
+                                  : 'bg-white text-slate-600 hover:bg-orange-100/60'
+                              }`}
+                            >
+                              {slot.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   <div className="grid grid-cols-3 gap-2.5">
@@ -5146,12 +5520,67 @@ export default function App() {
                 </div>
               )}
 
+              {/* 종목 선택 버튼 (전체: 차콜 · 헬스: 파랑 · 골프: 녹색 · 하이킹: 주황) */}
               <div className="grid grid-cols-4 gap-1.5 pt-1">
-                {[{ id: 'all', label: '전체' }, { id: 'fitness', label: '헬스' }, { id: 'golf', label: '골프' }, { id: 'hiking', label: '하이킹' }].map((sp) => (
-                  <button key={sp.id} type="button" onClick={() => setStatsSport(sp.id)} className={`py-1.5 rounded-xl border text-xs font-extrabold transition ${statsSport === sp.id ? 'bg-blue-600 text-white border-blue-600' : darkMode ? 'bg-slate-800 text-slate-300 border-slate-700' : 'bg-white text-slate-600 border-slate-200'}`}>{sp.label}</button>
+                {[
+                  {
+                    id: 'all',
+                    label: '전체',
+                    activeCls: darkMode
+                      ? 'bg-slate-100 text-slate-900 border-slate-100'
+                      : 'bg-slate-900 text-white border-slate-900',
+                  },
+                  { id: 'fitness', label: '헬스', activeCls: 'bg-blue-600 text-white border-blue-600' },
+                  { id: 'golf', label: '골프', activeCls: 'bg-emerald-600 text-white border-emerald-600' },
+                  { id: 'hiking', label: '하이킹', activeCls: 'bg-orange-500 text-white border-orange-500' },
+                ].map((sp) => (
+                  <button
+                    key={sp.id}
+                    type="button"
+                    onClick={() => setStatsSport(sp.id)}
+                    className={`py-1.5 rounded-xl border text-xs font-extrabold transition ${
+                      statsSport === sp.id
+                        ? sp.activeCls
+                        : darkMode
+                        ? 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700'
+                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                    }`}
+                  >
+                    {sp.label}
+                  </button>
                 ))}
               </div>
             </div>
+
+            {/* 선택한 기간 & 종목 맞춤형 운동 달성 배지 */}
+            {statsAchievementBadges.length > 0 && (
+              <div className="grid grid-cols-2 gap-2.5">
+                {statsAchievementBadges.map((b, idx) => {
+                  const toneIconCls =
+                    b.tone === 'blue'
+                      ? 'bg-blue-500/15 text-blue-500'
+                      : b.tone === 'emerald'
+                      ? 'bg-emerald-500/15 text-emerald-500'
+                      : b.tone === 'orange'
+                      ? 'bg-orange-500/15 text-orange-500'
+                      : b.tone === 'amber'
+                      ? 'bg-amber-500/15 text-amber-500'
+                      : 'bg-slate-500/15 text-slate-400';
+
+                  return (
+                    <div key={idx} className={`rounded-2xl border p-3 flex items-start gap-2.5 shadow-xs ${cardCls}`}>
+                      <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${toneIconCls}`}>
+                        {b.icon === 'flame' ? <Flame className="w-4 h-4" /> : b.icon === 'calendar' ? <CalendarIcon className="w-4 h-4" /> : <Trophy className="w-4 h-4" />}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-xs font-extrabold truncate">{b.title}</div>
+                        <div className="text-[10px] font-medium text-slate-400 mt-0.5 leading-snug">{b.sub}</div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
 
             <div className="grid grid-cols-3 gap-2.5">
               <div className={`rounded-2xl border p-3.5 text-center shadow-xs ${cardCls}`}><div className="text-[11px] font-bold text-slate-400">총 운동 횟수</div><div className="text-xl font-extrabold mt-1">{periodStats.totalCount}회</div></div>
@@ -5304,104 +5733,102 @@ export default function App() {
               </div>
             )}
 
+            {/* 헬스 개별 탭 */}
             {statsSport === 'fitness' && (
               <div className="space-y-4">
-                {/* 1. 부위별 볼륨 비중 & 세트 수 분포 */}
-                <div className={`rounded-2xl border p-4 shadow-xs space-y-3.5 ${cardCls}`}>
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <h4 className="text-xs font-extrabold">부위별 볼륨 · 세트 수 분포</h4>
-                      <p className="text-[11px] text-slate-400 mt-0.5">상체 · 하체 · 코어 훈련 밸런스</p>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div className={`rounded-2xl border p-3.5 shadow-xs ${cardCls}`}>
+                    <div className="text-[11px] font-bold text-slate-400">기간 내 총 리프팅 볼륨</div>
+                    <div className="text-lg font-extrabold text-blue-500 mt-1">
+                      {fitnessAnalytics.totalWeightVolume.toLocaleString()}kg
                     </div>
-                    <span className="text-[11px] font-extrabold text-blue-500">
-                      총 {fitnessAnalytics.totalCompletedSets}세트 · {fitnessAnalytics.totalWeightVolume.toLocaleString()}kg
-                    </span>
+                    <div className="text-[10px] font-medium text-slate-400 mt-0.5">
+                      {fitnessAnalytics.sessionCount > 0
+                        ? `1회 평균 ${Math.round(fitnessAnalytics.totalWeightVolume / fitnessAnalytics.sessionCount).toLocaleString()}kg`
+                        : '기록 없음'}
+                    </div>
                   </div>
-
-                  {fitnessAnalytics.partBreakdown.length > 0 ? (
-                    <div className="space-y-2.5">
-                      {fitnessAnalytics.partBreakdown.map((item) => {
-                        const barPct =
-                          fitnessAnalytics.totalWeightVolume > 0 && item.volume > 0
-                            ? Math.max(8, item.volPct)
-                            : Math.max(8, item.setPct);
-                        return (
-                          <div key={item.part} className="space-y-1">
-                            <div className="flex items-center justify-between text-xs">
-                              <div className="flex items-center gap-1.5">
-                                <span className="font-extrabold">{item.part}</span>
-                                <span className="text-[11px] font-bold text-slate-400">{item.sets}세트 ({item.setPct}%)</span>
-                              </div>
-                              <span className="text-xs font-extrabold text-blue-500">
-                                {item.volume > 0 ? `${item.volume.toLocaleString()}kg (${item.volPct}%)` : `${item.minutes}분`}
-                              </span>
-                            </div>
-                            <div className={`w-full h-2 rounded-full overflow-hidden ${darkMode ? 'bg-slate-800' : 'bg-slate-100'}`}>
-                              <div
-                                style={{ width: `${barPct}%` }}
-                                className={`h-full rounded-full transition-all ${
-                                  item.part === '유산소' ? 'bg-emerald-500' : 'bg-blue-500'
-                                }`}
-                              />
-                            </div>
-                          </div>
-                        );
-                      })}
+                  <div className={`rounded-2xl border p-3.5 shadow-xs ${cardCls}`}>
+                    <div className="text-[11px] font-bold text-slate-400">총 완료 세트 수</div>
+                    <div className="text-lg font-extrabold mt-1">
+                      {fitnessAnalytics.totalCompletedSets}세트
                     </div>
-                  ) : (
-                    <div className={`py-6 text-center text-xs rounded-xl border border-dashed ${darkMode ? 'text-slate-400 bg-slate-800/40 border-slate-700' : 'text-slate-400 bg-slate-50 border-slate-200'}`}>
-                      선택한 기간에 기록된 부위별 데이터가 없습니다.
+                    <div className="text-[10px] font-medium text-slate-400 mt-0.5">
+                      {fitnessAnalytics.sessionCount > 0
+                        ? `세션당 평균 ${(fitnessAnalytics.totalCompletedSets / fitnessAnalytics.sessionCount).toFixed(1)}세트`
+                        : '기록 없음'}
                     </div>
-                  )}
+                  </div>
                 </div>
 
-                {/* 2. 주요 종목별 개인 최고 기록(PR) & 추정 1RM 요약 보드 */}
-                <div className={`rounded-2xl border p-4 shadow-xs space-y-3 ${cardCls}`}>
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-1.5">
-                      <Award className="w-4 h-4 text-amber-500" />
-                      <h4 className="text-xs font-extrabold">주요 종목 최고 기록(PR) & 추정 1RM</h4>
+                {fitnessAnalytics.partBreakdown.length > 0 && (
+                  <div className={`rounded-2xl border p-4 shadow-xs space-y-3 ${cardCls}`}>
+                    <div className="flex items-center justify-between">
+                      <h4 className="text-xs font-extrabold">부위별 운동 비중 (세트 · 볼륨)</h4>
+                      <span className="text-[11px] font-bold text-slate-400">기간 내 누적 기준</span>
                     </div>
-                    <span className="text-[10px] font-bold text-slate-400">Epley 공식 추정</span>
+                    <div className="space-y-2.5">
+                      {fitnessAnalytics.partBreakdown.map((item) => (
+                        <div key={item.part} className="space-y-1">
+                          <div className="flex items-center justify-between text-xs">
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-extrabold">{item.part}</span>
+                              <span className="text-[11px] font-bold text-slate-400">
+                                {item.sets}세트 ({item.setPct}%)
+                              </span>
+                            </div>
+                            <span className="text-[11px] font-extrabold text-blue-500">
+                              {item.volume > 0 ? `${item.volume.toLocaleString()}kg` : `${item.minutes}분`}
+                            </span>
+                          </div>
+                          <div className={`w-full h-2 rounded-full overflow-hidden ${darkMode ? 'bg-slate-800' : 'bg-slate-100'}`}>
+                            <div
+                              style={{ width: `${Math.max(6, item.setPct)}%` }}
+                              className="h-full bg-blue-600 rounded-full transition-all"
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
                   </div>
+                )}
 
-                  {fitnessAnalytics.topPRs.length > 0 ? (
-                    <div className="grid grid-cols-2 gap-2">
+                {fitnessAnalytics.topPRs.length > 0 && (
+                  <div className={`rounded-2xl border p-4 shadow-xs space-y-3 ${cardCls}`}>
+                    <div className="flex items-center justify-between">
+                      <h4 className="text-xs font-extrabold">종목별 최고 중량 & 추정 1RM (PR)</h4>
+                      <span className="text-[11px] font-bold text-blue-500">Epley 1RM 기준</span>
+                    </div>
+                    <div className="space-y-2">
                       {fitnessAnalytics.topPRs.map((pr) => (
                         <button
                           key={pr.id}
                           type="button"
-                          onClick={() => setStatsExerciseId(pr.id)}
-                          className={`rounded-xl border p-3 text-left transition ${
-                            activeStatsExerciseId === pr.id
-                              ? darkMode
-                                ? 'bg-blue-950/50 border-blue-600'
-                                : 'bg-blue-50/70 border-blue-400'
-                              : subSurfaceCls
-                          }`}
+                          onClick={() => {
+                            setStatsExerciseId(pr.id);
+                            setStatsExerciseMetric('maxWeight');
+                          }}
+                          className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl border text-left transition ${subSurfaceCls} hover:border-blue-500`}
                         >
-                          <div className="flex items-center justify-between gap-1">
-                            <span className="text-[10px] font-extrabold text-blue-500">{pr.part}</span>
-                            <span className="text-[10px] font-bold text-slate-400">{formatShortDate(pr.date)}</span>
+                          <div className="min-w-0 pr-2">
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-[10px] font-extrabold text-blue-500">[{pr.part}]</span>
+                              <span className="text-xs font-extrabold truncate">{pr.name}</span>
+                            </div>
+                            <div className="text-[10px] text-slate-400 mt-0.5">
+                              최고 세트: {pr.maxWeight}kg × {pr.bestReps}회 ({formatShortDate(pr.date)})
+                            </div>
                           </div>
-                          <div className="text-xs font-extrabold truncate mt-0.5">{pr.name}</div>
-                          <div className="flex items-baseline justify-between mt-1.5 pt-1.5 border-t border-slate-500/15">
-                            <span className="text-xs font-extrabold">
-                              {pr.maxWeight}kg <span className="text-[10px] font-bold text-slate-400">× {pr.bestReps}회</span>
-                            </span>
-                            <span className="text-[11px] font-extrabold text-amber-500">1RM {pr.est1RM}kg</span>
+                          <div className="text-right shrink-0">
+                            <div className="text-[10px] font-bold text-slate-400">추정 1RM</div>
+                            <div className="text-xs font-extrabold text-blue-500">{pr.est1RM}kg</div>
                           </div>
                         </button>
                       ))}
                     </div>
-                  ) : (
-                    <div className={`py-6 text-center text-xs rounded-xl border border-dashed ${darkMode ? 'text-slate-400 bg-slate-800/40 border-slate-700' : 'text-slate-400 bg-slate-50 border-slate-200'}`}>
-                      중량 운동 기록이 쌓이면 종목별 PR과 1RM이 자동 계산됩니다.
-                    </div>
-                  )}
-                </div>
+                  </div>
+                )}
 
-                {/* 3. 루틴별 볼륨 추이 & 종목별 상세 추이 그래프 (최고 중량 / 총 볼륨 전환) */}
                 <div className={`rounded-2xl border p-4 shadow-xs space-y-4 ${cardCls}`}>
                   <div className="flex items-center justify-between gap-2">
                     <h4 className="text-xs font-extrabold">루틴별 총 볼륨(중량) 추이</h4>
@@ -5413,37 +5840,28 @@ export default function App() {
 
                   <div className={`pt-3 border-t space-y-3 ${darkMode ? 'border-slate-800' : 'border-slate-100'}`}>
                     <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <h4 className="text-xs font-extrabold">
-                        {selectedExerciseObj?.type === 'cardio'
-                          ? '종목별 운동 시간 추이'
-                          : statsExerciseMetric === 'volume'
-                          ? '종목별 총 볼륨 추이'
-                          : '종목별 최고 중량 추이'}
-                      </h4>
+                      <h4 className="text-xs font-extrabold">종목별 성장 추이</h4>
                       <div className="flex items-center gap-1.5">
-                        {selectedExerciseObj?.type !== 'cardio' && periodPerformedExercises.length > 0 && (
-                          <div className={`inline-flex p-0.5 rounded-lg border ${darkMode ? 'bg-slate-800 border-slate-700' : 'bg-slate-100 border-slate-200'}`}>
-                            {[
-                              { id: 'maxWeight', label: '최고 중량' },
-                              { id: 'volume', label: '총 볼륨' },
-                            ].map((opt) => (
-                              <button
-                                key={opt.id}
-                                type="button"
-                                onClick={() => setStatsExerciseMetric(opt.id)}
-                                className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold transition ${
-                                  statsExerciseMetric === opt.id
-                                    ? 'bg-blue-600 text-white'
-                                    : 'text-slate-400 hover:text-slate-200'
-                                }`}
-                              >
-                                {opt.label}
-                              </button>
-                            ))}
+                        {selectedExerciseObj?.type !== 'cardio' && (
+                          <div className={`inline-flex p-0.5 rounded-lg border text-[10px] font-extrabold ${darkMode ? 'bg-slate-800 border-slate-700' : 'bg-slate-100 border-slate-200'}`}>
+                            <button
+                              type="button"
+                              onClick={() => setStatsExerciseMetric('maxWeight')}
+                              className={`px-2 py-0.5 rounded-md transition ${statsExerciseMetric === 'maxWeight' ? 'bg-blue-600 text-white' : 'text-slate-400'}`}
+                            >
+                              최고중량
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setStatsExerciseMetric('volume')}
+                              className={`px-2 py-0.5 rounded-md transition ${statsExerciseMetric === 'volume' ? 'bg-blue-600 text-white' : 'text-slate-400'}`}
+                            >
+                              총볼륨
+                            </button>
                           </div>
                         )}
                         {periodPerformedExercises.length > 0 && (
-                          <select value={activeStatsExerciseId} onChange={(e) => setStatsExerciseId(e.target.value)} className={`text-xs font-bold rounded-lg border px-2.5 py-1 max-w-[145px] ${inputCls}`}>
+                          <select value={activeStatsExerciseId} onChange={(e) => setStatsExerciseId(e.target.value)} className={`text-xs font-bold rounded-lg border px-2 py-1 max-w-[140px] ${inputCls}`}>
                             {periodPerformedExercises.map((ex) => (
                               <option key={ex.id} value={ex.id}>{ex.name}</option>
                             ))}
@@ -5452,7 +5870,13 @@ export default function App() {
                       </div>
                     </div>
                     {periodPerformedExercises.length > 0 ? (
-                      <LineTrendChart data={exerciseHistory} color="#3B82F6" unit={selectedExerciseObj?.type === 'cardio' ? '분' : 'kg'} darkMode={darkMode} onPointClick={handleJumpToDateRecord} />
+                      <LineTrendChart
+                        data={exerciseHistory}
+                        color="#3B82F6"
+                        unit={selectedExerciseObj?.type === 'cardio' ? '분' : 'kg'}
+                        darkMode={darkMode}
+                        onPointClick={handleJumpToDateRecord}
+                      />
                     ) : (
                       <div className={`py-8 text-center text-xs rounded-xl border border-dashed ${darkMode ? 'text-slate-400 bg-slate-800/40 border-slate-700' : 'text-slate-400 bg-slate-50 border-slate-200'}`}>
                         선택한 기간에 기록된 헬스 종목이 없습니다.
@@ -5463,6 +5887,7 @@ export default function App() {
               </div>
             )}
 
+            {/* 골프 개별 탭 */}
             {statsSport === 'golf' && (
               <div className="space-y-4">
                 <div className={`rounded-2xl border p-4 shadow-xs space-y-3 ${cardCls}`}>
@@ -5492,7 +5917,7 @@ export default function App() {
                           </div>
                           <div className="flex items-center gap-4 text-xs">
                             <span>평균 <strong>{yr.avgScore}타</strong></span>
-                            <span className="text-emerald-500 font-extrabold">라베 {yr.bestScore}타</span>
+                            <span className="text-emerald-500 font-extrabold">라베 {yr.bestScore}타 ({formatScoreRelativeToPar(yr.bestScore, 72)})</span>
                           </div>
                         </div>
                       ))}
@@ -5504,6 +5929,7 @@ export default function App() {
               </div>
             )}
 
+            {/* 하이킹 개별 탭 */}
             {statsSport === 'hiking' && (
               <div className={`rounded-2xl border p-4 shadow-xs space-y-4 ${cardCls}`}>
                 <h4 className="text-xs font-extrabold">하이킹 누적 이동 거리 (km)</h4>
@@ -5537,14 +5963,14 @@ export default function App() {
         )}
       </main>
 
-      {/* 운동 종목 추가 모달 (380여 종 3단계 노출: 핵심 기본 + 더 보기 인기순 + 전체 검색 DB) */}
+      {/* 운동 종목 추가 모달 */}
       {isAddExerciseOpen && (
         <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
           <div className={`w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 max-h-[88vh] flex flex-col space-y-3 border ${cardCls}`}>
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="text-base font-extrabold">운동 종목 추가</h3>
-                <p className="text-[11px] text-slate-400 font-medium">주요 기구·프리웨이트 우선 · 검색 시 전체 380여 종 조회</p>
+                <p className="text-[11px] text-slate-400 font-medium">주요 기구·프리웨이트 우선 · 검색 시 전체 조회</p>
               </div>
               <button type="button" onClick={() => setIsAddExerciseOpen(false)} className={`p-1.5 rounded-lg ${darkMode ? 'text-slate-400 hover:bg-slate-800' : 'text-slate-400 hover:bg-slate-100'}`}><X className="w-5 h-5" /></button>
             </div>
@@ -5555,7 +5981,7 @@ export default function App() {
                 type="text"
                 value={exerciseSearch}
                 onChange={(e) => setExerciseSearch(e.target.value)}
-                placeholder="운동 이름 검색 (예: 펙덱, 클린, 케이블, 시시 스쿼트...)"
+                placeholder="운동 이름 검색 (예: 펙덱, 클린, 케이블...)"
                 className={`w-full pl-9 pr-8 py-2.5 rounded-xl border text-xs font-bold focus:outline-none focus:border-blue-500 ${inputCls}`}
               />
               {exerciseSearch && (
@@ -5635,7 +6061,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => setShowMoreExercises(false)}
-                      className={`w-full py-2 mt-1 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1 text-slate-400 hover:text-slate-300`}
+                      className="w-full py-2 mt-1 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1 text-slate-400 hover:text-slate-300"
                     >
                       <ChevronUp className="w-3.5 h-3.5" /> 기본 추천 운동만 보기
                     </button>
@@ -5772,59 +6198,179 @@ export default function App() {
         );
       })()}
 
-      {/* 헬스 하단 플로팅 휴식 타이머 바 */}
-      {activeTab === 'log' && logSport === 'fitness' && isRestRunning && (
-        <div className="fixed bottom-20 left-1/2 -translate-x-1/2 w-[calc(100%-2rem)] max-w-md z-40 rounded-2xl bg-slate-900/95 text-white p-3.5 shadow-2xl border border-blue-500/40 backdrop-blur-md space-y-2.5">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-blue-600 flex items-center justify-center shrink-0">
-                <Timer className="w-5 h-5 text-white animate-pulse" />
+      {/* 헬스 하단 고정 바 (번핏 스타일: 운동 시작 전 / 운동 시작 후 휴식 타이머 · 운동 시간 · 운동 완료) */}
+      {activeTab === 'log' && logSport === 'fitness' && !editingWorkoutId && (
+        <div className="fixed bottom-16 left-1/2 -translate-x-1/2 w-full max-w-xl px-4 z-40">
+          {/* 운동 시간 ±1분 / ±5분 조절 팝업 */}
+          {isWorkoutTimePopupOpen && (
+            <div className={`mb-2 rounded-2xl border p-3.5 shadow-2xl space-y-2.5 ${cardCls}`}>
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-extrabold text-blue-500">운동 시간 조절 ({formatSeconds(workoutElapsedSec)})</span>
+                <button type="button" onClick={() => setIsWorkoutTimePopupOpen(false)} className="text-slate-400 hover:text-slate-200"><X className="w-4 h-4" /></button>
               </div>
-              <div>
-                <div className="text-[10px] font-bold text-blue-300">세트 간 휴식 타이머</div>
-                <div className="text-lg font-extrabold leading-tight tracking-tight">
-                  {formatSeconds(restRemainingSec)}
+              <div className="grid grid-cols-4 gap-1.5">
+                {[
+                  { label: '-5분', sec: -300 },
+                  { label: '-1분', sec: -60 },
+                  { label: '+1분', sec: 60 },
+                  { label: '+5분', sec: 300 },
+                ].map((btn) => (
+                  <button
+                    key={btn.label}
+                    type="button"
+                    onClick={() => handleAdjustWorkoutSeconds(btn.sec)}
+                    className={`py-2 rounded-xl border text-xs font-extrabold transition ${
+                      btn.sec < 0
+                        ? darkMode ? 'bg-slate-800 border-slate-700 text-rose-300 hover:bg-slate-700' : 'bg-rose-50 border-rose-200 text-rose-600 hover:bg-rose-100'
+                        : darkMode ? 'bg-slate-800 border-slate-700 text-blue-300 hover:bg-slate-700' : 'bg-blue-50 border-blue-200 text-blue-600 hover:bg-blue-100'
+                    }`}
+                  >
+                    {btn.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* 휴식 타이머 켜기/끄기 & 시간 설정 팝업 */}
+          {isRestConfigPopupOpen && (
+            <div className={`mb-2 rounded-2xl border p-3.5 shadow-2xl space-y-2.5 ${cardCls}`}>
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Timer className="w-4 h-4 text-blue-500" />
+                  <span className="text-xs font-extrabold">휴식 타이머 설정</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRestTimerEnabled((prev) => {
+                        const next = !prev;
+                        if (!next) { setIsRestRunning(false); setRestEndEpochMs(null); }
+                        return next;
+                      });
+                    }}
+                    className={`text-[10px] font-extrabold px-2.5 py-0.5 rounded-full transition ${
+                      restTimerEnabled ? 'bg-blue-600 text-white' : 'bg-slate-700 text-slate-300'
+                    }`}
+                  >
+                    {restTimerEnabled ? '켜짐 (ON)' : '꺼짐 (OFF)'}
+                  </button>
                 </div>
+                <button type="button" onClick={() => setIsRestConfigPopupOpen(false)} className="text-slate-400 hover:text-slate-200"><X className="w-4 h-4" /></button>
               </div>
-            </div>
 
-            <div className="flex items-center gap-1.5">
+              {restTimerEnabled && (
+                <div className="grid grid-cols-5 gap-1.5">
+                  {[30, 60, 90, 120, 180].map((sec) => (
+                    <button
+                      key={sec}
+                      type="button"
+                      onClick={() => {
+                        setRestDurationSec(sec);
+                        if (isRestRunning) {
+                          setRestRemainingSec(sec);
+                          setRestEndEpochMs(Date.now() + sec * 1000);
+                        }
+                      }}
+                      className={`py-2 rounded-xl text-[11px] font-extrabold transition ${
+                        restDurationSec === sec
+                          ? 'bg-blue-600 text-white'
+                          : darkMode ? 'bg-slate-800 text-slate-300 hover:bg-slate-700' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                      }`}
+                    >
+                      {sec >= 60 ? `${sec / 60}분` : `${sec}초`}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {isRestRunning && (
+                <div className="flex items-center justify-end gap-1.5 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRestRemainingSec(restDurationSec);
+                      setRestEndEpochMs(Date.now() + restDurationSec * 1000);
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-200 text-[11px] font-extrabold"
+                  >
+                    다시 시작 ({restDurationSec}초)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setIsRestRunning(false); setRestEndEpochMs(null); }}
+                    className="px-3 py-1.5 rounded-lg bg-rose-600 text-white text-[11px] font-extrabold"
+                  >
+                    타이머 중지
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {!workoutStartTime && !workoutStartEpochMs && workoutElapsedSec === 0 ? (
+            <div className={`rounded-2xl border p-2 shadow-xl flex items-center gap-2 ${darkMode ? 'bg-slate-900/95 border-slate-700' : 'bg-white/95 border-slate-200'}`}>
+              <button
+                type="button"
+                onClick={() => { setShowMoreExercises(false); setExerciseSearch(''); setIsAddExerciseOpen(true); }}
+                className={`py-3 px-4 rounded-xl text-xs font-extrabold shrink-0 transition ${
+                  darkMode ? 'bg-slate-800 text-slate-200 hover:bg-slate-700' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                }`}
+              >
+                운동 추가
+              </button>
               <button
                 type="button"
                 onClick={() => {
-                  setRestRemainingSec((prev) => Math.max(5, prev - 15));
-                  setRestEndEpochMs((prev) => (prev ? Math.max(Date.now() + 5000, prev - 15000) : null));
+                  setWorkoutStartTime(getCurrentHHMM());
+                  setWorkoutStartEpochMs(Date.now());
+                  showToast('운동을 시작합니다! 파이팅 💪');
                 }}
-                className="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-extrabold text-slate-200 transition"
+                className="flex-1 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-extrabold shadow-sm transition flex items-center justify-center gap-1.5"
               >
-                -15초
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setRestRemainingSec((prev) => prev + 15);
-                  setRestEndEpochMs((prev) => (prev ? prev + 15000 : Date.now() + 15000));
-                }}
-                className="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-extrabold text-slate-200 transition"
-              >
-                +15초
-              </button>
-              <button
-                type="button"
-                onClick={() => { setIsRestRunning(false); setRestEndEpochMs(null); }}
-                className="px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-[11px] font-extrabold text-white transition"
-              >
-                건너뛰기
+                <Play className="w-4 h-4 fill-current" /> 운동 시작
               </button>
             </div>
-          </div>
+          ) : (
+            <div className={`rounded-2xl border p-2 shadow-xl flex items-center gap-2 ${darkMode ? 'bg-slate-900/95 border-slate-700' : 'bg-white/95 border-slate-200'}`}>
+              <div className={`flex-1 grid grid-cols-2 rounded-xl overflow-hidden border divide-x ${darkMode ? 'bg-slate-800 border-slate-700 divide-slate-700' : 'bg-slate-100 border-slate-200 divide-slate-200'}`}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsWorkoutTimePopupOpen(false);
+                    setIsRestConfigPopupOpen((prev) => !prev);
+                  }}
+                  className="py-2 px-2 text-center hover:bg-blue-500/10 transition"
+                >
+                  <div className={`text-sm font-extrabold leading-tight ${isRestRunning ? 'text-blue-500' : restTimerEnabled ? 'text-blue-400' : 'text-slate-400'}`}>
+                    {isRestRunning ? formatSeconds(restRemainingSec) : restTimerEnabled ? 'ON' : 'OFF'}
+                  </div>
+                  <div className="text-[10px] font-bold text-slate-400 mt-0.5">휴식 타이머</div>
+                </button>
 
-          <div className="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
-            <div
-              className="h-full bg-blue-500 transition-all duration-500 rounded-full"
-              style={{ width: `${restProgressPct}%` }}
-            />
-          </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsRestConfigPopupOpen(false);
+                    setIsWorkoutTimePopupOpen((prev) => !prev);
+                  }}
+                  className="py-2 px-2 text-center hover:bg-blue-500/10 transition"
+                >
+                  <div className={`text-sm font-extrabold leading-tight ${darkMode ? 'text-slate-100' : 'text-slate-800'}`}>
+                    {formatSeconds(workoutElapsedSec)}
+                  </div>
+                  <div className="text-[10px] font-bold text-slate-400 mt-0.5">운동 시간 ✎</div>
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleSaveWorkout}
+                className="py-3.5 px-5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-extrabold shrink-0 shadow-sm transition"
+              >
+                운동 완료
+              </button>
+            </div>
+          )}
         </div>
       )}
 
