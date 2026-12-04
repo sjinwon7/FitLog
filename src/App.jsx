@@ -74,6 +74,7 @@ import {
   Award,
   TrendingUp,
   MoreVertical,
+  MapPin,
 } from 'lucide-react';
 
 // ============================================================================
@@ -114,7 +115,7 @@ function FitLogLogo({ size = 36 }) {
 }
 
 // ============================================================================
-// 2. 명언 & 운동/장소 데이터베이스
+// 2. 명언 & 운동/장소 데이터베이스 (전국 주요 산 · 공원 · 둘레길 · 오름 좌표 확장)
 // ============================================================================
 const ATHLETE_QUOTES = [
   { text: '나는 9,000번 이상 슛을 놓쳤고, 300번 가까이 졌다. 내가 성공한 이유는 계속 실패했기 때문이다.', author: '마이클 조던' },
@@ -237,36 +238,99 @@ const GOLF_VENUE_DIRECTORY = [
 ];
 
 const HIKING_COURSE_DIRECTORY = [
-  { name: '북한산', region: '서울 강북 · 고양', avgDist: 4.5, avgElev: 520 },
-  { name: '북악산', region: '서울 종로', avgDist: 3.4, avgElev: 342 },
-  { name: '인왕산', region: '서울 종로 · 서대문', avgDist: 3.8, avgElev: 338 },
-  { name: '남산', region: '서울 중구 · 용산', avgDist: 5.5, avgElev: 262 },
-  { name: '관악산', region: '서울 관악 · 과천', avgDist: 5.8, avgElev: 632 },
-  { name: '청계산', region: '서울 서초 · 성남', avgDist: 5.4, avgElev: 618 },
-  { name: '도봉산', region: '서울 도봉 · 의정부', avgDist: 6.5, avgElev: 740 },
-  { name: '수락산', region: '서울 노원 · 의정부', avgDist: 6.1, avgElev: 638 },
-  { name: '불암산', region: '서울 노원 · 남양주', avgDist: 4.5, avgElev: 508 },
-  { name: '아차산', region: '서울 광진 · 구리', avgDist: 4.2, avgElev: 295 },
-  { name: '용마산', region: '서울 중랑 · 광진', avgDist: 4.6, avgElev: 348 },
-  { name: '올림픽공원', region: '서울 송파', avgDist: 4.8, avgElev: 85 },
-  { name: '서울숲', region: '서울 성동', avgDist: 3.6, avgElev: 35 },
-  { name: '반포한강공원', region: '서울 서초', avgDist: 5.2, avgElev: 30 },
-  { name: '광교산', region: '경기 수원 · 용인', avgDist: 6.8, avgElev: 582 },
-  { name: '검단산', region: '경기 하남', avgDist: 5.6, avgElev: 657 },
-  { name: '마니산', region: '인천 강화', avgDist: 4.8, avgElev: 472 },
-  { name: '계양산', region: '인천 계양', avgDist: 4.1, avgElev: 395 },
-  { name: '지리산', region: '전남 구례 · 경남 산청', avgDist: 9.5, avgElev: 1150 },
-  { name: '설악산', region: '강원 속초 · 인제', avgDist: 8.2, avgElev: 850 },
-  { name: '오대산', region: '강원 평창 · 홍천', avgDist: 7.5, avgElev: 920 },
-  { name: '태백산', region: '강원 태백 · 경북 봉화', avgDist: 8.0, avgElev: 980 },
-  { name: '계룡산', region: '충남 공주 · 대전', avgDist: 6.5, avgElev: 720 },
-  { name: '속리산', region: '충북 보은 · 경북 상주', avgDist: 7.2, avgElev: 810 },
-  { name: '덕유산', region: '전북 무주 · 경남 거창', avgDist: 7.4, avgElev: 940 },
-  { name: '내장산', region: '전북 정읍 · 전남 장성', avgDist: 6.2, avgElev: 640 },
-  { name: '무등산', region: '광주 · 전남 담양', avgDist: 7.6, avgElev: 820 },
-  { name: '팔공산', region: '대구 · 경북 영천', avgDist: 6.8, avgElev: 780 },
-  { name: '금정산', region: '부산 금정 · 경남 양산', avgDist: 6.5, avgElev: 720 },
-  { name: '한라산', region: '제주 제주시 · 서귀포', avgDist: 9.4, avgElev: 1250 },
+  // 서울 주요 산 · 공원 · 둘레길
+  { name: '북한산', region: '서울 강북 · 고양', lat: 37.6584, lng: 126.9780, avgDist: 4.5, avgElev: 520 },
+  { name: '북악산', region: '서울 종로', lat: 37.5934, lng: 126.9765, avgDist: 3.4, avgElev: 342 },
+  { name: '인왕산', region: '서울 종로 · 서대문', lat: 37.5849, lng: 126.9578, avgDist: 3.8, avgElev: 338 },
+  { name: '안산 (서대문)', region: '서울 서대문', lat: 37.5736, lng: 126.9442, avgDist: 3.6, avgElev: 296 },
+  { name: '남산', region: '서울 중구 · 용산', lat: 37.5512, lng: 126.9882, avgDist: 5.5, avgElev: 262 },
+  { name: '관악산', region: '서울 관악 · 과천', lat: 37.4453, lng: 126.9642, avgDist: 5.8, avgElev: 632 },
+  { name: '청계산', region: '서울 서초 · 성남', lat: 37.4223, lng: 127.0428, avgDist: 5.4, avgElev: 618 },
+  { name: '우면산', region: '서울 서초', lat: 37.4712, lng: 127.0085, avgDist: 4.1, avgElev: 293 },
+  { name: '구룡산', region: '서울 강남 · 서초', lat: 37.4638, lng: 127.0642, avgDist: 4.3, avgElev: 306 },
+  { name: '대모산', region: '서울 강남', lat: 37.4742, lng: 127.0815, avgDist: 4.5, avgElev: 293 },
+  { name: '도봉산', region: '서울 도봉 · 의정부', lat: 37.6989, lng: 127.0156, avgDist: 6.5, avgElev: 740 },
+  { name: '수락산', region: '서울 노원 · 의정부', lat: 37.6992, lng: 127.0814, avgDist: 6.1, avgElev: 638 },
+  { name: '불암산', region: '서울 노원 · 남양주', lat: 37.6634, lng: 127.0952, avgDist: 4.5, avgElev: 508 },
+  { name: '아차산', region: '서울 광진 · 구리', lat: 37.5675, lng: 127.1028, avgDist: 4.2, avgElev: 295 },
+  { name: '용마산', region: '서울 중랑 · 광진', lat: 37.5742, lng: 127.0938, avgDist: 4.6, avgElev: 348 },
+  { name: '봉화산 (중랑)', region: '서울 중랑', lat: 37.6085, lng: 127.0882, avgDist: 3.2, avgElev: 160 },
+  { name: '배봉산', region: '서울 동대문', lat: 37.5812, lng: 127.0638, avgDist: 2.8, avgElev: 108 },
+  { name: '응봉산', region: '서울 성동', lat: 37.5478, lng: 127.0305, avgDist: 2.5, avgElev: 95 },
+  { name: '매봉산 (옥수)', region: '서울 성동 · 용산', lat: 37.5432, lng: 127.0118, avgDist: 3.1, avgElev: 173 },
+  { name: '일자산', region: '서울 강동', lat: 37.5355, lng: 127.1528, avgDist: 3.9, avgElev: 155 },
+  { name: '개화산', region: '서울 강서', lat: 37.5805, lng: 126.8065, avgDist: 3.4, avgElev: 128 },
+  { name: '어린이대공원', region: '서울 광진', lat: 37.5482, lng: 127.0809, avgDist: 3.2, avgElev: 45 },
+  { name: '뚝섬한강공원', region: '서울 광진', lat: 37.5295, lng: 127.0695, avgDist: 4.5, avgElev: 25 },
+  { name: '광나루한강공원', region: '서울 강동 · 광진', lat: 37.5472, lng: 127.1205, avgDist: 4.8, avgElev: 25 },
+  { name: '올림픽공원', region: '서울 송파', lat: 37.5209, lng: 127.1215, avgDist: 4.8, avgElev: 85 },
+  { name: '석촌호수 공원', region: '서울 송파', lat: 37.5085, lng: 127.1045, avgDist: 2.6, avgElev: 25 },
+  { name: '서울숲', region: '서울 성동', lat: 37.5444, lng: 127.0374, avgDist: 3.6, avgElev: 35 },
+  { name: '반포한강공원', region: '서울 서초', lat: 37.5105, lng: 126.9960, avgDist: 5.2, avgElev: 30 },
+  { name: '여의도한강공원', region: '서울 영등포', lat: 37.5285, lng: 126.9345, avgDist: 5.0, avgElev: 25 },
+  { name: '월드컵공원 (하늘공원)', region: '서울 마포', lat: 37.5682, lng: 126.8855, avgDist: 4.6, avgElev: 98 },
+  { name: '북서울꿈의숲', region: '서울 강북', lat: 37.6205, lng: 127.0412, avgDist: 3.4, avgElev: 139 },
+  { name: '보라매공원', region: '서울 동작', lat: 37.4925, lng: 126.9185, avgDist: 3.0, avgElev: 40 },
+  { name: '양재시민의숲', region: '서울 서초', lat: 37.4715, lng: 127.0355, avgDist: 3.5, avgElev: 35 },
+
+  // 경기 · 인천 주요 산 및 공원
+  { name: '광교산', region: '경기 수원 · 용인', lat: 37.3389, lng: 127.0222, avgDist: 6.8, avgElev: 582 },
+  { name: '검단산', region: '경기 하남', lat: 37.5264, lng: 127.2456, avgDist: 5.6, avgElev: 657 },
+  { name: '예봉산', region: '경기 남양주', lat: 37.5612, lng: 127.2692, avgDist: 5.8, avgElev: 683 },
+  { name: '천마산', region: '경기 남양주', lat: 37.6808, lng: 127.2725, avgDist: 6.4, avgElev: 812 },
+  { name: '운길산', region: '경기 남양주', lat: 37.5835, lng: 127.3025, avgDist: 5.2, avgElev: 610 },
+  { name: '축령산', region: '경기 남양주 · 가평', lat: 37.7615, lng: 127.3112, avgDist: 6.8, avgElev: 886 },
+  { name: '유명산', region: '경기 가평 · 양평', lat: 37.5752, lng: 127.4865, avgDist: 6.5, avgElev: 862 },
+  { name: '용문산', region: '경기 양평', lat: 37.5625, lng: 127.5472, avgDist: 8.2, avgElev: 1157 },
+  { name: '명지산', region: '경기 가평', lat: 37.9405, lng: 127.4312, avgDist: 8.5, avgElev: 1267 },
+  { name: '화악산', region: '경기 가평 · 강원 화천', lat: 37.9972, lng: 127.5125, avgDist: 9.0, avgElev: 1468 },
+  { name: '소요산', region: '경기 동두천', lat: 37.9452, lng: 127.0815, avgDist: 5.4, avgElev: 587 },
+  { name: '감악산', region: '경기 파주 · 양주', lat: 37.9422, lng: 126.9685, avgDist: 5.8, avgElev: 675 },
+  { name: '수리산', region: '경기 안양 · 군포', lat: 37.3685, lng: 126.9125, avgDist: 6.2, avgElev: 489 },
+  { name: '모락산', region: '경기 의왕', lat: 37.3622, lng: 126.9765, avgDist: 4.2, avgElev: 385 },
+  { name: '바라산', region: '경기 의왕 · 용인', lat: 37.3825, lng: 127.0315, avgDist: 4.8, avgElev: 428 },
+  { name: '남한산성 (청량산)', region: '경기 광주 · 성남', lat: 37.4792, lng: 127.1812, avgDist: 5.5, avgElev: 497 },
+  { name: '분당 중앙공원', region: '경기 성남', lat: 37.3765, lng: 127.1255, avgDist: 3.4, avgElev: 65 },
+  { name: '일산 호수공원', region: '경기 고양', lat: 37.6562, lng: 126.7665, avgDist: 4.8, avgElev: 30 },
+  { name: '광교 호수공원', region: '경기 수원', lat: 37.2835, lng: 127.0655, avgDist: 4.5, avgElev: 45 },
+  { name: '마니산', region: '인천 강화', lat: 37.6112, lng: 126.4342, avgDist: 4.8, avgElev: 472 },
+  { name: '계양산', region: '인천 계양', lat: 37.5542, lng: 126.7155, avgDist: 4.1, avgElev: 395 },
+  { name: '문학산', region: '인천 미추홀 · 연수', lat: 37.4345, lng: 126.6812, avgDist: 3.8, avgElev: 217 },
+  { name: '송도 센트럴파크', region: '인천 연수', lat: 37.3925, lng: 126.6385, avgDist: 3.6, avgElev: 20 },
+
+  // 강원 · 충청 · 영남 · 호남 · 제주 주요 명산
+  { name: '설악산', region: '강원 속초 · 인제', lat: 38.1194, lng: 128.4656, avgDist: 8.2, avgElev: 850 },
+  { name: '오대산', region: '강원 평창 · 홍천', lat: 37.7942, lng: 128.5435, avgDist: 7.5, avgElev: 920 },
+  { name: '치악산', region: '강원 원주 · 횡성', lat: 37.3652, lng: 128.0558, avgDist: 7.8, avgElev: 1288 },
+  { name: '태백산', region: '강원 태백 · 경북 봉화', lat: 37.0964, lng: 128.9167, avgDist: 8.0, avgElev: 980 },
+  { name: '가리왕산', region: '강원 정선 · 평창', lat: 37.4615, lng: 128.5625, avgDist: 8.4, avgElev: 1561 },
+  { name: '계룡산', region: '충남 공주 · 대전', lat: 36.3422, lng: 127.2064, avgDist: 6.5, avgElev: 720 },
+  { name: '속리산', region: '충북 보은 · 경북 상주', lat: 36.5431, lng: 127.8706, avgDist: 7.2, avgElev: 810 },
+  { name: '월악산', region: '충북 제천 · 충주', lat: 36.8855, lng: 128.1055, avgDist: 6.8, avgElev: 1097 },
+  { name: '소백산', region: '충북 단양 · 경북 영주', lat: 36.9575, lng: 128.4845, avgDist: 8.6, avgElev: 1439 },
+  { name: '칠갑산', region: '충남 청양', lat: 36.4125, lng: 126.8835, avgDist: 5.4, avgElev: 561 },
+  { name: '덕유산', region: '전북 무주 · 경남 거창', lat: 35.8597, lng: 127.7464, avgDist: 7.4, avgElev: 940 },
+  { name: '내장산', region: '전북 정읍 · 전남 장성', lat: 35.4783, lng: 126.8894, avgDist: 6.2, avgElev: 640 },
+  { name: '마이산', region: '전북 진안', lat: 35.7645, lng: 127.4125, avgDist: 4.6, avgElev: 686 },
+  { name: '모악산', region: '전북 전주 · 김제', lat: 35.7292, lng: 127.0842, avgDist: 5.8, avgElev: 793 },
+  { name: '무등산', region: '광주 · 전남 담양', lat: 35.1342, lng: 126.9886, avgDist: 7.6, avgElev: 820 },
+  { name: '월출산', region: '전남 영암 · 강진', lat: 34.7665, lng: 126.7042, avgDist: 5.9, avgElev: 809 },
+  { name: '두륜산', region: '전남 해남', lat: 34.4742, lng: 126.6365, avgDist: 5.5, avgElev: 703 },
+  { name: '조계산', region: '전남 순천', lat: 34.9942, lng: 127.3115, avgDist: 6.4, avgElev: 884 },
+  { name: '지리산', region: '전남 구례 · 경남 산청', lat: 35.3369, lng: 127.7306, avgDist: 9.5, avgElev: 1150 },
+  { name: '팔공산', region: '대구 · 경북 영천', lat: 36.0164, lng: 128.6956, avgDist: 6.8, avgElev: 780 },
+  { name: '앞산 (대구)', region: '대구 남구', lat: 35.8225, lng: 128.5785, avgDist: 4.8, avgElev: 658 },
+  { name: '주왕산', region: '경북 청송', lat: 36.3955, lng: 129.1625, avgDist: 6.2, avgElev: 721 },
+  { name: '금오산', region: '경북 구미 · 칠곡', lat: 36.0915, lng: 128.3012, avgDist: 5.6, avgElev: 976 },
+  { name: '가야산', region: '경남 합천 · 경북 성주', lat: 35.8228, lng: 128.1185, avgDist: 7.1, avgElev: 1430 },
+  { name: '황매산', region: '경남 합천 · 산청', lat: 35.4965, lng: 127.9742, avgDist: 5.4, avgElev: 1113 },
+  { name: '금정산', region: '부산 금정 · 경남 양산', lat: 35.2808, lng: 129.0511, avgDist: 6.5, avgElev: 720 },
+  { name: '장산 (해운대)', region: '부산 해운대', lat: 35.1892, lng: 129.1465, avgDist: 5.2, avgElev: 634 },
+  { name: '가지산', region: '울산 울주 · 경남 밀양', lat: 35.6215, lng: 129.0035, avgDist: 7.4, avgElev: 1241 },
+  { name: '한라산', region: '제주 제주시 · 서귀포', lat: 33.3617, lng: 126.5292, avgDist: 9.4, avgElev: 1250 },
+  { name: '성산일출봉', region: '제주 서귀포', lat: 33.4585, lng: 126.9425, avgDist: 2.2, avgElev: 182 },
+  { name: '새별오름', region: '제주 제주시 애월', lat: 33.3662, lng: 126.3575, avgDist: 2.0, avgElev: 519 },
+  { name: '사려니숲길', region: '제주 제주시 조천', lat: 33.4075, lng: 126.6425, avgDist: 6.5, avgElev: 550 },
 ];
 
 const DEFAULT_PAR_18 = [4, 4, 3, 5, 4, 4, 3, 4, 5, 4, 4, 3, 5, 4, 4, 3, 4, 5];
@@ -638,6 +702,78 @@ function haversineKm(p1, p2) {
   const dLon = ((p2.lng - p1.lng) * Math.PI) / 180;
   const a = Math.sin(dLat / 2) ** 2 + Math.cos((p1.lat * Math.PI) / 180) * Math.cos((p2.lat * Math.PI) / 180) * Math.sin(dLon / 2) ** 2;
   return R * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+}
+
+// 하이브리드 GPS 주변 산·공원 추천 (실시간 Overpass 검색 + 전국 확장 좌표 DB 결합)
+async function findNearbyMountainsAndParks(lat, lng) {
+  const userPt = { lat, lng };
+  const mergedMap = new Map();
+
+  // 1) 전국 확장 좌표 DB에서 거리 계산 (15km 이내 우선 추출, 없으면 가까운 순 5곳)
+  const dbWithDist = HIKING_COURSE_DIRECTORY.filter((item) => typeof item.lat === 'number' && typeof item.lng === 'number')
+    .map((item) => ({
+      name: item.name,
+      region: item.region,
+      distKm: Number(haversineKm(userPt, { lat: item.lat, lng: item.lng }).toFixed(1)),
+      avgDist: item.avgDist,
+      avgElev: item.avgElev,
+      source: 'db',
+    }))
+    .sort((a, b) => a.distKm - b.distKm);
+
+  dbWithDist.slice(0, 6).forEach((item) => {
+    mergedMap.set(item.name, item);
+  });
+
+  // 2) OpenStreetMap Overpass 무료 API로 반경 5km 내 실제 산봉우리·공원·숲길 실시간 검색
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4500);
+    const query = `[out:json][timeout:4];(node["natural"="peak"]["name"](around:5000,${lat},${lng});way["leisure"="park"]["name"](around:4000,${lat},${lng});relation["leisure"="park"]["name"](around:4000,${lat},${lng}););out center 15;`;
+    const res = await fetch(`https://overpass-api.de/api/interpreter?data=${encodeURIComponent(query)}`, {
+      signal: controller.signal,
+    });
+    clearTimeout(timer);
+
+    if (res.ok) {
+      const data = await res.json();
+      (data.elements || []).forEach((el) => {
+        const rawName = (el.tags?.['name:ko'] || el.tags?.name || '').trim();
+        const elLat = el.lat ?? el.center?.lat;
+        const elLng = el.lon ?? el.center?.lon;
+        if (!rawName || typeof elLat !== 'number' || typeof elLng !== 'number') return;
+        // 너무 작거나 동네 어린이놀이터 수준 제외
+        if (/(어린이공원|소공원|놀이터|쌈지공원|쉼터)/.test(rawName)) return;
+
+        const distKm = Number(haversineKm(userPt, { lat: elLat, lng: elLng }).toFixed(1));
+        const isPeak = el.tags?.natural === 'peak';
+        const existingKey = Array.from(mergedMap.keys()).find(
+          (k) => k === rawName || rawName.includes(k) || k.includes(rawName)
+        );
+        if (existingKey) {
+          const prev = mergedMap.get(existingKey);
+          if (distKm < prev.distKm) {
+            mergedMap.set(existingKey, { ...prev, distKm });
+          }
+        } else {
+          mergedMap.set(rawName, {
+            name: rawName,
+            region: isPeak ? '주변 산봉우리' : '주변 공원·산책로',
+            distKm,
+            avgDist: isPeak ? 4.5 : 3.5,
+            avgElev: Number(el.tags?.ele) || (isPeak ? 280 : 45),
+            source: 'live',
+          });
+        }
+      });
+    }
+  } catch {
+    // 네트워크 지연 시 확장 DB 결과로 즉시 폴백
+  }
+
+  return Array.from(mergedMap.values())
+    .sort((a, b) => a.distKm - b.distKm)
+    .slice(0, 5);
 }
 
 function latLngToTile(lat, lng, zoom) {
@@ -2065,7 +2201,7 @@ export default function App() {
   const [restRemainingSec, setRestRemainingSec] = useState(0);
   const [isRestRunning, setIsRestRunning] = useState(false);
 
-  // 골프 상태 (전반/후반 코스명 숨김 토글 · 홀별 스코어 & 스코어카드 AI 인식 포함)
+  // 골프 상태
   const [golfType, setGolfType] = useState('field');
   const [golfVenue, setGolfVenue] = useState('');
   const [golfOutCourse, setGolfOutCourse] = useState('');
@@ -2085,8 +2221,11 @@ export default function App() {
   const [companionInput, setCompanionInput] = useState('');
   const [golfMemo, setGolfMemo] = useState('');
 
+  // 하이킹 상태 + GPS 주변 산·공원 자동 감지 추천
   const [hikingCourse, setHikingCourse] = useState('');
   const [isHikingCourseFocused, setIsHikingCourseFocused] = useState(false);
+  const [nearbyHikingPlaces, setNearbyHikingPlaces] = useState([]);
+  const [isDetectingNearbyHiking, setIsDetectingNearbyHiking] = useState(false);
   const [hikingDuration, setHikingDuration] = useState('80');
   const [hikingDistance, setHikingDistance] = useState('5.5');
   const [hikingElevation, setHikingElevation] = useState('220');
@@ -2218,6 +2357,45 @@ export default function App() {
     return list;
   }, [workouts]);
 
+  // GPS 기반 가까운 산·공원 감지 함수 (최근 방문 코스보다 우선순위 높음)
+  const detectNearbyHikingLocations = (autoFillIfEmpty = false, silent = false) => {
+    if (!navigator.geolocation) {
+      if (!silent) showToast('이 기기에서는 GPS 위치 감지를 지원하지 않습니다.');
+      return;
+    }
+    setIsDetectingNearbyHiking(true);
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        const places = await findNearbyMountainsAndParks(pos.coords.latitude, pos.coords.longitude);
+        setNearbyHikingPlaces(places);
+        setIsDetectingNearbyHiking(false);
+        if (places.length > 0) {
+          const top = places[0];
+          if (autoFillIfEmpty) {
+            setHikingCourse((prev) => {
+              if (!prev.trim()) {
+                if (top.avgDist) setHikingDistance(String(top.avgDist));
+                if (top.avgElev) setHikingElevation(String(top.avgElev));
+                return top.name;
+              }
+              return prev;
+            });
+          } else if (!silent) {
+            setHikingCourse(top.name);
+            if (top.avgDist) setHikingDistance(String(top.avgDist));
+            if (top.avgElev) setHikingElevation(String(top.avgElev));
+            showToast(`현재 위치에서 가장 가까운 '${top.name}' (${top.distKm}km)이 선택되었습니다.`);
+          }
+        }
+      },
+      () => {
+        setIsDetectingNearbyHiking(false);
+        if (!silent) showToast('위치 권한이 꺼져 있어 최근 방문 코스를 표시합니다.');
+      },
+      { enableHighAccuracy: true, timeout: 7000, maximumAge: 60000 }
+    );
+  };
+
   const golfVenueSuggestions = useMemo(() => {
     const query = golfVenue.trim().toLowerCase();
     if (!query) return [];
@@ -2312,8 +2490,17 @@ export default function App() {
         const recent = [...workouts].filter((w) => w.sport === 'golf' && w.golfType === golfType && w.venue).sort((a, b) => b.date.localeCompare(a.date))[0];
         if (recent) setGolfVenue(recent.venue);
       } else if (sport === 'hiking') {
-        const recent = [...workouts].filter((w) => w.sport === 'hiking' && w.course).sort((a, b) => b.date.localeCompare(a.date))[0];
-        if (recent) setHikingCourse(recent.course);
+        // GPS 주변 산·공원 자동 감지를 최우선으로 시도하고, GPS가 없을 때만 최근 방문 코스를 폴백으로 사용
+        if (nearbyHikingPlaces.length > 0) {
+          const top = nearbyHikingPlaces[0];
+          setHikingCourse(top.name);
+          if (top.avgDist) setHikingDistance(String(top.avgDist));
+          if (top.avgElev) setHikingElevation(String(top.avgElev));
+        } else {
+          const recent = [...workouts].filter((w) => w.sport === 'hiking' && w.course).sort((a, b) => b.date.localeCompare(a.date))[0];
+          if (recent && !hikingCourse.trim()) setHikingCourse(recent.course);
+          detectNearbyHikingLocations(false, true);
+        }
       }
     }
   };
@@ -2329,6 +2516,7 @@ export default function App() {
   const handleToggleGpsTracking = () => {
     if (!isGpsTracking) {
       setGpsTrack([]); setGpsElapsedSec(0); setGpsStartTime(getCurrentHHMM()); setIsGpsTracking(true);
+      detectNearbyHikingLocations(true, true);
       showToast('GPS 하이킹 경로 트래킹을 시작합니다.');
     } else {
       setIsGpsTracking(false);
@@ -2645,8 +2833,11 @@ export default function App() {
     setFitnessMemo(''); setGolfMemo(''); setGolfOutCourse(''); setGolfInCourse('');
     setIsCourseInputExpanded(false); setIsVenueMenuOpen(false);
     setGolfHoleScores(Array(18).fill('')); setIsHoleInputExpanded(false); setIsScoreMenuOpen(false);
-    setHikingCompanions([]); setHikingCompanionInput(''); setHikingMemo('');
+    setHikingCourse(''); setHikingCompanions([]); setHikingCompanionInput(''); setHikingMemo('');
     setActiveTab('log');
+    if (logSport === 'hiking') {
+      detectNearbyHikingLocations(true, true);
+    }
   };
 
   const handleEditWorkout = (workout) => {
@@ -3702,7 +3893,7 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* 골프장 이름 / 연습장 이름 (우측 점 3개 메뉴로 전반·후반 코스명 열기/닫기) */}
+                {/* 골프장 이름 / 연습장 이름 */}
                 <div className="relative">
                   <label className={`block text-xs font-extrabold mb-1.5 ${darkMode ? 'text-slate-200' : 'text-slate-700'}`}>
                     {golfType === 'range' ? '연습장 이름' : '골프장 이름'}
@@ -3779,7 +3970,7 @@ export default function App() {
                   )}
                 </div>
 
-                {/* 전반 코스명 / 후반 코스명 (점 3개 메뉴 토글 또는 AI 인식 시 자동 열림) */}
+                {/* 전반 코스명 / 후반 코스명 */}
                 {(golfType === 'field' || golfType === 'screen') && isCourseInputExpanded && (
                   <div className="grid grid-cols-2 gap-2">
                     <div>
@@ -3805,7 +3996,6 @@ export default function App() {
                   </div>
                 )}
 
-                {/* 같은 골프장 이전 라운드 고스트 비교 배너 */}
                 {currentGolfGhost && (
                   <div className={`rounded-xl border px-3.5 py-2.5 text-xs space-y-1 ${darkMode ? 'bg-slate-800/80 border-emerald-800/60' : 'bg-emerald-50/40 border-emerald-200'}`}>
                     <div className="flex items-center justify-between">
@@ -3822,7 +4012,6 @@ export default function App() {
                   </div>
                 )}
 
-                {/* 1) 필드 라운드 실시간 기상 배너 */}
                 {golfType === 'field' && (
                   <div className={`rounded-xl border px-3.5 py-2.5 flex items-center justify-between ${darkMode ? 'bg-emerald-950/40 border-emerald-800/70' : 'bg-emerald-50/70 border-emerald-200/80'}`}>
                     <div className="flex items-center gap-2">
@@ -3838,7 +4027,6 @@ export default function App() {
                   </div>
                 )}
 
-                {/* 2) 필드 라운드 & 스크린 골프 공통: 스코어 카드 AI인식 */}
                 {(golfType === 'field' || golfType === 'screen') && (
                   <div>
                     <input
@@ -3871,7 +4059,6 @@ export default function App() {
                   </div>
                 )}
 
-                {/* 3) 최종 스코어 (오른쪽 끝 점 3개 메뉴로 홀별 상세 입력 토글) 및 동반자 */}
                 {golfType === 'field' || golfType === 'screen' ? (
                   <>
                     <div className="space-y-2.5">
@@ -4031,8 +4218,25 @@ export default function App() {
 
                 <div className={`rounded-2xl border p-4 shadow-xs space-y-4 ${cardCls}`}>
                   <div className="relative">
-                    <label className={`block text-xs font-extrabold mb-1.5 ${darkMode ? 'text-slate-200' : 'text-slate-700'}`}>산 / 공원 이름</label>
-                    <input type="text" value={hikingCourse} onFocus={() => setIsHikingCourseFocused(true)} onBlur={() => setTimeout(() => setIsHikingCourseFocused(false), 180)} onChange={(e) => setHikingCourse(e.target.value)} placeholder="예: 북한산, 북악산, 지리산, 올림픽공원" className={`w-full rounded-xl border px-3.5 py-2.5 text-xs font-bold focus:outline-none focus:border-orange-500 ${inputCls}`} />
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className={`block text-xs font-extrabold ${darkMode ? 'text-slate-200' : 'text-slate-700'}`}>산 / 공원 이름</label>
+                      <button
+                        type="button"
+                        disabled={isDetectingNearbyHiking}
+                        onClick={() => detectNearbyHikingLocations(false, false)}
+                        className={`inline-flex items-center gap-1 text-[11px] font-extrabold px-2.5 py-1 rounded-lg border transition ${
+                          darkMode
+                            ? 'bg-orange-950/60 border-orange-800 text-orange-300 hover:bg-orange-900/60'
+                            : 'bg-orange-50 border-orange-200 text-orange-700 hover:bg-orange-100'
+                        }`}
+                      >
+                        <MapPin className={`w-3 h-3 ${isDetectingNearbyHiking ? 'animate-bounce' : ''}`} />
+                        {isDetectingNearbyHiking ? '위치 탐색 중...' : '내 주변 산·공원 찾기'}
+                      </button>
+                    </div>
+
+                    <input type="text" value={hikingCourse} onFocus={() => setIsHikingCourseFocused(true)} onBlur={() => setTimeout(() => setIsHikingCourseFocused(false), 180)} onChange={(e) => setHikingCourse(e.target.value)} placeholder="예: 북한산, 아차산, 어린이대공원, 올림픽공원" className={`w-full rounded-xl border px-3.5 py-2.5 text-xs font-bold focus:outline-none focus:border-orange-500 ${inputCls}`} />
+
                     {isHikingCourseFocused && hikingCourseSuggestions.length > 0 && (
                       <div className={`absolute left-0 right-0 mt-1 rounded-xl border shadow-lg z-20 overflow-hidden ${cardCls}`}>
                         {hikingCourseSuggestions.map((item, idx) => (
@@ -4043,11 +4247,66 @@ export default function App() {
                         ))}
                       </div>
                     )}
-                    {recentHikingCourses.length > 0 && (
-                      <div className="flex flex-wrap gap-1.5 mt-2">
-                        {recentHikingCourses.slice(0, 4).map((c) => (
-                          <button key={c} type="button" onClick={() => setHikingCourse(c)} className={`text-[11px] font-bold px-2.5 py-1 rounded-full border ${darkMode ? 'bg-orange-950/60 text-orange-300 border-orange-800' : 'bg-orange-50 text-orange-700 border-orange-200/80'}`}>{c}</button>
-                        ))}
+
+                    {/* 1순위: GPS 자동 감지 가까운 산·공원 추천 (최근 방문 코스보다 최우선 표시) */}
+                    {nearbyHikingPlaces.length > 0 && (
+                      <div className="mt-2.5 space-y-1.5">
+                        <div className="text-[10px] font-extrabold text-orange-500 flex items-center gap-1">
+                          <MapPin className="w-3 h-3" /> 내 주변 가까운 산 · 공원 (GPS 추천)
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {nearbyHikingPlaces.map((place) => {
+                            const isSelected = hikingCourse.trim() === place.name;
+                            return (
+                              <button
+                                key={`near-${place.name}`}
+                                type="button"
+                                onClick={() => {
+                                  setHikingCourse(place.name);
+                                  if (place.avgDist) setHikingDistance(String(place.avgDist));
+                                  if (place.avgElev) setHikingElevation(String(place.avgElev));
+                                }}
+                                className={`text-[11px] font-extrabold px-2.5 py-1 rounded-full border transition ${
+                                  isSelected
+                                    ? 'bg-orange-500 text-white border-orange-500 shadow-xs'
+                                    : darkMode
+                                    ? 'bg-orange-950/70 text-orange-200 border-orange-700/80 hover:bg-orange-900/70'
+                                    : 'bg-orange-100/80 text-orange-800 border-orange-300 hover:bg-orange-200/70'
+                                }`}
+                              >
+                                {place.name} · {place.distKm}km
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* 2순위: 최근 방문한 산·공원 (GPS 추천 목록과 중복 제외) */}
+                    {recentHikingCourses.filter((c) => !nearbyHikingPlaces.some((p) => p.name === c)).length > 0 && (
+                      <div className="mt-2 space-y-1">
+                        {nearbyHikingPlaces.length > 0 && (
+                          <div className="text-[10px] font-bold text-slate-400">최근 방문한 곳</div>
+                        )}
+                        <div className="flex flex-wrap gap-1.5">
+                          {recentHikingCourses
+                            .filter((c) => !nearbyHikingPlaces.some((p) => p.name === c))
+                            .slice(0, 4)
+                            .map((c) => (
+                              <button
+                                key={`recent-${c}`}
+                                type="button"
+                                onClick={() => setHikingCourse(c)}
+                                className={`text-[11px] font-bold px-2.5 py-1 rounded-full border ${
+                                  darkMode
+                                    ? 'bg-slate-800 text-slate-300 border-slate-700'
+                                    : 'bg-slate-100 text-slate-600 border-slate-200'
+                                }`}
+                              >
+                                {c}
+                              </button>
+                            ))}
+                        </div>
                       </div>
                     )}
                   </div>
