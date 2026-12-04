@@ -1,0 +1,22 @@
+{
+"name": "FitLog - 헬스·골프·하이킹 운동 일지",
+"short_name": "FitLog",
+"description": "오늘의 땀이 내일의 기록이 되다",
+"start_url": "/",
+"display": "standalone",
+"background_color": "#0F172A",
+"theme_color": "#1D4ED8",
+"icons": [
+{
+"src": "/icon-512.png",
+"sizes": "512x512",
+"type": "image/png",
+"purpose": "any maskable"
+},
+{
+"src": "/apple-touch-icon.png",
+"sizes": "180x180",
+"type": "image/png"
+}
+]
+}
