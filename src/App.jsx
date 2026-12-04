@@ -2753,6 +2753,7 @@ export default function App() {
   const [customEndDate, setCustomEndDate] = useState(TODAY_STR);
   const [statsRoutineFilter, setStatsRoutineFilter] = useState('상체 루틴');
   const [statsExerciseId, setStatsExerciseId] = useState('ex-latpull');
+  const [statsExerciseMetric, setStatsExerciseMetric] = useState('maxWeight'); // 'maxWeight' | 'volume'
   const [statsGolfType, setStatsGolfType] = useState('field');
 
   const [isLogDatePickerOpen, setIsLogDatePickerOpen] = useState(false);
@@ -3571,12 +3572,106 @@ export default function App() {
     periodFilteredWorkouts.filter((w) => w.sport === 'fitness').sort((a, b) => a.date.localeCompare(b.date)).forEach((w) => {
       const found = w.exercises?.find((ex) => ex.id === activeStatsExerciseId);
       if (found && found.sets?.length > 0) {
-        const val = found.type === 'weight' ? Math.max(...found.sets.map((s) => Number(s.weight) || 0)) : found.sets.reduce((acc, s) => acc + (Number(s.minutes) || 0), 0);
+        let val = 0;
+        if (found.type === 'cardio') {
+          val = found.sets.reduce((acc, s) => acc + (Number(s.minutes) || 0), 0);
+        } else if (statsExerciseMetric === 'volume') {
+          val = found.sets.reduce((acc, s) => acc + (Number(s.weight) || 0) * (Number(s.reps) || 0), 0);
+        } else {
+          val = Math.max(...found.sets.map((s) => Number(s.weight) || 0));
+        }
         list.push({ label: formatShortDate(w.date), fullDate: w.date, value: val });
       }
     });
     return list;
-  }, [periodFilteredWorkouts, activeStatsExerciseId]);
+  }, [periodFilteredWorkouts, activeStatsExerciseId, statsExerciseMetric]);
+
+  const fitnessAnalytics = useMemo(() => {
+    const fitnessList = periodFilteredWorkouts.filter((w) => w.sport === 'fitness');
+    const partMap = new Map();
+    const prMap = new Map();
+    let totalWeightVolume = 0;
+    let totalCompletedSets = 0;
+
+    fitnessList.forEach((w) => {
+      (w.exercises || []).forEach((ex) => {
+        const part = ex.part || '전신/기타';
+        const sets = Array.isArray(ex.sets) ? ex.sets : [];
+        const activeSets = sets.some((s) => s.completed) ? sets.filter((s) => s.completed) : sets;
+        if (activeSets.length === 0) return;
+
+        if (!partMap.has(part)) {
+          partMap.set(part, { part, sets: 0, volume: 0, minutes: 0 });
+        }
+        const pEntry = partMap.get(part);
+        pEntry.sets += activeSets.length;
+        totalCompletedSets += activeSets.length;
+
+        if (ex.type === 'weight') {
+          let sessionBestWeight = 0;
+          let sessionBestReps = 0;
+          let sessionBest1RM = 0;
+          activeSets.forEach((s) => {
+            const wt = Number(s.weight) || 0;
+            const rp = Number(s.reps) || 0;
+            const vol = wt * rp;
+            pEntry.volume += vol;
+            totalWeightVolume += vol;
+            const est1RM = rp <= 1 ? wt : Math.round(wt * (1 + rp / 30));
+            if (wt > sessionBestWeight || (wt === sessionBestWeight && rp > sessionBestReps)) {
+              sessionBestWeight = wt;
+              sessionBestReps = rp;
+            }
+            if (est1RM > sessionBest1RM) sessionBest1RM = est1RM;
+          });
+
+          if (sessionBestWeight > 0) {
+            const prev = prMap.get(ex.id);
+            if (
+              !prev ||
+              sessionBestWeight > prev.maxWeight ||
+              (sessionBestWeight === prev.maxWeight && sessionBestReps > prev.bestReps)
+            ) {
+              prMap.set(ex.id, {
+                id: ex.id,
+                name: ex.name,
+                part,
+                maxWeight: sessionBestWeight,
+                bestReps: sessionBestReps,
+                est1RM: Math.max(prev?.est1RM || 0, sessionBest1RM),
+                date: w.date,
+              });
+            } else if (sessionBest1RM > prev.est1RM) {
+              prMap.set(ex.id, { ...prev, est1RM: sessionBest1RM });
+            }
+          }
+        } else {
+          activeSets.forEach((s) => {
+            pEntry.minutes += Number(s.minutes) || 0;
+          });
+        }
+      });
+    });
+
+    const partBreakdown = BODY_PART_ORDER.filter((p) => partMap.has(p)).map((p) => {
+      const item = partMap.get(p);
+      const setPct = totalCompletedSets > 0 ? Math.round((item.sets / totalCompletedSets) * 100) : 0;
+      const volPct = totalWeightVolume > 0 ? Math.round((item.volume / totalWeightVolume) * 100) : 0;
+      return { ...item, setPct, volPct };
+    });
+
+    const topPRs = Array.from(prMap.values())
+      .sort((a, b) => b.est1RM - a.est1RM || b.maxWeight - a.maxWeight)
+      .slice(0, 6);
+
+    return {
+      sessionCount: fitnessList.length,
+      totalWeightVolume,
+      totalCompletedSets,
+      partBreakdown,
+      topPRs,
+    };
+  }, [periodFilteredWorkouts]);
 
   const golfScoreHistory = useMemo(() => periodFilteredWorkouts.filter((w) => w.sport === 'golf' && w.golfType === statsGolfType).sort((a, b) => a.date.localeCompare(b.date)).map((w) => ({ label: formatShortDate(w.date), fullDate: w.date, value: Number(w.score) || 90 })), [periodFilteredWorkouts, statsGolfType]);
 
@@ -5061,33 +5156,160 @@ export default function App() {
             )}
 
             {statsSport === 'fitness' && (
-              <div className={`rounded-2xl border p-4 shadow-xs space-y-4 ${cardCls}`}>
-                <div className="flex items-center justify-between gap-2">
-                  <h4 className="text-xs font-extrabold">루틴별 총 볼륨(중량) 추이</h4>
-                  <select value={statsRoutineFilter} onChange={(e) => setStatsRoutineFilter(e.target.value)} className={`text-xs font-bold rounded-lg border px-2.5 py-1 ${inputCls}`}>
-                    {routines.map((rt) => <option key={rt.id} value={rt.name}>{rt.name}</option>)}
-                  </select>
-                </div>
-                <LineTrendChart data={routineVolumeHistory} color="#2563EB" unit="kg" darkMode={darkMode} onPointClick={handleJumpToDateRecord} />
-
-                <div className={`pt-3 border-t space-y-3 ${darkMode ? 'border-slate-800' : 'border-slate-100'}`}>
-                  <div className="flex items-center justify-between gap-2">
-                    <h4 className="text-xs font-extrabold">종목별 최고 중량 / 시간 추이</h4>
-                    {periodPerformedExercises.length > 0 && (
-                      <select value={activeStatsExerciseId} onChange={(e) => setStatsExerciseId(e.target.value)} className={`text-xs font-bold rounded-lg border px-2.5 py-1 max-w-[160px] ${inputCls}`}>
-                        {periodPerformedExercises.map((ex) => (
-                          <option key={ex.id} value={ex.id}>{ex.name}</option>
-                        ))}
-                      </select>
-                    )}
+              <div className="space-y-4">
+                {/* 1. 부위별 볼륨 비중 & 세트 수 분포 */}
+                <div className={`rounded-2xl border p-4 shadow-xs space-y-3.5 ${cardCls}`}>
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h4 className="text-xs font-extrabold">부위별 볼륨 · 세트 수 분포</h4>
+                      <p className="text-[11px] text-slate-400 mt-0.5">상체 · 하체 · 코어 훈련 밸런스</p>
+                    </div>
+                    <span className="text-[11px] font-extrabold text-blue-500">
+                      총 {fitnessAnalytics.totalCompletedSets}세트 · {fitnessAnalytics.totalWeightVolume.toLocaleString()}kg
+                    </span>
                   </div>
-                  {periodPerformedExercises.length > 0 ? (
-                    <LineTrendChart data={exerciseHistory} color="#3B82F6" unit={selectedExerciseObj?.type === 'cardio' ? '분' : 'kg'} darkMode={darkMode} onPointClick={handleJumpToDateRecord} />
+
+                  {fitnessAnalytics.partBreakdown.length > 0 ? (
+                    <div className="space-y-2.5">
+                      {fitnessAnalytics.partBreakdown.map((item) => {
+                        const barPct =
+                          fitnessAnalytics.totalWeightVolume > 0 && item.volume > 0
+                            ? Math.max(8, item.volPct)
+                            : Math.max(8, item.setPct);
+                        return (
+                          <div key={item.part} className="space-y-1">
+                            <div className="flex items-center justify-between text-xs">
+                              <div className="flex items-center gap-1.5">
+                                <span className="font-extrabold">{item.part}</span>
+                                <span className="text-[11px] font-bold text-slate-400">{item.sets}세트 ({item.setPct}%)</span>
+                              </div>
+                              <span className="text-xs font-extrabold text-blue-500">
+                                {item.volume > 0 ? `${item.volume.toLocaleString()}kg (${item.volPct}%)` : `${item.minutes}분`}
+                              </span>
+                            </div>
+                            <div className={`w-full h-2 rounded-full overflow-hidden ${darkMode ? 'bg-slate-800' : 'bg-slate-100'}`}>
+                              <div
+                                style={{ width: `${barPct}%` }}
+                                className={`h-full rounded-full transition-all ${
+                                  item.part === '유산소' ? 'bg-emerald-500' : 'bg-blue-500'
+                                }`}
+                              />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
                   ) : (
-                    <div className={`py-8 text-center text-xs rounded-xl border border-dashed ${darkMode ? 'text-slate-400 bg-slate-800/40 border-slate-700' : 'text-slate-400 bg-slate-50 border-slate-200'}`}>
-                      선택한 기간에 기록된 헬스 종목이 없습니다.
+                    <div className={`py-6 text-center text-xs rounded-xl border border-dashed ${darkMode ? 'text-slate-400 bg-slate-800/40 border-slate-700' : 'text-slate-400 bg-slate-50 border-slate-200'}`}>
+                      선택한 기간에 기록된 부위별 데이터가 없습니다.
                     </div>
                   )}
+                </div>
+
+                {/* 2. 주요 종목별 개인 최고 기록(PR) & 추정 1RM 요약 보드 */}
+                <div className={`rounded-2xl border p-4 shadow-xs space-y-3 ${cardCls}`}>
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-1.5">
+                      <Award className="w-4 h-4 text-amber-500" />
+                      <h4 className="text-xs font-extrabold">주요 종목 최고 기록(PR) & 추정 1RM</h4>
+                    </div>
+                    <span className="text-[10px] font-bold text-slate-400">Epley 공식 추정</span>
+                  </div>
+
+                  {fitnessAnalytics.topPRs.length > 0 ? (
+                    <div className="grid grid-cols-2 gap-2">
+                      {fitnessAnalytics.topPRs.map((pr) => (
+                        <button
+                          key={pr.id}
+                          type="button"
+                          onClick={() => setStatsExerciseId(pr.id)}
+                          className={`rounded-xl border p-3 text-left transition ${
+                            activeStatsExerciseId === pr.id
+                              ? darkMode
+                                ? 'bg-blue-950/50 border-blue-600'
+                                : 'bg-blue-50/70 border-blue-400'
+                              : subSurfaceCls
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="text-[10px] font-extrabold text-blue-500">{pr.part}</span>
+                            <span className="text-[10px] font-bold text-slate-400">{formatShortDate(pr.date)}</span>
+                          </div>
+                          <div className="text-xs font-extrabold truncate mt-0.5">{pr.name}</div>
+                          <div className="flex items-baseline justify-between mt-1.5 pt-1.5 border-t border-slate-500/15">
+                            <span className="text-xs font-extrabold">
+                              {pr.maxWeight}kg <span className="text-[10px] font-bold text-slate-400">× {pr.bestReps}회</span>
+                            </span>
+                            <span className="text-[11px] font-extrabold text-amber-500">1RM {pr.est1RM}kg</span>
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className={`py-6 text-center text-xs rounded-xl border border-dashed ${darkMode ? 'text-slate-400 bg-slate-800/40 border-slate-700' : 'text-slate-400 bg-slate-50 border-slate-200'}`}>
+                      중량 운동 기록이 쌓이면 종목별 PR과 1RM이 자동 계산됩니다.
+                    </div>
+                  )}
+                </div>
+
+                {/* 3. 루틴별 볼륨 추이 & 종목별 상세 추이 그래프 (최고 중량 / 총 볼륨 전환) */}
+                <div className={`rounded-2xl border p-4 shadow-xs space-y-4 ${cardCls}`}>
+                  <div className="flex items-center justify-between gap-2">
+                    <h4 className="text-xs font-extrabold">루틴별 총 볼륨(중량) 추이</h4>
+                    <select value={statsRoutineFilter} onChange={(e) => setStatsRoutineFilter(e.target.value)} className={`text-xs font-bold rounded-lg border px-2.5 py-1 ${inputCls}`}>
+                      {routines.map((rt) => <option key={rt.id} value={rt.name}>{rt.name}</option>)}
+                    </select>
+                  </div>
+                  <LineTrendChart data={routineVolumeHistory} color="#2563EB" unit="kg" darkMode={darkMode} onPointClick={handleJumpToDateRecord} />
+
+                  <div className={`pt-3 border-t space-y-3 ${darkMode ? 'border-slate-800' : 'border-slate-100'}`}>
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <h4 className="text-xs font-extrabold">
+                        {selectedExerciseObj?.type === 'cardio'
+                          ? '종목별 운동 시간 추이'
+                          : statsExerciseMetric === 'volume'
+                          ? '종목별 총 볼륨 추이'
+                          : '종목별 최고 중량 추이'}
+                      </h4>
+                      <div className="flex items-center gap-1.5">
+                        {selectedExerciseObj?.type !== 'cardio' && periodPerformedExercises.length > 0 && (
+                          <div className={`inline-flex p-0.5 rounded-lg border ${darkMode ? 'bg-slate-800 border-slate-700' : 'bg-slate-100 border-slate-200'}`}>
+                            {[
+                              { id: 'maxWeight', label: '최고 중량' },
+                              { id: 'volume', label: '총 볼륨' },
+                            ].map((opt) => (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                onClick={() => setStatsExerciseMetric(opt.id)}
+                                className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold transition ${
+                                  statsExerciseMetric === opt.id
+                                    ? 'bg-blue-600 text-white'
+                                    : 'text-slate-400 hover:text-slate-200'
+                                }`}
+                              >
+                                {opt.label}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                        {periodPerformedExercises.length > 0 && (
+                          <select value={activeStatsExerciseId} onChange={(e) => setStatsExerciseId(e.target.value)} className={`text-xs font-bold rounded-lg border px-2.5 py-1 max-w-[145px] ${inputCls}`}>
+                            {periodPerformedExercises.map((ex) => (
+                              <option key={ex.id} value={ex.id}>{ex.name}</option>
+                            ))}
+                          </select>
+                        )}
+                      </div>
+                    </div>
+                    {periodPerformedExercises.length > 0 ? (
+                      <LineTrendChart data={exerciseHistory} color="#3B82F6" unit={selectedExerciseObj?.type === 'cardio' ? '분' : 'kg'} darkMode={darkMode} onPointClick={handleJumpToDateRecord} />
+                    ) : (
+                      <div className={`py-8 text-center text-xs rounded-xl border border-dashed ${darkMode ? 'text-slate-400 bg-slate-800/40 border-slate-700' : 'text-slate-400 bg-slate-50 border-slate-200'}`}>
+                        선택한 기간에 기록된 헬스 종목이 없습니다.
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
             )}
