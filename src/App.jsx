@@ -344,6 +344,18 @@ const HIKING_COURSE_DIRECTORY = [
 const DEFAULT_PAR_18 = [4, 4, 3, 5, 4, 4, 3, 4, 5, 4, 4, 3, 5, 4, 4, 3, 4, 5];
 const FITLOG_SESSION_STORAGE_KEY = 'fitlog_active_session_v3';
 const FITLOG_LAST_RANGE_KEY = 'fitlog_last_golf_range_v1';
+const FITLOG_AVATAR_PREF_KEY = 'fitlog_profile_avatar_v1';
+
+const AVATAR_COLOR_OPTIONS = [
+  { id: 'blue', label: '블루', bgClass: 'bg-blue-600' },
+  { id: 'emerald', label: '에메랄드', bgClass: 'bg-emerald-600' },
+  { id: 'orange', label: '오렌지', bgClass: 'bg-orange-500' },
+  { id: 'purple', label: '퍼플', bgClass: 'bg-purple-600' },
+  { id: 'rose', label: '로즈', bgClass: 'bg-rose-600' },
+  { id: 'slate', label: '슬레이트', bgClass: 'bg-slate-700' },
+];
+
+const AVATAR_EMOJI_OPTIONS = ['💪', '🏋️', '🏌️', '⛳', '🥾', '⛰️', '🏃', '🚴', '🔥', '⭐', '🏆', '⚡'];
 
 const TIME_SLOTS = [
   { id: 'dawn', label: '새벽', hour: 5 },
@@ -2367,6 +2379,36 @@ export default function App() {
     return '게스트';
   }, [firebaseUser]);
 
+  const [avatarPref, setAvatarPref] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(FITLOG_AVATAR_PREF_KEY) || 'null');
+      if (saved && typeof saved === 'object') {
+        return {
+          symbol: typeof saved.symbol === 'string' ? saved.symbol : '',
+          colorId: typeof saved.colorId === 'string' ? saved.colorId : 'blue',
+        };
+      }
+    } catch {}
+    return { symbol: '', colorId: 'blue' };
+  });
+  const [isAvatarPickerOpen, setIsAvatarPickerOpen] = useState(false);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(FITLOG_AVATAR_PREF_KEY, JSON.stringify(avatarPref));
+    } catch {}
+  }, [avatarPref]);
+
+  const displayAvatarSymbol = useMemo(() => {
+    const custom = (avatarPref.symbol || '').trim();
+    if (custom) return Array.from(custom)[0];
+    return currentAccountName.slice(0, 1);
+  }, [avatarPref.symbol, currentAccountName]);
+
+  const displayAvatarBgClass = useMemo(() => {
+    return AVATAR_COLOR_OPTIONS.find((c) => c.id === avatarPref.colorId)?.bgClass || 'bg-blue-600';
+  }, [avatarPref.colorId]);
+
   const [quoteIdx, setQuoteIdx] = useState(() => Math.floor(Math.random() * ATHLETE_QUOTES.length));
   const [isQuoteExpanded, setIsQuoteExpanded] = useState(false);
 
@@ -4096,7 +4138,7 @@ export default function App() {
         <header className={`sticky top-0 z-30 backdrop-blur-md border-b px-4 py-3 flex items-center justify-between transition-colors ${darkMode ? 'bg-slate-900/95 border-slate-800' : 'bg-white/95 border-slate-100'}`}>
           <button
             type="button"
-            onClick={() => { setShowAuthModal(false); setAccountConfirmAction(null); setResetConfirmStep(1); setDeleteAccountStep(1); setAuthError(''); }}
+            onClick={() => { setShowAuthModal(false); setIsAvatarPickerOpen(false); setAccountConfirmAction(null); setResetConfirmStep(1); setDeleteAccountStep(1); setAuthError(''); }}
             className={`inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-xl border transition ${darkMode ? 'border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700' : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'}`}
           >
             <ArrowLeft className="w-3.5 h-3.5" />
@@ -4115,146 +4157,260 @@ export default function App() {
           </button>
         </header>
 
-        <main className="flex-1 px-4 py-6 flex flex-col justify-center">
-          <div className={`w-full rounded-3xl border p-6 sm:p-8 shadow-xs space-y-6 ${cardCls}`}>
-            {isLoggedInMember ? (
-              <div className="space-y-5">
-                <div className="text-center space-y-2">
-                  <div className="w-16 h-16 rounded-full bg-blue-600 text-white text-2xl font-extrabold flex items-center justify-center mx-auto shadow-md">{currentAccountName.slice(0, 1)}</div>
-                  <div>
-                    <span className={`inline-flex items-center gap-1 text-[10px] font-extrabold px-2 py-0.5 rounded-full border mb-1 ${darkMode ? 'bg-emerald-950/60 text-emerald-300 border-emerald-800' : 'bg-emerald-50 text-emerald-600 border-emerald-200'}`}><Cloud className="w-3 h-3" /> 내 정보 · 클라우드 동기화 중</span>
-                    <h2 className="text-xl font-extrabold">{currentAccountName}님</h2>
-                    <p className="text-xs font-medium text-slate-400 mt-0.5">{firebaseUser.email}</p>
-                  </div>
+        {isLoggedInMember ? (
+          <main className="flex-1 px-4 pt-5 pb-8 flex flex-col justify-between gap-6">
+            {/* 상단 덩어리: 프로필 아바타(변경 가능) · 운동/루틴 요약 · 로그아웃 */}
+            <div className={`w-full rounded-3xl border p-6 shadow-xs space-y-5 ${cardCls}`}>
+              <div className="text-center space-y-2">
+                <div className="relative inline-block">
+                  <button
+                    type="button"
+                    onClick={() => setIsAvatarPickerOpen((prev) => !prev)}
+                    aria-label="프로필 아이콘 변경"
+                    className={`w-16 h-16 rounded-full ${displayAvatarBgClass} text-white text-2xl font-extrabold flex items-center justify-center mx-auto shadow-md hover:scale-105 active:scale-95 transition`}
+                  >
+                    {displayAvatarSymbol}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsAvatarPickerOpen((prev) => !prev)}
+                    aria-label="프로필 편집"
+                    className={`absolute -bottom-1 -right-1 w-6 h-6 rounded-full border flex items-center justify-center shadow-sm transition ${darkMode ? 'bg-slate-800 border-slate-600 text-slate-200 hover:bg-slate-700' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'}`}
+                  >
+                    <Edit3 className="w-3 h-3" />
+                  </button>
                 </div>
 
-                <div className={`grid grid-cols-2 gap-2.5 p-3.5 rounded-2xl border ${subSurfaceCls}`}>
-                  <div className="text-center"><div className="text-[11px] font-bold text-slate-400">저장된 운동 기록</div><div className="text-lg font-extrabold text-blue-500 mt-0.5">{workouts.length}건</div></div>
-                  <div className={`text-center border-l ${darkMode ? 'border-slate-700' : 'border-slate-200'}`}><div className="text-[11px] font-bold text-slate-400">보유 루틴</div><div className="text-lg font-extrabold text-emerald-500 mt-0.5">{routines.length}개</div></div>
+                <div>
+                  <span className={`inline-flex items-center gap-1 text-[10px] font-extrabold px-2 py-0.5 rounded-full border mb-1 ${darkMode ? 'bg-emerald-950/60 text-emerald-300 border-emerald-800' : 'bg-emerald-50 text-emerald-600 border-emerald-200'}`}><Cloud className="w-3 h-3" /> 내 정보 · 클라우드 동기화 중</span>
+                  <h2 className="text-xl font-extrabold">{currentAccountName}님</h2>
+                  <p className="text-xs font-medium text-slate-400 mt-0.5">{firebaseUser.email}</p>
                 </div>
-
-                {authError && <div className="p-3 rounded-xl bg-rose-950/40 border border-rose-800 text-xs font-bold text-rose-400 text-center">{authError}</div>}
-
-                {accountConfirmAction === 'resetData' && (
-                  <div className={`p-4 rounded-2xl border space-y-3 ${resetConfirmStep === 2 ? (darkMode ? 'bg-rose-950/50 border-rose-800' : 'bg-rose-50 border-rose-300') : (darkMode ? 'bg-amber-950/40 border-amber-800/70' : 'bg-amber-50 border-amber-200')}`}>
-                    <div className="flex items-start gap-2.5">
-                      <AlertTriangle className={`w-5 h-5 shrink-0 mt-0.5 ${resetConfirmStep === 2 ? 'text-rose-500' : 'text-amber-500'}`} />
-                      <div className="space-y-1">
-                        {resetConfirmStep === 1 ? (
-                          <>
-                            <h4 className={`text-xs font-extrabold ${darkMode ? 'text-amber-300' : 'text-amber-700'}`}>지금까지 올린 정보를 모두 삭제할까요? (1/2)</h4>
-                            <p className={`text-[11px] leading-relaxed ${darkMode ? 'text-slate-300' : 'text-slate-600'}`}>계정은 유지되지만 저장한 <strong>모든 운동 기록({workouts.length}건)과 커스텀 루틴</strong>이 삭제됩니다.</p>
-                          </>
-                        ) : (
-                          <>
-                            <h4 className={`text-xs font-extrabold ${darkMode ? 'text-rose-300' : 'text-rose-700'}`}>마지막 확인: 정말 영구 삭제할까요? (2/2)</h4>
-                            <p className={`text-[11px] leading-relaxed ${darkMode ? 'text-slate-300' : 'text-slate-600'}`}>삭제된 <strong>{workouts.length}건의 운동 기록과 루틴</strong>은 어떠한 경우에도 복구할 수 없습니다.</p>
-                          </>
-                        )}
-                      </div>
-                    </div>
-                    <div className="grid grid-cols-2 gap-2 pt-1">
-                      <button type="button" disabled={accountActionLoading} onClick={() => { setAccountConfirmAction(null); setResetConfirmStep(1); }} className={`py-2.5 rounded-xl border text-xs font-extrabold ${darkMode ? 'bg-slate-900 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-700'}`}>취소</button>
-                      {resetConfirmStep === 1 ? (
-                        <button type="button" onClick={() => setResetConfirmStep(2)} className="py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-extrabold">다음 (최종 확인)</button>
-                      ) : (
-                        <button type="button" disabled={accountActionLoading} onClick={handleResetAllCloudData} className="py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold">{accountActionLoading ? '삭제 중...' : '예, 영구 삭제'}</button>
-                      )}
-                    </div>
-                  </div>
-                )}
-
-                {accountConfirmAction === 'deleteAccount' && (
-                  <div className={`p-4 rounded-2xl border space-y-3 ${deleteAccountStep === 2 ? (darkMode ? 'bg-rose-950/60 border-rose-700' : 'bg-rose-100/80 border-rose-400') : (darkMode ? 'bg-rose-950/40 border-rose-800/70' : 'bg-rose-50 border-rose-200')}`}>
-                    <div className="flex items-start gap-2.5">
-                      <AlertTriangle className="w-5 h-5 text-rose-500 shrink-0 mt-0.5" />
-                      <div className="space-y-1">
-                        {deleteAccountStep === 1 ? (
-                          <>
-                            <h4 className={`text-xs font-extrabold ${darkMode ? 'text-rose-300' : 'text-rose-700'}`}>정말 회원 탈퇴를 진행할까요? (1/2)</h4>
-                            <p className={`text-[11px] leading-relaxed ${darkMode ? 'text-slate-300' : 'text-slate-600'}`}>회원 탈퇴 시 <strong>계정({firebaseUser.email})과 모든 운동 기록·루틴</strong>이 삭제됩니다.</p>
-                          </>
-                        ) : (
-                          <>
-                            <h4 className={`text-xs font-extrabold ${darkMode ? 'text-rose-200' : 'text-rose-800'}`}>마지막 확인: 계정을 영구 삭제할까요? (2/2)</h4>
-                            <p className={`text-[11px] leading-relaxed ${darkMode ? 'text-slate-300' : 'text-slate-700'}`}>탈퇴가 완료되면 <strong>계정과 저장된 모든 데이터가 즉시 영구 소멸</strong>되며 절대 복구할 수 없습니다.</p>
-                          </>
-                        )}
-                      </div>
-                    </div>
-                    <div className="grid grid-cols-2 gap-2 pt-1">
-                      <button type="button" disabled={accountActionLoading} onClick={() => { setAccountConfirmAction(null); setDeleteAccountStep(1); }} className={`py-2.5 rounded-xl border text-xs font-extrabold ${darkMode ? 'bg-slate-900 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-700'}`}>취소</button>
-                      {deleteAccountStep === 1 ? (
-                        <button type="button" onClick={() => setDeleteAccountStep(2)} className="py-2.5 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-xs font-extrabold">다음 (최종 확인)</button>
-                      ) : (
-                        <button type="button" disabled={accountActionLoading} onClick={handleDeleteUserAccount} className="py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold">{accountActionLoading ? '탈퇴 처리 중...' : '예, 영구 탈퇴'}</button>
-                      )}
-                    </div>
-                  </div>
-                )}
-
-                {!accountConfirmAction && (
-                  <div className="space-y-2.5">
-                    <button type="button" onClick={handleSwitchToGuestDemo} disabled={authLoading} className={`w-full py-3 px-4 rounded-2xl border text-xs font-extrabold flex items-center justify-center gap-2 transition ${darkMode ? 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700' : 'bg-slate-100 border-slate-200 text-slate-800 hover:bg-slate-200/70'}`}><LogOut className="w-4 h-4" />로그아웃</button>
-                    <div className={`pt-3 mt-2 border-t space-y-2 ${darkMode ? 'border-slate-800' : 'border-slate-100'}`}>
-                      <div className="text-[11px] font-bold text-slate-400 px-1">데이터 및 계정 관리</div>
-                      <button type="button" onClick={() => { setAuthError(''); setResetConfirmStep(1); setAccountConfirmAction('resetData'); }} className={`w-full py-3 px-4 rounded-2xl border text-left flex items-center justify-between transition ${darkMode ? 'bg-slate-800/60 border-slate-700 hover:bg-amber-950/30 text-amber-300' : 'bg-amber-50/60 border-amber-200/80 hover:bg-amber-50 text-amber-800'}`}>
-                        <div className="flex items-center gap-2.5"><DatabaseZap className="w-4 h-4 text-amber-500 shrink-0" /><div><div className="text-xs font-extrabold">지금까지 올린 정보 모두 삭제</div><div className="text-[10px] opacity-75">계정은 유지하고 운동 기록과 커스텀 루틴만 초기화</div></div></div>
-                      </button>
-                      <button type="button" onClick={() => { setAuthError(''); setDeleteAccountStep(1); setAccountConfirmAction('deleteAccount'); }} className={`w-full py-3 px-4 rounded-2xl border text-left flex items-center justify-between transition ${darkMode ? 'bg-slate-800/60 border-slate-700 hover:bg-rose-950/30 text-rose-400' : 'bg-rose-50/60 border-rose-200/80 hover:bg-rose-50 text-rose-700'}`}>
-                        <div className="flex items-center gap-2.5"><UserX className="w-4 h-4 text-rose-500 shrink-0" /><div><div className="text-xs font-extrabold">회원 탈퇴</div><div className="text-[10px] opacity-75">계정 및 모든 클라우드 데이터를 영구 삭제</div></div></div>
-                      </button>
-                    </div>
-                  </div>
-                )}
               </div>
-            ) : (
-              <>
-                <div className="text-center space-y-2">
-                  <div className="flex justify-center"><FitLogLogo size={52} /></div>
-                  <h1 className="text-2xl font-extrabold tracking-tight">FitLog</h1>
-                  <p className="text-xs font-semibold text-slate-400">오늘의 땀이 내일의 기록이 되다</p>
-                </div>
-                <div className={`grid grid-cols-2 p-1 rounded-xl ${darkMode ? 'bg-slate-800' : 'bg-slate-100'}`}>
-                  <button type="button" onClick={() => { setAuthMode('login'); setAuthError(''); }} className={`py-2 rounded-lg text-xs font-extrabold transition ${authMode === 'login' ? (darkMode ? 'bg-slate-700 text-white shadow-xs' : 'bg-white text-slate-900 shadow-xs') : 'text-slate-500'}`}>로그인</button>
-                  <button type="button" onClick={() => { setAuthMode('signup'); setAuthError(''); }} className={`py-2 rounded-lg text-xs font-extrabold transition ${authMode === 'signup' ? (darkMode ? 'bg-slate-700 text-white shadow-xs' : 'bg-white text-slate-900 shadow-xs') : 'text-slate-500'}`}>회원가입</button>
-                </div>
-                <form onSubmit={handleAuthSubmit} className="space-y-3.5">
-                  {authMode === 'signup' && (
-                    <div>
-                      <label className="block text-xs font-bold text-slate-400 mb-1">닉네임</label>
-                      <div className="relative">
-                        <UserPlus className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                        <input type="text" value={authName} onChange={(e) => setAuthName(e.target.value)} placeholder="예: 진원" className={`w-full pl-10 pr-3.5 py-2.5 rounded-xl border text-sm font-medium focus:outline-none focus:border-blue-500 ${inputCls}`} />
-                      </div>
-                    </div>
-                  )}
-                  <div>
-                    <label className="block text-xs font-bold text-slate-400 mb-1">이메일</label>
-                    <div className="relative">
-                      <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                      <input type="email" required value={authEmail} onChange={(e) => setAuthEmail(e.target.value)} placeholder="name@example.com" className={`w-full pl-10 pr-3.5 py-2.5 rounded-xl border text-sm font-medium focus:outline-none focus:border-blue-500 ${inputCls}`} />
-                    </div>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold text-slate-400 mb-1">비밀번호</label>
-                    <div className="relative">
-                      <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                      <input type="password" required value={authPassword} onChange={(e) => setAuthPassword(e.target.value)} placeholder="6자 이상 입력" className={`w-full pl-10 pr-3.5 py-2.5 rounded-xl border text-sm font-medium focus:outline-none focus:border-blue-500 ${inputCls}`} />
-                    </div>
-                  </div>
-                  {authError && <p className="text-xs font-bold text-rose-500 text-center">{authError}</p>}
-                  <button type="submit" disabled={authLoading} className="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-sm font-extrabold shadow-sm transition mt-2">{authLoading ? '동기화 중...' : authMode === 'login' ? '클라우드 계정 로그인' : '계정 생성하고 클라우드 시작'}</button>
-                </form>
-              </>
-            )}
 
-            <div className={`pt-4 border-t flex items-center justify-center gap-1.5 text-[11px] font-medium ${darkMode ? 'border-slate-800 text-slate-400' : 'border-slate-100 text-slate-500'}`}>
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-              <span>모든 기록은 암호화된 클라우드 DB에 계정별로 안전하게 보호됩니다.</span>
+              {isAvatarPickerOpen && (
+                <div className={`p-3.5 rounded-2xl border space-y-3 ${subSurfaceCls}`}>
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-extrabold">프로필 배지 꾸미기</span>
+                    <button
+                      type="button"
+                      onClick={() => setIsAvatarPickerOpen(false)}
+                      className="text-[11px] font-extrabold text-blue-500 hover:underline"
+                    >
+                      완료
+                    </button>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <div className="text-[10px] font-bold text-slate-400">배경 색상</div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      {AVATAR_COLOR_OPTIONS.map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setAvatarPref((prev) => ({ ...prev, colorId: opt.id }))}
+                          aria-label={opt.label}
+                          className={`w-7 h-7 rounded-full ${opt.bgClass} transition flex items-center justify-center ${
+                            avatarPref.colorId === opt.id ? 'ring-2 ring-offset-2 ring-blue-400 scale-110' : 'opacity-80 hover:opacity-100'
+                          }`}
+                        >
+                          {avatarPref.colorId === opt.id && <Check className="w-3.5 h-3.5 text-white" />}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <div className="text-[10px] font-bold text-slate-400">운동 이모지 선택</div>
+                    <div className="grid grid-cols-6 gap-1.5">
+                      {AVATAR_EMOJI_OPTIONS.map((emo) => {
+                        const selected = avatarPref.symbol === emo;
+                        return (
+                          <button
+                            key={emo}
+                            type="button"
+                            onClick={() => setAvatarPref((prev) => ({ ...prev, symbol: emo }))}
+                            className={`h-9 rounded-xl border text-base flex items-center justify-center transition ${
+                              selected
+                                ? 'bg-blue-600/20 border-blue-500 scale-105'
+                                : darkMode
+                                ? 'bg-slate-900 border-slate-700 hover:bg-slate-800'
+                                : 'bg-white border-slate-200 hover:bg-slate-100'
+                            }`}
+                          >
+                            {emo}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 pt-1">
+                    <input
+                      type="text"
+                      maxLength={2}
+                      value={avatarPref.symbol}
+                      onChange={(e) => setAvatarPref((prev) => ({ ...prev, symbol: e.target.value }))}
+                      placeholder="한 글자 직접 입력"
+                      className={`flex-1 rounded-xl border px-3 py-2 text-xs font-bold focus:outline-none focus:border-blue-500 ${inputCls}`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setAvatarPref((prev) => ({ ...prev, symbol: '' }))}
+                      className={`px-3 py-2 rounded-xl border text-[11px] font-extrabold shrink-0 transition ${
+                        darkMode ? 'bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-800' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-100'
+                      }`}
+                    >
+                      기본 글자({currentAccountName.slice(0, 1)})
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <div className={`grid grid-cols-2 gap-2.5 p-3.5 rounded-2xl border ${subSurfaceCls}`}>
+                <div className="text-center"><div className="text-[11px] font-bold text-slate-400">저장된 운동 기록</div><div className="text-lg font-extrabold text-blue-500 mt-0.5">{workouts.length}건</div></div>
+                <div className={`text-center border-l ${darkMode ? 'border-slate-700' : 'border-slate-200'}`}><div className="text-[11px] font-bold text-slate-400">보유 루틴</div><div className="text-lg font-extrabold text-emerald-500 mt-0.5">{routines.length}개</div></div>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleSwitchToGuestDemo}
+                disabled={authLoading}
+                className={`w-full py-3 px-4 rounded-2xl border text-xs font-extrabold flex items-center justify-center gap-2 transition ${darkMode ? 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700' : 'bg-slate-100 border-slate-200 text-slate-800 hover:bg-slate-200/70'}`}
+              >
+                <LogOut className="w-4 h-4" />
+                로그아웃
+              </button>
             </div>
-          </div>
-        </main>
+
+            {/* 하단 덩어리: 데이터 및 계정 관리 */}
+            <div className={`w-full rounded-3xl border p-5 shadow-xs space-y-3 ${cardCls}`}>
+              <div className="text-xs font-extrabold text-slate-400 px-1">데이터 및 계정 관리</div>
+
+              {authError && <div className="p-3 rounded-xl bg-rose-950/40 border border-rose-800 text-xs font-bold text-rose-400 text-center">{authError}</div>}
+
+              {accountConfirmAction === 'resetData' && (
+                <div className={`p-4 rounded-2xl border space-y-3 ${resetConfirmStep === 2 ? (darkMode ? 'bg-rose-950/50 border-rose-800' : 'bg-rose-50 border-rose-300') : (darkMode ? 'bg-amber-950/40 border-amber-800/70' : 'bg-amber-50 border-amber-200')}`}>
+                  <div className="flex items-start gap-2.5">
+                    <AlertTriangle className={`w-5 h-5 shrink-0 mt-0.5 ${resetConfirmStep === 2 ? 'text-rose-500' : 'text-amber-500'}`} />
+                    <div className="space-y-1">
+                      {resetConfirmStep === 1 ? (
+                        <>
+                          <h4 className={`text-xs font-extrabold ${darkMode ? 'text-amber-300' : 'text-amber-700'}`}>지금까지 올린 정보를 모두 삭제할까요? (1/2)</h4>
+                          <p className={`text-[11px] leading-relaxed ${darkMode ? 'text-slate-300' : 'text-slate-600'}`}>계정은 유지되지만 저장한 <strong>모든 운동 기록({workouts.length}건)과 커스텀 루틴</strong>이 삭제됩니다.</p>
+                        </>
+                      ) : (
+                        <>
+                          <h4 className={`text-xs font-extrabold ${darkMode ? 'text-rose-300' : 'text-rose-700'}`}>마지막 확인: 정말 영구 삭제할까요? (2/2)</h4>
+                          <p className={`text-[11px] leading-relaxed ${darkMode ? 'text-slate-300' : 'text-slate-600'}`}>삭제된 <strong>{workouts.length}건의 운동 기록과 루틴</strong>은 어떠한 경우에도 복구할 수 없습니다.</p>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 pt-1">
+                    <button type="button" disabled={accountActionLoading} onClick={() => { setAccountConfirmAction(null); setResetConfirmStep(1); }} className={`py-2.5 rounded-xl border text-xs font-extrabold ${darkMode ? 'bg-slate-900 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-700'}`}>취소</button>
+                    {resetConfirmStep === 1 ? (
+                      <button type="button" onClick={() => setResetConfirmStep(2)} className="py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-extrabold">다음 (최종 확인)</button>
+                    ) : (
+                      <button type="button" disabled={accountActionLoading} onClick={handleResetAllCloudData} className="py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold">{accountActionLoading ? '삭제 중...' : '예, 영구 삭제'}</button>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {accountConfirmAction === 'deleteAccount' && (
+                <div className={`p-4 rounded-2xl border space-y-3 ${deleteAccountStep === 2 ? (darkMode ? 'bg-rose-950/60 border-rose-700' : 'bg-rose-100/80 border-rose-400') : (darkMode ? 'bg-rose-950/40 border-rose-800/70' : 'bg-rose-50 border-rose-200')}`}>
+                  <div className="flex items-start gap-2.5">
+                    <AlertTriangle className="w-5 h-5 text-rose-500 shrink-0 mt-0.5" />
+                    <div className="space-y-1">
+                      {deleteAccountStep === 1 ? (
+                        <>
+                          <h4 className={`text-xs font-extrabold ${darkMode ? 'text-rose-300' : 'text-rose-700'}`}>정말 회원 탈퇴를 진행할까요? (1/2)</h4>
+                          <p className={`text-[11px] leading-relaxed ${darkMode ? 'text-slate-300' : 'text-slate-600'}`}>회원 탈퇴 시 <strong>계정({firebaseUser.email})과 모든 운동 기록·루틴</strong>이 삭제됩니다.</p>
+                        </>
+                      ) : (
+                        <>
+                          <h4 className={`text-xs font-extrabold ${darkMode ? 'text-rose-200' : 'text-rose-800'}`}>마지막 확인: 계정을 영구 삭제할까요? (2/2)</h4>
+                          <p className={`text-[11px] leading-relaxed ${darkMode ? 'text-slate-300' : 'text-slate-700'}`}>탈퇴가 완료되면 <strong>계정과 저장된 모든 데이터가 즉시 영구 소멸</strong>되며 절대 복구할 수 없습니다.</p>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 pt-1">
+                    <button type="button" disabled={accountActionLoading} onClick={() => { setAccountConfirmAction(null); setDeleteAccountStep(1); }} className={`py-2.5 rounded-xl border text-xs font-extrabold ${darkMode ? 'bg-slate-900 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-700'}`}>취소</button>
+                    {deleteAccountStep === 1 ? (
+                      <button type="button" onClick={() => setDeleteAccountStep(2)} className="py-2.5 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-xs font-extrabold">다음 (최종 확인)</button>
+                    ) : (
+                      <button type="button" disabled={accountActionLoading} onClick={handleDeleteUserAccount} className="py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold">{accountActionLoading ? '탈퇴 처리 중...' : '예, 영구 탈퇴'}</button>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {!accountConfirmAction && (
+                <div className="space-y-2">
+                  <button type="button" onClick={() => { setAuthError(''); setResetConfirmStep(1); setAccountConfirmAction('resetData'); }} className={`w-full py-3 px-4 rounded-2xl border text-left flex items-center justify-between transition ${darkMode ? 'bg-slate-800/60 border-slate-700 hover:bg-amber-950/30 text-amber-300' : 'bg-amber-50/60 border-amber-200/80 hover:bg-amber-50 text-amber-800'}`}>
+                    <div className="flex items-center gap-2.5"><DatabaseZap className="w-4 h-4 text-amber-500 shrink-0" /><div><div className="text-xs font-extrabold">지금까지 올린 정보 모두 삭제</div><div className="text-[10px] opacity-75">계정은 유지하고 운동 기록과 커스텀 루틴만 초기화</div></div></div>
+                  </button>
+                  <button type="button" onClick={() => { setAuthError(''); setDeleteAccountStep(1); setAccountConfirmAction('deleteAccount'); }} className={`w-full py-3 px-4 rounded-2xl border text-left flex items-center justify-between transition ${darkMode ? 'bg-slate-800/60 border-slate-700 hover:bg-rose-950/30 text-rose-400' : 'bg-rose-50/60 border-rose-200/80 hover:bg-rose-50 text-rose-700'}`}>
+                    <div className="flex items-center gap-2.5"><UserX className="w-4 h-4 text-rose-500 shrink-0" /><div><div className="text-xs font-extrabold">회원 탈퇴</div><div className="text-[10px] opacity-75">계정 및 모든 클라우드 데이터를 영구 삭제</div></div></div>
+                  </button>
+                </div>
+              )}
+
+              <div className={`pt-3 border-t flex items-center justify-center gap-1.5 text-[11px] font-medium ${darkMode ? 'border-slate-800 text-slate-400' : 'border-slate-100 text-slate-500'}`}>
+                <ShieldCheck className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                <span>모든 기록은 암호화된 클라우드 DB에 계정별로 안전하게 보호됩니다.</span>
+              </div>
+            </div>
+          </main>
+        ) : (
+          <main className="flex-1 px-4 py-6 flex flex-col justify-center">
+            <div className={`w-full rounded-3xl border p-6 sm:p-8 shadow-xs space-y-6 ${cardCls}`}>
+              <div className="text-center space-y-2">
+                <div className="flex justify-center"><FitLogLogo size={52} /></div>
+                <h1 className="text-2xl font-extrabold tracking-tight">FitLog</h1>
+                <p className="text-xs font-semibold text-slate-400">오늘의 땀이 내일의 기록이 되다</p>
+              </div>
+              <div className={`grid grid-cols-2 p-1 rounded-xl ${darkMode ? 'bg-slate-800' : 'bg-slate-100'}`}>
+                <button type="button" onClick={() => { setAuthMode('login'); setAuthError(''); }} className={`py-2 rounded-lg text-xs font-extrabold transition ${authMode === 'login' ? (darkMode ? 'bg-slate-700 text-white shadow-xs' : 'bg-white text-slate-900 shadow-xs') : 'text-slate-500'}`}>로그인</button>
+                <button type="button" onClick={() => { setAuthMode('signup'); setAuthError(''); }} className={`py-2 rounded-lg text-xs font-extrabold transition ${authMode === 'signup' ? (darkMode ? 'bg-slate-700 text-white shadow-xs' : 'bg-white text-slate-900 shadow-xs') : 'text-slate-500'}`}>회원가입</button>
+              </div>
+              <form onSubmit={handleAuthSubmit} className="space-y-3.5">
+                {authMode === 'signup' && (
+                  <div>
+                    <label className="block text-xs font-bold text-slate-400 mb-1">닉네임</label>
+                    <div className="relative">
+                      <UserPlus className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                      <input type="text" value={authName} onChange={(e) => setAuthName(e.target.value)} placeholder="예: 진원" className={`w-full pl-10 pr-3.5 py-2.5 rounded-xl border text-sm font-medium focus:outline-none focus:border-blue-500 ${inputCls}`} />
+                    </div>
+                  </div>
+                )}
+                <div>
+                  <label className="block text-xs font-bold text-slate-400 mb-1">이메일</label>
+                  <div className="relative">
+                    <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input type="email" required value={authEmail} onChange={(e) => setAuthEmail(e.target.value)} placeholder="name@example.com" className={`w-full pl-10 pr-3.5 py-2.5 rounded-xl border text-sm font-medium focus:outline-none focus:border-blue-500 ${inputCls}`} />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-400 mb-1">비밀번호</label>
+                  <div className="relative">
+                    <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input type="password" required value={authPassword} onChange={(e) => setAuthPassword(e.target.value)} placeholder="6자 이상 입력" className={`w-full pl-10 pr-3.5 py-2.5 rounded-xl border text-sm font-medium focus:outline-none focus:border-blue-500 ${inputCls}`} />
+                  </div>
+                </div>
+                {authError && <p className="text-xs font-bold text-rose-500 text-center">{authError}</p>}
+                <button type="submit" disabled={authLoading} className="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-sm font-extrabold shadow-sm transition mt-2">{authLoading ? '동기화 중...' : authMode === 'login' ? '클라우드 계정 로그인' : '계정 생성하고 클라우드 시작'}</button>
+              </form>
+
+              <div className={`pt-4 border-t flex items-center justify-center gap-1.5 text-[11px] font-medium ${darkMode ? 'border-slate-800 text-slate-400' : 'border-slate-100 text-slate-500'}`}>
+                <ShieldCheck className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                <span>모든 기록은 암호화된 클라우드 DB에 계정별로 안전하게 보호됩니다.</span>
+              </div>
+            </div>
+          </main>
+        )}
       </div>
     );
   }
@@ -4283,8 +4439,8 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
-            <button type="button" onClick={() => { setAccountConfirmAction(null); setAuthError(''); setShowAuthModal(true); }} className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border text-xs font-bold transition ${darkMode ? 'border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700' : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'}`}>
-              <span className="w-4 h-4 rounded-full bg-blue-600 text-white text-[10px] font-extrabold flex items-center justify-center">{currentAccountName.slice(0, 1)}</span>
+            <button type="button" onClick={() => { setAccountConfirmAction(null); setIsAvatarPickerOpen(false); setAuthError(''); setShowAuthModal(true); }} className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border text-xs font-bold transition ${darkMode ? 'border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700' : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'}`}>
+              <span className={`w-4 h-4 rounded-full ${displayAvatarBgClass} text-white text-[10px] font-extrabold flex items-center justify-center`}>{displayAvatarSymbol}</span>
               <span className="max-w-[68px] truncate">{currentAccountName}</span>
             </button>
             <button type="button" onClick={() => setDarkMode((prev) => !prev)} className={`p-2 rounded-full border transition ${darkMode ? 'border-slate-700 bg-slate-800 text-amber-300 hover:bg-slate-700' : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'}`}>
