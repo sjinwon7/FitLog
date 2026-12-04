@@ -98,18 +98,36 @@ const VWORLD_API_KEY = '57E64035-2E59-4055-9104-41427D710B73';
 
 function FitLogLogo({ size = 36 }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 44 44" fill="none" className="shrink-0">
+    <svg width={size} height={size} viewBox="0 0 512 512" fill="none" className="shrink-0">
       <defs>
-        <linearGradient id="fitlogGrad" x1="0" y1="0" x2="44" y2="44" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#2563EB" />
-          <stop offset="52%" stopColor="#10B981" />
-          <stop offset="100%" stopColor="#F97316" />
+        <linearGradient id="fitlogGrad" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#1D4ED8" />
+          <stop offset="52%" stopColor="#059669" />
+          <stop offset="100%" stopColor="#EA580C" />
         </linearGradient>
       </defs>
-      <rect width="44" height="44" rx="13" fill="url(#fitlogGrad)" />
-      <path d="M9 28L16.5 18.5L22 24L29.5 14L35 28H9Z" fill="white" fillOpacity="0.22" />
-      <path d="M11 26.5L17.2 19L22.2 23.5L29.2 14.5L33.5 21" stroke="white" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-      <circle cx="33.5" cy="14.5" r="2.6" fill="#FDE047" />
+      <rect width="512" height="512" rx="140" fill="url(#fitlogGrad)" />
+      <path
+        d="M 152 386 L 152 158 C 152 140 166 126 184 126 L 266 126"
+        stroke="#FFFFFF"
+        strokeWidth="48"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M 152 276 L 222 214 L 266 254 L 382 128"
+        stroke="#FFFFFF"
+        strokeWidth="44"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M 332 126 L 384 126 L 384 178"
+        stroke="#FFFFFF"
+        strokeWidth="44"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
     </svg>
   );
 }
@@ -2690,6 +2708,8 @@ export default function App() {
   const [numpadTarget, setNumpadTarget] = useState(null);
 
   const [workoutStartTime, setWorkoutStartTime] = useState(null);
+  const [workoutStartEpochMs, setWorkoutStartEpochMs] = useState(null);
+  const [workoutElapsedBaseSec, setWorkoutElapsedBaseSec] = useState(0);
   const [workoutElapsedSec, setWorkoutElapsedSec] = useState(0);
   const [restTimerEnabled, setRestTimerEnabled] = useState(() => {
     try { const s = localStorage.getItem('fitlog_rest_timer_enabled'); return s !== null ? JSON.parse(s) : true; } catch { return true; }
@@ -2697,6 +2717,7 @@ export default function App() {
   const [restDurationSec, setRestDurationSec] = useState(() => {
     try { const p = Number(localStorage.getItem('fitlog_rest_duration_sec')); return [30, 60, 90, 120, 180].includes(p) ? p : 90; } catch { return 90; }
   });
+  const [restEndEpochMs, setRestEndEpochMs] = useState(null);
   const [restRemainingSec, setRestRemainingSec] = useState(0);
   const [isRestRunning, setIsRestRunning] = useState(false);
 
@@ -2735,6 +2756,7 @@ export default function App() {
   const [isGpsTracking, setIsGpsTracking] = useState(false);
   const [gpsTrack, setGpsTrack] = useState([]);
   const [gpsElapsedSec, setGpsElapsedSec] = useState(0);
+  const [gpsStartEpochMs, setGpsStartEpochMs] = useState(null);
   const [gpsStartTime, setGpsStartTime] = useState(null);
   const [gpsStatusText, setGpsStatusText] = useState('');
   const geoWatchIdRef = useRef(null);
@@ -2775,18 +2797,33 @@ export default function App() {
   }, [logPickerMonth]);
 
   useEffect(() => {
-    if (!workoutStartTime && !isRestRunning) return;
-    const timer = setInterval(() => {
-      if (workoutStartTime) setWorkoutElapsedSec((prev) => prev + 1);
-      if (isRestRunning) {
-        setRestRemainingSec((prev) => {
-          if (prev <= 1) { setIsRestRunning(false); return 0; }
-          return prev - 1;
-        });
+    if (!workoutStartEpochMs && !isRestRunning) return;
+    const syncTimers = () => {
+      const now = Date.now();
+      if (workoutStartEpochMs) {
+        setWorkoutElapsedSec(workoutElapsedBaseSec + Math.max(0, Math.floor((now - workoutStartEpochMs) / 1000)));
       }
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [workoutStartTime, isRestRunning]);
+      if (isRestRunning && restEndEpochMs) {
+        const rem = Math.ceil((restEndEpochMs - now) / 1000);
+        if (rem <= 0) {
+          setIsRestRunning(false);
+          setRestEndEpochMs(null);
+          setRestRemainingSec(0);
+        } else {
+          setRestRemainingSec(rem);
+        }
+      }
+    };
+    syncTimers();
+    const timer = setInterval(syncTimers, 1000);
+    document.addEventListener('visibilitychange', syncTimers);
+    window.addEventListener('focus', syncTimers);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', syncTimers);
+      window.removeEventListener('focus', syncTimers);
+    };
+  }, [workoutStartEpochMs, workoutElapsedBaseSec, isRestRunning, restEndEpochMs]);
 
   useEffect(() => {
     if (!isGpsTracking) {
@@ -2794,13 +2831,38 @@ export default function App() {
       if (wakeLockRef.current) { wakeLockRef.current.release().catch(() => {}); wakeLockRef.current = null; }
       return;
     }
-    if ('wakeLock' in navigator) navigator.wakeLock.request('screen').then((lock) => { wakeLockRef.current = lock; }).catch(() => {});
-    const secTimer = setInterval(() => setGpsElapsedSec((prev) => prev + 1), 1000);
+
+    const requestWakeLock = () => {
+      if ('wakeLock' in navigator && document.visibilityState === 'visible') {
+        navigator.wakeLock.request('screen').then((lock) => { wakeLockRef.current = lock; }).catch(() => {});
+      }
+    };
+    requestWakeLock();
+
+    const syncGpsElapsed = () => {
+      if (gpsStartEpochMs) {
+        const elapsed = Math.max(0, Math.floor((Date.now() - gpsStartEpochMs) / 1000));
+        setGpsElapsedSec(elapsed);
+        if (elapsed >= 60) {
+          setHikingDuration(String(Math.max(1, Math.round(elapsed / 60))));
+        }
+      }
+    };
+    const handleVisibility = () => {
+      syncGpsElapsed();
+      requestWakeLock();
+    };
+
+    syncGpsElapsed();
+    const secTimer = setInterval(syncGpsElapsed, 1000);
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('focus', syncGpsElapsed);
 
     if (navigator.geolocation) {
       setGpsStatusText('실제 GPS 위성 신호 수신 중...');
       geoWatchIdRef.current = navigator.geolocation.watchPosition(
         (pos) => {
+          syncGpsElapsed();
           const newPt = {
             lat: pos.coords.latitude,
             lng: pos.coords.longitude,
@@ -2830,10 +2892,12 @@ export default function App() {
     }
     return () => {
       clearInterval(secTimer);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('focus', syncGpsElapsed);
       if (geoWatchIdRef.current !== null && navigator.geolocation) { navigator.geolocation.clearWatch(geoWatchIdRef.current); geoWatchIdRef.current = null; }
       if (wakeLockRef.current) { wakeLockRef.current.release().catch(() => {}); wakeLockRef.current = null; }
     };
-  }, [isGpsTracking]);
+  }, [isGpsTracking, gpsStartEpochMs]);
 
   useEffect(() => {
     let cancelled = false;
@@ -3013,12 +3077,15 @@ export default function App() {
 
   const handleToggleGpsTracking = () => {
     if (!isGpsTracking) {
-      setGpsTrack([]); setGpsElapsedSec(0); setGpsStartTime(getCurrentHHMM()); setIsGpsTracking(true);
+      const now = Date.now();
+      setGpsTrack([]); setGpsElapsedSec(0); setGpsStartEpochMs(now); setGpsStartTime(getCurrentHHMM()); setIsGpsTracking(true);
       detectNearbyHikingLocations(true, true);
       showToast('GPS 하이킹 경로 트래킹을 시작합니다.');
     } else {
+      const finalSec = gpsStartEpochMs ? Math.max(0, Math.floor((Date.now() - gpsStartEpochMs) / 1000)) : gpsElapsedSec;
       setIsGpsTracking(false);
-      const mins = Math.max(1, Math.round(gpsElapsedSec / 60));
+      setGpsStartEpochMs(null);
+      const mins = Math.max(1, Math.round(finalSec / 60));
       setHikingDuration(String(mins)); setGpsStatusText('');
       showToast(`트래킹이 종료되어 소요 시간(${mins}분)과 거리가 반영되었습니다.`);
     }
@@ -3315,7 +3382,12 @@ export default function App() {
           const nextDone = !s.completed;
           if (nextDone) {
             if (!workoutStartTime) setWorkoutStartTime(getCurrentHHMM());
-            if (restTimerEnabled) { setRestRemainingSec(restDurationSec); setIsRestRunning(true); }
+            if (!workoutStartEpochMs) setWorkoutStartEpochMs(Date.now());
+            if (restTimerEnabled) {
+              setRestRemainingSec(restDurationSec);
+              setRestEndEpochMs(Date.now() + restDurationSec * 1000);
+              setIsRestRunning(true);
+            }
           }
           return { ...s, completed: nextDone };
         }),
@@ -3326,8 +3398,16 @@ export default function App() {
   const formatSeconds = (sec) => `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
 
   const handleStartNewLogForDate = (dateStr) => {
-    setSelectedDate(dateStr); setEditingWorkoutId(null); setWorkoutStartTime(null); setWorkoutElapsedSec(0);
-    setIsRestRunning(false); setIsGpsTracking(false); setGpsTrack([]); setGpsStartTime(null);
+    setSelectedDate(dateStr); setEditingWorkoutId(null);
+    setWorkoutStartTime(null); setWorkoutStartEpochMs(null); setWorkoutElapsedBaseSec(0); setWorkoutElapsedSec(0);
+    setIsRestRunning(false); setRestEndEpochMs(null);
+    setIsGpsTracking(false); setGpsTrack([]); setGpsStartTime(null); setGpsStartEpochMs(null); setGpsElapsedSec(0);
+    setFitnessExercises((prev) =>
+      prev.map((ex) => ({
+        ...ex,
+        sets: (ex.sets || []).map((s) => ({ ...s, completed: false })),
+      }))
+    );
     setFitnessMemo(''); setGolfMemo(''); setGolfOutCourse(''); setGolfInCourse('');
     setIsCourseInputExpanded(false); setIsVenueMenuOpen(false);
     setGolfHoleScores(Array(18).fill('')); setIsHoleInputExpanded(false); setIsScoreMenuOpen(false);
@@ -3386,13 +3466,41 @@ export default function App() {
   const handleSaveWorkout = async () => {
     const recordId = editingWorkoutId || `w-${Date.now()}`;
     let payload = null;
+    let didAutoUpdateRoutine = false;
 
     if (logSport === 'fitness') {
       const startStr = workoutStartTime || getCurrentHHMM();
       const endStr = getCurrentHHMM();
-      const calcMins = Math.max(1, Math.round(workoutElapsedSec / 60));
+      const liveElapsedSec = workoutStartEpochMs
+        ? workoutElapsedBaseSec + Math.max(0, Math.floor((Date.now() - workoutStartEpochMs) / 1000))
+        : workoutElapsedSec;
+      const calcMins = Math.max(1, Math.round(liveElapsedSec / 60));
       const existing = editingWorkoutId ? workouts.find((w) => w.id === editingWorkoutId) : null;
       payload = { id: recordId, date: selectedDate, sport: 'fitness', routineName: routineName || '자유 루틴', startTime: existing?.startTime || startStr, endTime: existing?.endTime || endStr, duration: existing?.duration || calcMins, exercises: fitnessExercises, memo: fitnessMemo.trim() };
+
+      // 종목 구성·순서가 변경되어 있으면 별도 버튼을 누르지 않아도 해당 루틴에 자동 동기화
+      if (activeRoutineId && isCurrentRoutineModified) {
+        const updatedRoutineObj = {
+          id: activeRoutineId,
+          name: routineName,
+          exerciseIds: fitnessExercises.map((e) => e.id),
+        };
+        setRoutines((prev) => prev.map((r) => (r.id === activeRoutineId ? updatedRoutineObj : r)));
+        if (firebaseUser) {
+          try {
+            await setDoc(doc(db, 'artifacts', appId, 'users', firebaseUser.uid, 'routines', activeRoutineId), updatedRoutineObj);
+          } catch {}
+        }
+        didAutoUpdateRoutine = true;
+      }
+
+      // 저장 완료 후 다음 기록 시 이전 체크박스가 남아있지 않도록 완료 상태 초기화
+      setFitnessExercises((prev) =>
+        prev.map((ex) => ({
+          ...ex,
+          sets: (ex.sets || []).map((s) => ({ ...s, completed: false })),
+        }))
+      );
     } else if (logSport === 'golf') {
       const pendingComp = companionInput.trim();
       const finalCompanions = pendingComp && !golfCompanions.includes(pendingComp) ? [...golfCompanions, pendingComp] : golfCompanions;
@@ -3417,8 +3525,14 @@ export default function App() {
       };
       setCompanionInput('');
     } else if (logSport === 'hiking') {
+      const finalGpsSec = isGpsTracking && gpsStartEpochMs
+        ? Math.max(0, Math.floor((Date.now() - gpsStartEpochMs) / 1000))
+        : gpsElapsedSec;
       setIsGpsTracking(false);
-      const hDurationMins = Number(hikingDuration) || 0;
+      setGpsStartEpochMs(null);
+      const hDurationMins = isGpsTracking && finalGpsSec >= 60
+        ? Math.max(1, Math.round(finalGpsSec / 60))
+        : (Number(hikingDuration) || 0);
       const existingHiking = editingWorkoutId ? workouts.find((w) => w.id === editingWorkoutId) : null;
       const hStartStr = gpsStartTime || existingHiking?.startTime || getCurrentHHMM();
       const hEndStr = addMinutesToHHMM(hStartStr, hDurationMins);
@@ -3431,9 +3545,13 @@ export default function App() {
     if (payload) {
       setWorkouts((prev) => editingWorkoutId ? prev.map((w) => (w.id === editingWorkoutId ? payload : w)) : [payload, ...prev]);
       if (firebaseUser) { try { await setDoc(doc(db, 'artifacts', appId, 'users', firebaseUser.uid, 'workouts', recordId), payload); } catch {} }
-      setEditingWorkoutId(null); setWorkoutStartTime(null); setWorkoutElapsedSec(0); setIsRestRunning(false); setGpsStartTime(null);
+      setEditingWorkoutId(null); setWorkoutStartTime(null); setWorkoutStartEpochMs(null); setWorkoutElapsedBaseSec(0); setWorkoutElapsedSec(0); setIsRestRunning(false); setRestEndEpochMs(null); setGpsStartTime(null);
       setActiveTab('calendar');
-      showToast(editingWorkoutId ? '운동 기록이 수정되었습니다.' : '오늘의 운동 기록이 저장되었습니다!');
+      if (editingWorkoutId) {
+        showToast(didAutoUpdateRoutine ? `기록이 수정되고 '${routineName}' 구성도 자동 업데이트되었습니다.` : '운동 기록이 수정되었습니다.');
+      } else {
+        showToast(didAutoUpdateRoutine ? `기록 저장 및 '${routineName}' 구성이 자동 업데이트되었습니다!` : '오늘의 운동 기록이 저장되었습니다!');
+      }
     }
   };
 
@@ -4268,10 +4386,28 @@ export default function App() {
                       <div className="text-2xl font-extrabold tracking-tight mt-0.5">{formatSeconds(workoutElapsedSec)}</div>
                     </div>
                     <div className="flex items-center gap-2">
-                      {!workoutStartTime ? (
-                        <button type="button" onClick={() => setWorkoutStartTime(getCurrentHHMM())} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-xs font-extrabold transition"><Play className="w-3.5 h-3.5 fill-current" /> 운동 시작</button>
+                      {!workoutStartEpochMs ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!workoutStartTime) setWorkoutStartTime(getCurrentHHMM());
+                            setWorkoutStartEpochMs(Date.now());
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-xs font-extrabold transition"
+                        >
+                          <Play className="w-3.5 h-3.5 fill-current" /> 운동 시작
+                        </button>
                       ) : (
-                        <button type="button" onClick={() => setWorkoutStartTime(null)} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-xs font-extrabold transition"><Square className="w-3.5 h-3.5 fill-current" /> 일시정지</button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setWorkoutElapsedBaseSec((prev) => prev + Math.max(0, Math.floor((Date.now() - workoutStartEpochMs) / 1000)));
+                            setWorkoutStartEpochMs(null);
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-xs font-extrabold transition"
+                        >
+                          <Square className="w-3.5 h-3.5 fill-current" /> 일시정지
+                        </button>
                       )}
                     </div>
                   </div>
@@ -4286,7 +4422,20 @@ export default function App() {
                     {restTimerEnabled && (
                       <div className="flex items-center gap-1">
                         {[30, 60, 90, 120, 180].map((sec) => (
-                          <button key={sec} type="button" onClick={() => { setRestDurationSec(sec); if (isRestRunning) setRestRemainingSec(sec); }} className={`text-[10px] font-bold px-2 py-1 rounded-lg transition ${restDurationSec === sec ? 'bg-blue-500 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}`}>{sec >= 60 ? `${sec / 60}분` : `${sec}초`}</button>
+                          <button
+                            key={sec}
+                            type="button"
+                            onClick={() => {
+                              setRestDurationSec(sec);
+                              if (isRestRunning) {
+                                setRestRemainingSec(sec);
+                                setRestEndEpochMs(Date.now() + sec * 1000);
+                              }
+                            }}
+                            className={`text-[10px] font-bold px-2 py-1 rounded-lg transition ${restDurationSec === sec ? 'bg-blue-500 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}`}
+                          >
+                            {sec >= 60 ? `${sec / 60}분` : `${sec}초`}
+                          </button>
                         ))}
                       </div>
                     )}
@@ -5642,21 +5791,27 @@ export default function App() {
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
-                onClick={() => setRestRemainingSec((prev) => Math.max(5, prev - 15))}
+                onClick={() => {
+                  setRestRemainingSec((prev) => Math.max(5, prev - 15));
+                  setRestEndEpochMs((prev) => (prev ? Math.max(Date.now() + 5000, prev - 15000) : null));
+                }}
                 className="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-extrabold text-slate-200 transition"
               >
                 -15초
               </button>
               <button
                 type="button"
-                onClick={() => setRestRemainingSec((prev) => prev + 15)}
+                onClick={() => {
+                  setRestRemainingSec((prev) => prev + 15);
+                  setRestEndEpochMs((prev) => (prev ? prev + 15000 : Date.now() + 15000));
+                }}
                 className="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-extrabold text-slate-200 transition"
               >
                 +15초
               </button>
               <button
                 type="button"
-                onClick={() => setIsRestRunning(false)}
+                onClick={() => { setIsRestRunning(false); setRestEndEpochMs(null); }}
                 className="px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-[11px] font-extrabold text-white transition"
               >
                 건너뛰기
