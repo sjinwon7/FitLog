@@ -115,7 +115,7 @@ function FitLogLogo({ size = 36 }) {
 }
 
 // ============================================================================
-// 2. 명언 & 운동/장소 데이터베이스 (전국 주요 산 · 공원 · 둘레길 · 오름 좌표 확장)
+// 2. 명언 & 380여 종 3단계 운동 데이터베이스 (tier 1: 기본, tier 2: 더보기 인기순, tier 3: 검색전용)
 // ============================================================================
 const ATHLETE_QUOTES = [
   { text: '나는 9,000번 이상 슛을 놓쳤고, 300번 가까이 졌다. 내가 성공한 이유는 계속 실패했기 때문이다.', author: '마이클 조던' },
@@ -138,6 +138,9 @@ function getLocalTodayStr() {
 }
 
 const TODAY_STR = getLocalTodayStr();
+
+const BODY_PART_ORDER = ['가슴', '등', '어깨', '팔', '하체', '복부', '유산소', '전신/기타'];
+const BODY_PART_TABS = ['전체', ...BODY_PART_ORDER];
 
 const SPORT_META = {
   fitness: {
@@ -167,51 +170,617 @@ const SPORT_META = {
 };
 
 const EXERCISE_LIBRARY = [
-  { id: 'ex-bench', name: '벤치 프레스 (바벨)', part: '가슴', type: 'weight' },
-  { id: 'ex-incline-bb', name: '인클라인 벤치 프레스 (바벨)', part: '가슴', type: 'weight' },
-  { id: 'ex-db-bench', name: '덤벨 벤치 프레스', part: '가슴', type: 'weight' },
-  { id: 'ex-incline', name: '인클라인 덤벨 프레스', part: '가슴', type: 'weight' },
-  { id: 'ex-chestpress', name: '체스트 프레스 머신', part: '가슴', type: 'weight' },
-  { id: 'ex-pecdeck', name: '펙 덱 플라이 머신', part: '가슴', type: 'weight' },
-  { id: 'ex-dips', name: '딥스 (가슴)', part: '가슴', type: 'weight' },
-  { id: 'ex-pushup', name: '푸시업', part: '가슴', type: 'weight' },
-  { id: 'ex-latpull', name: '랫풀다운', part: '등', type: 'weight' },
-  { id: 'ex-mag-latpull', name: '맥그립 랫풀다운', part: '등', type: 'weight' },
-  { id: 'ex-seatedrow', name: '시티드 케이블 로우', part: '등', type: 'weight' },
-  { id: 'ex-machine-row', name: '시티드 로우 머신', part: '등', type: 'weight' },
-  { id: 'ex-barbellrow', name: '바벨 로우', part: '등', type: 'weight' },
-  { id: 'ex-onearm-dbrow', name: '원암 덤벨 로우', part: '등', type: 'weight' },
-  { id: 'ex-deadlift', name: '컨벤셔널 데드리프트', part: '등', type: 'weight' },
-  { id: 'ex-pullup', name: '풀업 (턱걸이)', part: '등', type: 'weight' },
-  { id: 'ex-ohp', name: '오버헤드 프레스 (바벨)', part: '어깨', type: 'weight' },
-  { id: 'ex-db-shoulder', name: '덤벨 숄더 프레스', part: '어깨', type: 'weight' },
-  { id: 'ex-machine-shoulder', name: '숄더 프레스 머신', part: '어깨', type: 'weight' },
-  { id: 'ex-sidelat', name: '사이드 레터럴 레이즈 (덤벨)', part: '어깨', type: 'weight' },
-  { id: 'ex-reardelt', name: '리어 델트 플라이 머신', part: '어깨', type: 'weight' },
-  { id: 'ex-facepull', name: '페이스 풀 (케이블)', part: '어깨', type: 'weight' },
-  { id: 'ex-barbell-curl', name: '바벨 컬', part: '팔', type: 'weight' },
-  { id: 'ex-bicep', name: '덤벨 바이셉 컬', part: '팔', type: 'weight' },
-  { id: 'ex-hammer-curl', name: '해머 컬', part: '팔', type: 'weight' },
-  { id: 'ex-cablecurl', name: '케이블 바이셉 컬', part: '팔', type: 'weight' },
-  { id: 'ex-tricep', name: '케이블 푸시 다운', part: '팔', type: 'weight' },
-  { id: 'ex-lying-tri', name: '라잉 트라이셉 익스텐션', part: '팔', type: 'weight' },
-  { id: 'ex-squat', name: '바벨 백 스쿼트', part: '하체', type: 'weight' },
-  { id: 'ex-hacksquat', name: '핵 스쿼트 머신', part: '하체', type: 'weight' },
-  { id: 'ex-legpress', name: '레그 프레스 머신', part: '하체', type: 'weight' },
-  { id: 'ex-legext', name: '레그 익스텐션 머신', part: '하체', type: 'weight' },
-  { id: 'ex-legcurl', name: '시티드 레그 컬 머신', part: '하체', type: 'weight' },
-  { id: 'ex-rdl', name: '루마니안 데드리프트', part: '하체', type: 'weight' },
-  { id: 'ex-lunge', name: '워킹 런지 / 덤벨 런지', part: '하체', type: 'weight' },
-  { id: 'ex-hipthrust', name: '힙 쓰러스트', part: '하체', type: 'weight' },
-  { id: 'ex-crunch', name: '크런치', part: '복부', type: 'weight' },
-  { id: 'ex-crunch-machine', name: '복근 크런치 머신', part: '복부', type: 'weight' },
-  { id: 'ex-plank', name: '행잉 레그 레이즈', part: '복부', type: 'weight' },
-  { id: 'ex-ab-wheel', name: 'AB 슬라이드', part: '복부', type: 'weight' },
-  { id: 'ex-treadmill', name: '트레드밀 (러닝머신)', part: '유산소', type: 'cardio' },
-  { id: 'ex-incline-walk', name: '인클라인 트레드밀 걷기', part: '유산소', type: 'cardio' },
-  { id: 'ex-cycle', name: '실내 싸이클', part: '유산소', type: 'cardio' },
-  { id: 'ex-stair', name: '천국의 계단 (스텝밀)', part: '유산소', type: 'cardio' },
-  { id: 'ex-rowing', name: '로잉 머신', part: '유산소', type: 'cardio' },
+  // ===================== 가슴 (Tier 1: 핵심 8종) =====================
+  { id: 'ex-bench', name: '벤치 프레스 (바벨)', part: '가슴', type: 'weight', tier: 1 },
+  { id: 'ex-incline', name: '인클라인 덤벨 벤치프레스', part: '가슴', type: 'weight', tier: 1 },
+  { id: 'ex-chestpress', name: '체스트 프레스 머신', part: '가슴', type: 'weight', tier: 1 },
+  { id: 'ex-incline-machine', name: '인클라인 체스트 프레스 머신', part: '가슴', type: 'weight', tier: 1 },
+  { id: 'ex-pecdeck', name: '펙덱 플라이 머신', part: '가슴', type: 'weight', tier: 1 },
+  { id: 'ex-db-bench', name: '덤벨 벤치프레스', part: '가슴', type: 'weight', tier: 1 },
+  { id: 'ex-cable-cross', name: '케이블 크로스오버', part: '가슴', type: 'weight', tier: 1 },
+  { id: 'ex-dips', name: '딥스', part: '가슴', type: 'weight', tier: 1 },
+  // 가슴 (Tier 2: 더 보기 인기순)
+  { id: 'ex-incline-bb', name: '인클라인 벤치프레스', part: '가슴', type: 'weight', tier: 2 },
+  { id: 'ex-smith-bench', name: '스미스머신 벤치프레스', part: '가슴', type: 'weight', tier: 2 },
+  { id: 'ex-smith-incline', name: '스미스머신 인클라인 벤치프레스', part: '가슴', type: 'weight', tier: 2 },
+  { id: 'ex-standing-cable-fly', name: '스탠딩 케이블 플라이', part: '가슴', type: 'weight', tier: 2 },
+  { id: 'ex-incline-cable-fly', name: '인클라인 케이블 플라이', part: '가슴', type: 'weight', tier: 2 },
+  { id: 'ex-db-fly', name: '덤벨 플라이', part: '가슴', type: 'weight', tier: 2 },
+  { id: 'ex-incline-db-fly', name: '인클라인 덤벨 플라이', part: '가슴', type: 'weight', tier: 2 },
+  { id: 'ex-assist-dips', name: '어시스트 딥스 머신', part: '가슴', type: 'weight', tier: 2 },
+  { id: 'ex-seated-dips', name: '시티드 딥스 머신', part: '가슴', type: 'weight', tier: 2 },
+  { id: 'ex-decline-chest-m', name: '디클라인 체스트 프레스 머신', part: '가슴', type: 'weight', tier: 2 },
+  { id: 'ex-pushup', name: '푸시업', part: '가슴', type: 'weight', tier: 2 },
+  { id: 'ex-weighted-dips', name: '중량 딥스', part: '가슴', type: 'weight', tier: 2 },
+  { id: 'ex-db-pullover', name: '덤벨 풀오버', part: '가슴', type: 'weight', tier: 2 },
+  // 가슴 (Tier 3: 검색 전용 DB)
+  { id: 'ex-bench-m', name: '벤치프레스 머신', part: '가슴', type: 'weight', tier: 3 },
+  { id: 'ex-chest-fly-m', name: '체스트 플라이 머신', part: '가슴', type: 'weight', tier: 3 },
+  { id: 'ex-incline-fly-m', name: '인클라인 플라이 머신', part: '가슴', type: 'weight', tier: 3 },
+  { id: 'ex-iso-incline-m', name: '아이소 레터럴 인클라인 프레스 머신', part: '가슴', type: 'weight', tier: 3 },
+  { id: 'ex-hammer-bench', name: '해머 벤치프레스', part: '가슴', type: 'weight', tier: 3 },
+  { id: 'ex-lowpulley-fly', name: '로우풀리 케이블 플라이', part: '가슴', type: 'weight', tier: 3 },
+  { id: 'ex-seated-cable-fly', name: '시티드 케이블 플라이', part: '가슴', type: 'weight', tier: 3 },
+  { id: 'ex-lying-cable-fly', name: '라잉 케이블 플라이', part: '가슴', type: 'weight', tier: 3 },
+  { id: 'ex-onearm-cable-fly', name: '원암 케이블 플라이', part: '가슴', type: 'weight', tier: 3 },
+  { id: 'ex-decline-bb', name: '디클라인 벤치프레스', part: '가슴', type: 'weight', tier: 3 },
+  { id: 'ex-decline-db', name: '디클라인 덤벨 벤치프레스', part: '가슴', type: 'weight', tier: 3 },
+  { id: 'ex-decline-smith', name: '스미스머신 디클라인 벤치프레스', part: '가슴', type: 'weight', tier: 3 },
+  { id: 'ex-decline-db-fly', name: '디클라인 덤벨 플라이', part: '가슴', type: 'weight', tier: 3 },
+  { id: 'ex-inner-chest-m', name: '이너 체스트 프레스 머신', part: '가슴', type: 'weight', tier: 3 },
+  { id: 'ex-standing-chest-m', name: '스탠딩 체스트 프레스 머신', part: '가슴', type: 'weight', tier: 3 },
+  { id: 'ex-onearm-chest-m', name: '원암 체스트 프레스 머신', part: '가슴', type: 'weight', tier: 3 },
+  { id: 'ex-onearm-inc-m', name: '원암 인클라인 체스트 프레스 머신', part: '가슴', type: 'weight', tier: 3 },
+  { id: 'ex-standing-multi-fly', name: '스탠딩 멀티 플라이트 머신', part: '가슴', type: 'weight', tier: 3 },
+  { id: 'ex-spoto-bench', name: '스포토 벤치프레스', part: '가슴', type: 'weight', tier: 3 },
+  { id: 'ex-pause-bench', name: '정지 벤치프레스', part: '가슴', type: 'weight', tier: 3 },
+  { id: 'ex-revgrip-bench', name: '리버스그립 벤치프레스', part: '가슴', type: 'weight', tier: 3 },
+  { id: 'ex-feetup-bench', name: '핏업 벤치프레스', part: '가슴', type: 'weight', tier: 3 },
+  { id: 'ex-bb-floor-press', name: '바벨 플로어 프레스', part: '가슴', type: 'weight', tier: 3 },
+  { id: 'ex-cable-bench', name: '케이블 벤치프레스', part: '가슴', type: 'weight', tier: 3 },
+  { id: 'ex-standing-cable-chest', name: '스탠딩 케이블 체스트 프레스', part: '가슴', type: 'weight', tier: 3 },
+  { id: 'ex-onearm-cable-chest', name: '원암 케이블 체스트 프레스', part: '가슴', type: 'weight', tier: 3 },
+  { id: 'ex-onearm-db-bench', name: '원암 덤벨 벤치프레스', part: '가슴', type: 'weight', tier: 3 },
+  { id: 'ex-alt-db-bench', name: '얼터네이팅 덤벨 벤치프레스', part: '가슴', type: 'weight', tier: 3 },
+  { id: 'ex-inc-db-twist', name: '인클라인 덤벨 트위스트 프레스', part: '가슴', type: 'weight', tier: 3 },
+  { id: 'ex-db-squeeze', name: '덤벨 스퀴즈 프레스', part: '가슴', type: 'weight', tier: 3 },
+  { id: 'ex-db-svend', name: '덤벨 스벤드 프레스', part: '가슴', type: 'weight', tier: 3 },
+  { id: 'ex-inc-db-pullover', name: '인클라인 덤벨 풀오버', part: '가슴', type: 'weight', tier: 3 },
+  { id: 'ex-lying-cable-pullover', name: '라잉 케이블 풀오버', part: '가슴', type: 'weight', tier: 3 },
+  { id: 'ex-incline-pushup', name: '인클라인 푸시업', part: '가슴', type: 'weight', tier: 3 },
+  { id: 'ex-decline-pushup', name: '디클라인 푸시업', part: '가슴', type: 'weight', tier: 3 },
+  { id: 'ex-knee-pushup', name: '무릎 푸시업', part: '가슴', type: 'weight', tier: 3 },
+  { id: 'ex-close-pushup', name: '클로즈그립 푸시업', part: '가슴', type: 'weight', tier: 3 },
+  { id: 'ex-wide-pushup', name: '와이드 푸시업', part: '가슴', type: 'weight', tier: 3 },
+  { id: 'ex-weighted-pushup', name: '중량 푸시업', part: '가슴', type: 'weight', tier: 3 },
+  { id: 'ex-clap-pushup', name: '클랩 푸시업', part: '가슴', type: 'weight', tier: 3 },
+  { id: 'ex-hindu-pushup', name: '힌두 푸시업', part: '가슴', type: 'weight', tier: 3 },
+  { id: 'ex-archer-pushup', name: '아처 푸시업', part: '가슴', type: 'weight', tier: 3 },
+  { id: 'ex-shouldertap-pushup', name: '숄더 탭 푸시업', part: '가슴', type: 'weight', tier: 3 },
+  { id: 'ex-onearm-pushup', name: '원암 푸시업', part: '가슴', type: 'weight', tier: 3 },
+  { id: 'ex-wall-pushup', name: '월 푸시업', part: '가슴', type: 'weight', tier: 3 },
+  { id: 'ex-bear-pushup', name: '베어 푸시업', part: '가슴', type: 'weight', tier: 3 },
+  { id: 'ex-handrelease-pushup', name: '핸드 릴리즈 푸시업', part: '가슴', type: 'weight', tier: 3 },
+  { id: 'ex-knuckle-pushup', name: '너클 푸시업', part: '가슴', type: 'weight', tier: 3 },
+  { id: 'ex-pushup-plus', name: '푸시업 플러스', part: '가슴', type: 'weight', tier: 3 },
+  { id: 'ex-kb-pushup', name: '케틀벨 푸시업', part: '가슴', type: 'weight', tier: 3 },
+
+  // ===================== 등 (Tier 1: 핵심 8종) =====================
+  { id: 'ex-latpull', name: '랫풀다운', part: '등', type: 'weight', tier: 1 },
+  { id: 'ex-seatedrow', name: '시티드 케이블 로우', part: '등', type: 'weight', tier: 1 },
+  { id: 'ex-machine-row', name: '시티드 로우 머신', part: '등', type: 'weight', tier: 1 },
+  { id: 'ex-pullup', name: '풀업', part: '등', type: 'weight', tier: 1 },
+  { id: 'ex-assist-pullup', name: '어시스트 풀업 머신', part: '등', type: 'weight', tier: 1 },
+  { id: 'ex-barbellrow', name: '바벨 로우', part: '등', type: 'weight', tier: 1 },
+  { id: 'ex-onearm-dbrow', name: '원암 덤벨 로우', part: '등', type: 'weight', tier: 1 },
+  { id: 'ex-mag-latpull', name: '맥그립 랫풀다운', part: '등', type: 'weight', tier: 1 },
+  // 등 (Tier 2: 더 보기 인기순)
+  { id: 'ex-cable-arm-pulldown', name: '케이블 암 풀다운', part: '등', type: 'weight', tier: 2 },
+  { id: 'ex-tbar-row-m', name: '티바 로우 머신', part: '등', type: 'weight', tier: 2 },
+  { id: 'ex-chest-sup-tbar', name: '체스트 서포티드 티바 로우', part: '등', type: 'weight', tier: 2 },
+  { id: 'ex-high-row-m', name: '하이 로우 머신', part: '등', type: 'weight', tier: 2 },
+  { id: 'ex-low-row-m', name: '로우 로우 머신', part: '등', type: 'weight', tier: 2 },
+  { id: 'ex-mid-row-m', name: '미드 로우 머신', part: '등', type: 'weight', tier: 2 },
+  { id: 'ex-lat-wide-pulldown', name: '레터럴 와이드 풀다운', part: '등', type: 'weight', tier: 2 },
+  { id: 'ex-front-pulldown-m', name: '프론트 풀다운 머신', part: '등', type: 'weight', tier: 2 },
+  { id: 'ex-parallel-latpull', name: '패러럴그립 랫풀다운', part: '등', type: 'weight', tier: 2 },
+  { id: 'ex-undergrip-latpull', name: '언더그립 랫풀다운', part: '등', type: 'weight', tier: 2 },
+  { id: 'ex-closegrip-latpull', name: '클로즈그립 랫풀다운', part: '등', type: 'weight', tier: 2 },
+  { id: 'ex-weighted-pullup', name: '중량 풀업', part: '등', type: 'weight', tier: 2 },
+  { id: 'ex-chinup', name: '친업', part: '등', type: 'weight', tier: 2 },
+  { id: 'ex-db-row', name: '덤벨 로우', part: '등', type: 'weight', tier: 2 },
+  { id: 'ex-db-incline-row', name: '덤벨 인클라인 로우', part: '등', type: 'weight', tier: 2 },
+  { id: 'ex-hyperext', name: '하이퍼 익스텐션', part: '등', type: 'weight', tier: 2 },
+  { id: 'ex-back-ext-m', name: '백 익스텐션 머신', part: '등', type: 'weight', tier: 2 },
+  // 등 (Tier 3: 검색 전용 DB)
+  { id: 'ex-pendlay-row', name: '펜들레이 로우', part: '등', type: 'weight', tier: 3 },
+  { id: 'ex-bb-incline-row', name: '바벨 인클라인 로우', part: '등', type: 'weight', tier: 3 },
+  { id: 'ex-goodmorning', name: '굿모닝 엑서사이즈', part: '등', type: 'weight', tier: 3 },
+  { id: 'ex-weighted-chinup', name: '중량 친업', part: '등', type: 'weight', tier: 3 },
+  { id: 'ex-inverted-row', name: '인버티드 로우', part: '등', type: 'weight', tier: 3 },
+  { id: 'ex-bb-pullover', name: '바벨 풀오버', part: '등', type: 'weight', tier: 3 },
+  { id: 'ex-weighted-hyperext', name: '중량 하이퍼 익스텐션', part: '등', type: 'weight', tier: 3 },
+  { id: 'ex-back-ext', name: '백 익스텐션', part: '등', type: 'weight', tier: 3 },
+  { id: 'ex-smith-row', name: '스미스머신 로우', part: '등', type: 'weight', tier: 3 },
+  { id: 'ex-pause-bb-row', name: '정지 바벨 로우', part: '등', type: 'weight', tier: 3 },
+  { id: 'ex-floor-seated-row', name: '플로어 시티드 케이블 로우', part: '등', type: 'weight', tier: 3 },
+  { id: 'ex-undergrip-bb-row', name: '언더그립 바벨 로우', part: '등', type: 'weight', tier: 3 },
+  { id: 'ex-lying-bb-row', name: '라잉 바벨 로우', part: '등', type: 'weight', tier: 3 },
+  { id: 'ex-btn-pulldown', name: '비하인드 넥 풀다운', part: '등', type: 'weight', tier: 3 },
+  { id: 'ex-onearm-cable-pd', name: '원암 케이블 풀다운', part: '등', type: 'weight', tier: 3 },
+  { id: 'ex-onearm-latwide-pd', name: '원암 레터럴 와이드 풀다운', part: '등', type: 'weight', tier: 3 },
+  { id: 'ex-onearm-lowlow-m', name: '원암 로우 로우 머신', part: '등', type: 'weight', tier: 3 },
+  { id: 'ex-undergrip-highrow-m', name: '언더그립 하이 로우 머신', part: '등', type: 'weight', tier: 3 },
+  { id: 'ex-onearm-highrow-m', name: '원암 하이 로우 머신', part: '등', type: 'weight', tier: 3 },
+  { id: 'ex-onearm-seated-cable', name: '원암 시티드 케이블 로우', part: '등', type: 'weight', tier: 3 },
+  { id: 'ex-rackpull', name: '랙풀', part: '등', type: 'weight', tier: 3 },
+  { id: 'ex-smith-rackpull', name: '스미스머신 랙풀', part: '등', type: 'weight', tier: 3 },
+  { id: 'ex-parallel-pullup', name: '패러럴그립 풀업', part: '등', type: 'weight', tier: 3 },
+  { id: 'ex-parallel-w-pullup', name: '패러럴그립 중량 풀업', part: '등', type: 'weight', tier: 3 },
+  { id: 'ex-onearm-pullup', name: '원암 풀업', part: '등', type: 'weight', tier: 3 },
+  { id: 'ex-onearm-cable-lat', name: '원암 케이블 랫풀다운', part: '등', type: 'weight', tier: 3 },
+  { id: 'ex-standing-cable-row', name: '스탠딩 케이블 로우', part: '등', type: 'weight', tier: 3 },
+  { id: 'ex-trapbar-row', name: '트랩바 로우', part: '등', type: 'weight', tier: 3 },
+  { id: 'ex-dy-row-m', name: 'DY 로우 머신', part: '등', type: 'weight', tier: 3 },
+  { id: 'ex-onearm-kb-row', name: '원암 케틀벨 로우', part: '등', type: 'weight', tier: 3 },
+  { id: 'ex-highpulley-row', name: '하이풀리 케이블 로우', part: '등', type: 'weight', tier: 3 },
+  { id: 'ex-highpulley-1a-row', name: '하이풀리 원암 케이블 로우', part: '등', type: 'weight', tier: 3 },
+  { id: 'ex-lowpulley-1a-row', name: '로우풀리 원암 케이블 로우', part: '등', type: 'weight', tier: 3 },
+  { id: 'ex-lowpulley-rope-row', name: '로우풀리 케이블 로프 로우', part: '등', type: 'weight', tier: 3 },
+  { id: 'ex-cable-pullover', name: '케이블 풀오버', part: '등', type: 'weight', tier: 3 },
+  { id: 'ex-pullover-m', name: '풀오버 머신', part: '등', type: 'weight', tier: 3 },
+  { id: 'ex-linear-row-m', name: '리니어 로우 머신', part: '등', type: 'weight', tier: 3 },
+  { id: 'ex-wide-seated-cable', name: '와이드그립 시티드 케이블 로우', part: '등', type: 'weight', tier: 3 },
+  { id: 'ex-jumping-pullup', name: '점핑 풀업', part: '등', type: 'weight', tier: 3 },
+  { id: 'ex-deadhang', name: '데드행', part: '등', type: 'weight', tier: 3 },
+  { id: 'ex-renegade-row', name: '레니게이드 로우', part: '등', type: 'weight', tier: 3 },
+  { id: 'ex-pushup-renegade', name: '푸시업 레니게이드 로우', part: '등', type: 'weight', tier: 3 },
+  { id: 'ex-onearm-seated-m', name: '원암 시티드 로우 머신', part: '등', type: 'weight', tier: 3 },
+  { id: 'ex-undergrip-smith-row', name: '언더그립 스미스머신 로우', part: '등', type: 'weight', tier: 3 },
+  { id: 'ex-archer-pullup', name: '아처 풀업', part: '등', type: 'weight', tier: 3 },
+  { id: 'ex-lsit-pullup', name: 'L 싯 풀업', part: '등', type: 'weight', tier: 3 },
+  { id: 'ex-lying-db-row', name: '라잉 덤벨 로우', part: '등', type: 'weight', tier: 3 },
+  { id: 'ex-meadows-row', name: '메도우스 로우', part: '등', type: 'weight', tier: 3 },
+  { id: 'ex-landmine-row', name: '랜드마인 로우', part: '등', type: 'weight', tier: 3 },
+  { id: 'ex-onearm-landmine-row', name: '원암 랜드마인 로우', part: '등', type: 'weight', tier: 3 },
+  { id: 'ex-front-lever', name: '프론트 레버', part: '등', type: 'weight', tier: 3 },
+  { id: 'ex-rev-elbow-pushup', name: '리버스 엘보우 푸시업', part: '등', type: 'weight', tier: 3 },
+  { id: 'ex-ug-db-inc-row', name: '언더그립 덤벨 인클라인 로우', part: '등', type: 'weight', tier: 3 },
+  { id: 'ex-ug-front-pd-m', name: '언더그립 프론트 풀다운 머신', part: '등', type: 'weight', tier: 3 },
+  { id: 'ex-kb-incline-row', name: '케틀벨 인클라인 로우', part: '등', type: 'weight', tier: 3 },
+
+  // ===================== 어깨 (Tier 1: 핵심 7종) =====================
+  { id: 'ex-machine-shoulder', name: '숄더 프레스 머신', part: '어깨', type: 'weight', tier: 1 },
+  { id: 'ex-db-shoulder', name: '덤벨 숄더 프레스', part: '어깨', type: 'weight', tier: 1 },
+  { id: 'ex-ohp', name: '오버헤드 프레스', part: '어깨', type: 'weight', tier: 1 },
+  { id: 'ex-sidelat', name: '덤벨 레터럴 레이즈', part: '어깨', type: 'weight', tier: 1 },
+  { id: 'ex-machine-sidelat', name: '레터럴 레이즈 머신', part: '어깨', type: 'weight', tier: 1 },
+  { id: 'ex-reardelt', name: '리어 델토이드 플라이 머신', part: '어깨', type: 'weight', tier: 1 },
+  { id: 'ex-facepull', name: '페이스 풀', part: '어깨', type: 'weight', tier: 1 },
+  // 어깨 (Tier 2: 더 보기 인기순)
+  { id: 'ex-seated-db-lat', name: '시티드 덤벨 레터럴 레이즈', part: '어깨', type: 'weight', tier: 2 },
+  { id: 'ex-cable-sidelat', name: '케이블 레터럴 레이즈', part: '어깨', type: 'weight', tier: 2 },
+  { id: 'ex-smith-ohp', name: '스미스머신 오버헤드 프레스', part: '어깨', type: 'weight', tier: 2 },
+  { id: 'ex-arnold-press', name: '아놀드 덤벨 프레스', part: '어깨', type: 'weight', tier: 2 },
+  { id: 'ex-bentover-lat', name: '벤트오버 덤벨 레터럴 레이즈', part: '어깨', type: 'weight', tier: 2 },
+  { id: 'ex-cable-rev-fly', name: '케이블 리버스 플라이', part: '어깨', type: 'weight', tier: 2 },
+  { id: 'ex-db-front-raise', name: '덤벨 프론트 레이즈', part: '어깨', type: 'weight', tier: 2 },
+  { id: 'ex-db-shrug', name: '덤벨 슈러그', part: '어깨', type: 'weight', tier: 2 },
+  { id: 'ex-bb-shrug', name: '바벨 슈러그', part: '어깨', type: 'weight', tier: 2 },
+  { id: 'ex-seated-db-shoulder', name: '시티드 덤벨 숄더 프레스', part: '어깨', type: 'weight', tier: 2 },
+  { id: 'ex-onearm-cable-lat', name: '원암 케이블 레터럴 레이즈', part: '어깨', type: 'weight', tier: 2 },
+  { id: 'ex-ez-upright-row', name: '이지바 업라이트 로우', part: '어깨', type: 'weight', tier: 2 },
+  // 어깨 (Tier 3: 검색 전용 DB)
+  { id: 'ex-btn-press', name: '비하인드 넥 프레스', part: '어깨', type: 'weight', tier: 3 },
+  { id: 'ex-handstand', name: '핸드스탠드', part: '어깨', type: 'weight', tier: 3 },
+  { id: 'ex-hspu', name: '핸드스탠드 푸시업', part: '어깨', type: 'weight', tier: 3 },
+  { id: 'ex-bb-upright-row', name: '바벨 업라이트 로우', part: '어깨', type: 'weight', tier: 3 },
+  { id: 'ex-db-upright-row', name: '덤벨 업라이트 로우', part: '어깨', type: 'weight', tier: 3 },
+  { id: 'ex-push-press', name: '푸시 프레스', part: '어깨', type: 'weight', tier: 3 },
+  { id: 'ex-cable-front-raise', name: '케이블 프론트 레이즈', part: '어깨', type: 'weight', tier: 3 },
+  { id: 'ex-smith-shrug', name: '스미스머신 슈러그', part: '어깨', type: 'weight', tier: 3 },
+  { id: 'ex-bb-front-raise', name: '바벨 프론트 레이즈', part: '어깨', type: 'weight', tier: 3 },
+  { id: 'ex-ez-front-raise', name: '이지바 프론트 레이즈', part: '어깨', type: 'weight', tier: 3 },
+  { id: 'ex-seated-db-rear', name: '시티드 덤벨 리어 레터럴 레이즈', part: '어깨', type: 'weight', tier: 3 },
+  { id: 'ex-pike-pushup', name: '파이크 푸시업', part: '어깨', type: 'weight', tier: 3 },
+  { id: 'ex-seated-bb-shoulder', name: '시티드 바벨 숄더 프레스', part: '어깨', type: 'weight', tier: 3 },
+  { id: 'ex-plate-shoulder', name: '플레이트 숄더 프레스', part: '어깨', type: 'weight', tier: 3 },
+  { id: 'ex-y-raise', name: 'Y 레이즈', part: '어깨', type: 'weight', tier: 3 },
+  { id: 'ex-db-y-raise', name: '덤벨 Y 레이즈', part: '어깨', type: 'weight', tier: 3 },
+  { id: 'ex-shrug-m', name: '슈러그 머신', part: '어깨', type: 'weight', tier: 3 },
+  { id: 'ex-cable-shrug', name: '케이블 슈러그', part: '어깨', type: 'weight', tier: 3 },
+  { id: 'ex-cable-int-rot', name: '케이블 인터널 로테이션', part: '어깨', type: 'weight', tier: 3 },
+  { id: 'ex-cable-ext-rot', name: '케이블 익스터널 로테이션', part: '어깨', type: 'weight', tier: 3 },
+  { id: 'ex-landmine-press', name: '랜드마인 프레스', part: '어깨', type: 'weight', tier: 3 },
+  { id: 'ex-1a-landmine-press', name: '원암 랜드마인 프레스', part: '어깨', type: 'weight', tier: 3 },
+  { id: 'ex-bo-cable-lat', name: '벤트오버 케이블 레터럴 레이즈', part: '어깨', type: 'weight', tier: 3 },
+  { id: 'ex-cable-upright', name: '케이블 업라이트 로우', part: '어깨', type: 'weight', tier: 3 },
+  { id: 'ex-1a-db-lat', name: '원암 덤벨 레터럴 레이즈', part: '어깨', type: 'weight', tier: 3 },
+  { id: 'ex-db-inc-rear-lat', name: '덤벨 인클라인 리어 레터럴 레이즈', part: '어깨', type: 'weight', tier: 3 },
+  { id: 'ex-kb-shoulder', name: '케틀벨 숄더 프레스', part: '어깨', type: 'weight', tier: 3 },
+  { id: 'ex-1a-kb-shoulder', name: '원암 케틀벨 숄더 프레스', part: '어깨', type: 'weight', tier: 3 },
+  { id: 'ex-1a-db-inc-lat', name: '원암 덤벨 인클라인 레터럴 레이즈', part: '어깨', type: 'weight', tier: 3 },
+  { id: 'ex-inc-db-shoulder', name: '인클라인 덤벨 숄더 프레스', part: '어깨', type: 'weight', tier: 3 },
+  { id: 'ex-bo-lat-m', name: '벤트오버 레터럴 레이즈 머신', part: '어깨', type: 'weight', tier: 3 },
+  { id: 'ex-standing-sh-m', name: '스탠딩 숄더 프레스 머신', part: '어깨', type: 'weight', tier: 3 },
+  { id: 'ex-sidelying-rear', name: '사이드 라잉 리어 레이즈', part: '어깨', type: 'weight', tier: 3 },
+  { id: 'ex-sidelying-lat', name: '사이드 라잉 레터럴 레이즈', part: '어깨', type: 'weight', tier: 3 },
+  { id: 'ex-inc-bb-front', name: '인클라인 바벨 프론트 레이즈', part: '어깨', type: 'weight', tier: 3 },
+  { id: 'ex-inc-ez-front', name: '인클라인 이지바 프론트 레이즈', part: '어깨', type: 'weight', tier: 3 },
+  { id: 'ex-inc-db-front', name: '인클라인 덤벨 프론트 레이즈', part: '어깨', type: 'weight', tier: 3 },
+  { id: 'ex-bb-inc-front', name: '바벨 인클라인 프론트 레이즈', part: '어깨', type: 'weight', tier: 3 },
+  { id: 'ex-ez-inc-front', name: '이지바 인클라인 프론트 레이즈', part: '어깨', type: 'weight', tier: 3 },
+  { id: 'ex-db-inc-front', name: '덤벨 인클라인 프론트 레이즈', part: '어깨', type: 'weight', tier: 3 },
+  { id: 'ex-plate-front-rot', name: '플레이트 프론트 로테이션 레이즈', part: '어깨', type: 'weight', tier: 3 },
+  { id: 'ex-smith-upright', name: '스미스머신 업라이트 로우', part: '어깨', type: 'weight', tier: 3 },
+  { id: 'ex-smith-btn-press', name: '스미스머신 비하인드 넥 프레스', part: '어깨', type: 'weight', tier: 3 },
+  { id: 'ex-standing-lat-m', name: '스탠딩 레터럴 레이즈 머신', part: '어깨', type: 'weight', tier: 3 },
+  { id: 'ex-trapbar-ohp', name: '트랩바 오버헤드 프레스', part: '어깨', type: 'weight', tier: 3 },
+  { id: 'ex-pseudo-planche', name: '수도 플란체 푸시업', part: '어깨', type: 'weight', tier: 3 },
+  { id: 'ex-1a-facepull', name: '원암 페이스 풀', part: '어깨', type: 'weight', tier: 3 },
+  { id: 'ex-bb-inc-reardelt', name: '바벨 인클라인 리어 델트 로우', part: '어깨', type: 'weight', tier: 3 },
+  { id: 'ex-seated-cable-rear', name: '시티드 케이블 리어 레터럴 레이즈', part: '어깨', type: 'weight', tier: 3 },
+  { id: 'ex-cable-rear-lat', name: '케이블 리어 레터럴 레이즈', part: '어깨', type: 'weight', tier: 3 },
+  { id: 'ex-neck-curl', name: '넥 컬', part: '어깨', type: 'weight', tier: 3 },
+  { id: 'ex-plate-front', name: '플레이트 프론트 레이즈', part: '어깨', type: 'weight', tier: 3 },
+  { id: 'ex-1a-reardelt-m', name: '원암 리어 델토이드 플라이 머신', part: '어깨', type: 'weight', tier: 3 },
+  { id: 'ex-kelso-shrug', name: '켈소 슈러그', part: '어깨', type: 'weight', tier: 3 },
+  { id: 'ex-neck-ext', name: '넥 익스텐션', part: '어깨', type: 'weight', tier: 3 },
+  { id: 'ex-t-raise', name: 'T 레이즈', part: '어깨', type: 'weight', tier: 3 },
+  { id: 'ex-planche', name: '플란체', part: '어깨', type: 'weight', tier: 3 },
+  { id: 'ex-tuck-planche', name: '턱 플란체', part: '어깨', type: 'weight', tier: 3 },
+  { id: 'ex-1a-db-shoulder', name: '원암 덤벨 숄더 프레스', part: '어깨', type: 'weight', tier: 3 },
+  { id: 'ex-1a-cable-front', name: '원암 케이블 프론트 레이즈', part: '어깨', type: 'weight', tier: 3 },
+  { id: 'ex-kb-halo', name: '케틀벨 헤일로', part: '어깨', type: 'weight', tier: 3 },
+  { id: 'ex-1a-db-front', name: '원암 덤벨 프론트 레이즈', part: '어깨', type: 'weight', tier: 3 },
+  { id: 'ex-1a-cable-revfly', name: '원암 케이블 리버스 플라이', part: '어깨', type: 'weight', tier: 3 },
+  { id: 'ex-cable-y-raise', name: '케이블 Y 레이즈', part: '어깨', type: 'weight', tier: 3 },
+  { id: 'ex-db-ext-rot', name: '덤벨 익스터널 로테이션', part: '어깨', type: 'weight', tier: 3 },
+  { id: 'ex-db-lu-raise', name: '덤벨 루 레이즈', part: '어깨', type: 'weight', tier: 3 },
+  { id: 'ex-kb-bottomup', name: '케틀벨 바텀업 프레스', part: '어깨', type: 'weight', tier: 3 },
+  { id: 'ex-scaption', name: '스캡션', part: '어깨', type: 'weight', tier: 3 },
+  { id: 'ex-std-cable-rearrow', name: '스탠딩 케이블 리어 델트 로우', part: '어깨', type: 'weight', tier: 3 },
+  { id: 'ex-kb-bent-press', name: '케틀벨 벤트 프레스', part: '어깨', type: 'weight', tier: 3 },
+
+  // ===================== 팔 (Tier 1: 핵심 7종) =====================
+  { id: 'ex-tricep', name: '케이블 푸시 다운', part: '팔', type: 'weight', tier: 1 },
+  { id: 'ex-cablecurl', name: '케이블 컬', part: '팔', type: 'weight', tier: 1 },
+  { id: 'ex-bicep', name: '덤벨 컬', part: '팔', type: 'weight', tier: 1 },
+  { id: 'ex-hammer-curl', name: '덤벨 해머 컬', part: '팔', type: 'weight', tier: 1 },
+  { id: 'ex-ezbar-curl', name: '이지바 컬', part: '팔', type: 'weight', tier: 1 },
+  { id: 'ex-barbell-curl', name: '바벨 컬', part: '팔', type: 'weight', tier: 1 },
+  { id: 'ex-lying-tri', name: '스컬 크러셔', part: '팔', type: 'weight', tier: 1 },
+  // 팔 (Tier 2: 더 보기 인기순)
+  { id: 'ex-cable-rope-pd', name: '케이블 로프 푸시 다운', part: '팔', type: 'weight', tier: 2 },
+  { id: 'ex-cable-oh-tri', name: '케이블 오버헤드 트라이셉 익스텐션', part: '팔', type: 'weight', tier: 2 },
+  { id: 'ex-preacher-m', name: '프리처 컬 머신', part: '팔', type: 'weight', tier: 2 },
+  { id: 'ex-ez-preacher', name: '이지바 프리처 컬', part: '팔', type: 'weight', tier: 2 },
+  { id: 'ex-incline-db-curl', name: '인클라인 덤벨 컬', part: '팔', type: 'weight', tier: 2 },
+  { id: 'ex-db-tri-ext', name: '덤벨 트라이셉 익스텐션', part: '팔', type: 'weight', tier: 2 },
+  { id: 'ex-tri-ext-m', name: '트라이셉 익스텐션 머신', part: '팔', type: 'weight', tier: 2 },
+  { id: 'ex-tri-press-m', name: '트라이셉 프레스 머신', part: '팔', type: 'weight', tier: 2 },
+  { id: 'ex-arm-curl-m', name: '암 컬 머신', part: '팔', type: 'weight', tier: 2 },
+  { id: 'ex-bicep-curl-m', name: '바이셉 컬 머신', part: '팔', type: 'weight', tier: 2 },
+  { id: 'ex-cable-hammer', name: '케이블 해머 컬', part: '팔', type: 'weight', tier: 2 },
+  { id: 'ex-db-kickback', name: '덤벨 킥백', part: '팔', type: 'weight', tier: 2 },
+  { id: 'ex-bench-dips', name: '벤치 딥스', part: '팔', type: 'weight', tier: 2 },
+  // 팔 (Tier 3: 검색 전용 DB)
+  { id: 'ex-closegrip-bench', name: '클로즈그립 벤치프레스', part: '팔', type: 'weight', tier: 3 },
+  { id: 'ex-seated-db-tri', name: '시티드 덤벨 트라이셉 익스텐션', part: '팔', type: 'weight', tier: 3 },
+  { id: 'ex-cable-tri-ext', name: '케이블 트라이셉 익스텐션', part: '팔', type: 'weight', tier: 3 },
+  { id: 'ex-bb-wrist-curl', name: '바벨 리스트 컬', part: '팔', type: 'weight', tier: 3 },
+  { id: 'ex-ez-wrist-curl', name: '이지바 리스트 컬', part: '팔', type: 'weight', tier: 3 },
+  { id: 'ex-db-wrist-curl', name: '덤벨 리스트 컬', part: '팔', type: 'weight', tier: 3 },
+  { id: 'ex-bb-lying-tri', name: '바벨 라잉 트라이셉 익스텐션', part: '팔', type: 'weight', tier: 3 },
+  { id: 'ex-db-preacher', name: '덤벨 프리처 컬', part: '팔', type: 'weight', tier: 3 },
+  { id: 'ex-bb-preacher', name: '바벨 프리처 컬', part: '팔', type: 'weight', tier: 3 },
+  { id: 'ex-cable-lying-tri', name: '케이블 라잉 트라이셉 익스텐션', part: '팔', type: 'weight', tier: 3 },
+  { id: 'ex-rev-bb-wrist', name: '리버스 바벨 리스트 컬', part: '팔', type: 'weight', tier: 3 },
+  { id: 'ex-rev-db-wrist', name: '리버스 덤벨 리스트 컬', part: '팔', type: 'weight', tier: 3 },
+  { id: 'ex-wrist-roller', name: '리스트 롤러', part: '팔', type: 'weight', tier: 3 },
+  { id: 'ex-rev-bb-curl', name: '리버스 바벨 컬', part: '팔', type: 'weight', tier: 3 },
+  { id: 'ex-hand-gripper', name: '악력기', part: '팔', type: 'weight', tier: 3 },
+  { id: 'ex-conc-curl', name: '컨센트레이션 컬', part: '팔', type: 'weight', tier: 3 },
+  { id: 'ex-bb-jm-press', name: '바벨 JM 프레스', part: '팔', type: 'weight', tier: 3 },
+  { id: 'ex-smith-jm-press', name: '스미스머신 JM 프레스', part: '팔', type: 'weight', tier: 3 },
+  { id: 'ex-rev-ez-curl', name: '리버스 이지바 컬', part: '팔', type: 'weight', tier: 3 },
+  { id: 'ex-revgrip-pushup', name: '리버스그립 푸시업', part: '팔', type: 'weight', tier: 3 },
+  { id: 'ex-ez-tri-ext', name: '이지바 트라이셉 익스텐션', part: '팔', type: 'weight', tier: 3 },
+  { id: 'ex-cg-smith-bench', name: '클로즈그립 스미스머신 벤치프레스', part: '팔', type: 'weight', tier: 3 },
+  { id: 'ex-ez-btb-wrist', name: '이지바 비하인드 백 리스트 컬', part: '팔', type: 'weight', tier: 3 },
+  { id: 'ex-1a-db-wrist', name: '원암 덤벨 리스트 컬', part: '팔', type: 'weight', tier: 3 },
+  { id: 'ex-db-lying-tri', name: '덤벨 라잉 트라이셉 익스텐션', part: '팔', type: 'weight', tier: 3 },
+  { id: 'ex-ez-lying-tri', name: '이지바 라잉 트라이셉 익스텐션', part: '팔', type: 'weight', tier: 3 },
+  { id: 'ex-inc-db-hammer', name: '인클라인 덤벨 해머 컬', part: '팔', type: 'weight', tier: 3 },
+  { id: 'ex-db-skull', name: '덤벨 스컬 크러셔', part: '팔', type: 'weight', tier: 3 },
+  { id: 'ex-seated-bb-tri', name: '시티드 바벨 트라이셉 익스텐션', part: '팔', type: 'weight', tier: 3 },
+  { id: 'ex-btb-wrist', name: '비하인드 백 리스트 컬', part: '팔', type: 'weight', tier: 3 },
+  { id: 'ex-1a-db-curl', name: '원암 덤벨 컬', part: '팔', type: 'weight', tier: 3 },
+  { id: 'ex-1a-db-hammer', name: '원암 덤벨 해머 컬', part: '팔', type: 'weight', tier: 3 },
+  { id: 'ex-rev-ez-wrist', name: '리버스 이지바 리스트 컬', part: '팔', type: 'weight', tier: 3 },
+  { id: 'ex-db-wrist-sup', name: '덤벨 리스트 수피네이션', part: '팔', type: 'weight', tier: 3 },
+  { id: 'ex-db-wrist-rad', name: '덤벨 리스트 라디얼 플렉션', part: '팔', type: 'weight', tier: 3 },
+  { id: 'ex-cable-stretch-curl', name: '케이블 스트레치 컬', part: '팔', type: 'weight', tier: 3 },
+  { id: 'ex-cable-cross-tri', name: '케이블 크로스 트라이셉 익스텐션', part: '팔', type: 'weight', tier: 3 },
+  { id: 'ex-db-spider-curl', name: '덤벨 스파이더 컬', part: '팔', type: 'weight', tier: 3 },
+  { id: 'ex-ez-spider-curl', name: '이지바 스파이더 컬', part: '팔', type: 'weight', tier: 3 },
+  { id: 'ex-cable-ez-pd', name: '케이블 이지바 푸시 다운', part: '팔', type: 'weight', tier: 3 },
+  { id: 'ex-rev-db-curl', name: '리버스 덤벨 컬', part: '팔', type: 'weight', tier: 3 },
+  { id: 'ex-seated-db-hammer', name: '시티드 덤벨 해머 컬', part: '팔', type: 'weight', tier: 3 },
+  { id: 'ex-seated-db-curl', name: '시티드 덤벨 컬', part: '팔', type: 'weight', tier: 3 },
+  { id: 'ex-db-preacher-hm', name: '덤벨 프리처 해머 컬', part: '팔', type: 'weight', tier: 3 },
+  { id: 'ex-db-inc-kickback', name: '덤벨 인클라인 킥백', part: '팔', type: 'weight', tier: 3 },
+  { id: 'ex-bb-spider-curl', name: '바벨 스파이더 컬', part: '팔', type: 'weight', tier: 3 },
+  { id: 'ex-1a-db-tri', name: '원암 덤벨 트라이셉 익스텐션', part: '팔', type: 'weight', tier: 3 },
+  { id: 'ex-1a-cable-kick', name: '원암 케이블 트라이셉 킥백', part: '팔', type: 'weight', tier: 3 },
+  { id: 'ex-1a-cable-pd', name: '원암 케이블 푸시 다운', part: '팔', type: 'weight', tier: 3 },
+  { id: 'ex-zottman-curl', name: '조트맨 컬', part: '팔', type: 'weight', tier: 3 },
+  { id: 'ex-crossbody-hammer', name: '크로스 바디 해머 컬', part: '팔', type: 'weight', tier: 3 },
+  { id: 'ex-1a-cable-ohtri', name: '원암 케이블 오버헤드 트라이셉 익스텐션', part: '팔', type: 'weight', tier: 3 },
+  { id: 'ex-floor-dips', name: '플로어 딥스', part: '팔', type: 'weight', tier: 3 },
+  { id: 'ex-db-tate-press', name: '덤벨 테이트 프레스', part: '팔', type: 'weight', tier: 3 },
+  { id: 'ex-rev-cable-pd', name: '리버스그립 케이블 푸시 다운', part: '팔', type: 'weight', tier: 3 },
+  { id: 'ex-oh-cable-curl', name: '오버헤드 케이블 컬', part: '팔', type: 'weight', tier: 3 },
+  { id: 'ex-cable-preacher', name: '케이블 프리처 컬', part: '팔', type: 'weight', tier: 3 },
+  { id: 'ex-1a-cable-curl', name: '원암 케이블 컬', part: '팔', type: 'weight', tier: 3 },
+  { id: 'ex-db-drag-curl', name: '덤벨 드래그 컬', part: '팔', type: 'weight', tier: 3 },
+  { id: 'ex-cable-drag-curl', name: '케이블 드래그 컬', part: '팔', type: 'weight', tier: 3 },
+  { id: 'ex-bb-drag-curl', name: '바벨 드래그 컬', part: '팔', type: 'weight', tier: 3 },
+  { id: 'ex-1a-preacher-m', name: '원암 프리처 컬 머신', part: '팔', type: 'weight', tier: 3 },
+  { id: 'ex-rev-bb-spider', name: '리버스 바벨 스파이더 컬', part: '팔', type: 'weight', tier: 3 },
+
+  // ===================== 하체 (Tier 1: 핵심 8종) =====================
+  { id: 'ex-squat', name: '바벨 백스쿼트', part: '하체', type: 'weight', tier: 1 },
+  { id: 'ex-legpress', name: '레그 프레스', part: '하체', type: 'weight', tier: 1 },
+  { id: 'ex-legext', name: '레그 익스텐션', part: '하체', type: 'weight', tier: 1 },
+  { id: 'ex-legcurl', name: '시티드 레그 컬', part: '하체', type: 'weight', tier: 1 },
+  { id: 'ex-deadlift', name: '바벨 데드리프트', part: '하체', type: 'weight', tier: 1 },
+  { id: 'ex-rdl', name: '루마니안 데드리프트', part: '하체', type: 'weight', tier: 1 },
+  { id: 'ex-hacksquat', name: '핵 스쿼트 머신', part: '하체', type: 'weight', tier: 1 },
+  { id: 'ex-hipthrust', name: '힙 쓰러스트 머신', part: '하체', type: 'weight', tier: 1 },
+  // 하체 (Tier 2: 더 보기 인기순)
+  { id: 'ex-laying-legcurl', name: '레그 컬 (라잉)', part: '하체', type: 'weight', tier: 2 },
+  { id: 'ex-smith-squat', name: '스미스머신 스쿼트', part: '하체', type: 'weight', tier: 2 },
+  { id: 'ex-v-squat', name: '브이 스쿼트', part: '하체', type: 'weight', tier: 2 },
+  { id: 'ex-hip-abd-m', name: '힙 어브덕션 머신', part: '하체', type: 'weight', tier: 2 },
+  { id: 'ex-hip-add-m', name: '힙 어덕션 머신', part: '하체', type: 'weight', tier: 2 },
+  { id: 'ex-lunge', name: '덤벨 런지', part: '하체', type: 'weight', tier: 2 },
+  { id: 'ex-db-bulgarian', name: '덤벨 불가리안 스플릿 스쿼트', part: '하체', type: 'weight', tier: 2 },
+  { id: 'ex-db-goblet', name: '덤벨 고블릿 스쿼트', part: '하체', type: 'weight', tier: 2 },
+  { id: 'ex-bb-hipthrust', name: '바벨 힙 쓰러스트', part: '하체', type: 'weight', tier: 2 },
+  { id: 'ex-standing-calf-m', name: '스탠딩 카프 레이즈 머신', part: '하체', type: 'weight', tier: 2 },
+  { id: 'ex-seated-calf-m', name: '시티드 카프 레이즈 머신', part: '하체', type: 'weight', tier: 2 },
+  { id: 'ex-front-squat', name: '프론트 스쿼트', part: '하체', type: 'weight', tier: 2 },
+  { id: 'ex-sumo-dead', name: '스모 데드리프트', part: '하체', type: 'weight', tier: 2 },
+  { id: 'ex-glute-kick-m', name: '글루트 킥백 머신', part: '하체', type: 'weight', tier: 2 },
+  { id: 'ex-pendulum-squat', name: '펜듈럼 스쿼트 머신', part: '하체', type: 'weight', tier: 2 },
+  // 하체 (Tier 3: 검색 전용 DB)
+  { id: 'ex-zercher-squat', name: '저처 스쿼트', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-bb-bulgarian', name: '바벨 불가리안 스플릿 스쿼트', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-db-split-squat', name: '덤벨 스플릿 스쿼트', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-bw-split-squat', name: '맨몸 스플릿 스쿼트', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-air-squat', name: '에어 스쿼트', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-jump-squat', name: '점프 스쿼트', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-kb-goblet', name: '케틀벨 고블릿 스쿼트', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-bw-lunge', name: '런지', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-stepup', name: '스텝업', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-weighted-stepup', name: '중량 스텝업', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-bw-hipthrust', name: '힙 쓰러스트', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-bb-oh-squat', name: '바벨 오버헤드 스쿼트', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-rev-vsquat', name: '리버스 브이 스쿼트', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-pause-backsquat', name: '정지 백스쿼트', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-trapbar-dead', name: '트랩바 데드리프트', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-smith-split', name: '스미스머신 스플릿 스쿼트', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-smith-dead', name: '스미스머신 데드리프트', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-cable-hip-abd', name: '케이블 힙 어브덕션', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-pause-dead', name: '정지 데드리프트', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-pause-sumo', name: '정지 스모 데드리프트', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-bb-box-squat', name: '바벨 박스 스쿼트', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-bb-front-lunge', name: '바벨 프론트 랙 런지', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-bb-jump-squat', name: '바벨 점프 스쿼트', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-bb-lunge', name: '바벨 런지', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-bb-lat-lunge', name: '바벨 레터럴 런지', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-bb-split-squat', name: '바벨 스플릿 스쿼트', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-bb-standing-calf', name: '바벨 스탠딩 카프 레이즈', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-stiff-dead', name: '스티프 레그 데드리프트', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-bw-oh-squat', name: '맨몸 오버헤드 스쿼트', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-db-sumo-squat', name: '덤벨 스모 스쿼트', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-db-leg-curl', name: '덤벨 레그 컬', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-db-squat', name: '덤벨 스쿼트', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-bb-hack-squat', name: '바벨 핵 스쿼트', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-bw-calf-raise', name: '맨몸 카프 레이즈', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-glute-bridge', name: '글루트 브릿지', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-db-rdl', name: '덤벨 루마니안 데드리프트', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-lying-hip-abd', name: '라잉 힙 어브덕션', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-1leg-glute-br', name: '원레그 글루트 브릿지', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-pistol-box-sq', name: '피스톨 박스 스쿼트', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-sidelying-clam', name: '사이드 라잉 클램', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-bw-1leg-dead', name: '맨몸 원레그 데드리프트', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-bb-1leg-dead', name: '바벨 원레그 데드리프트', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-db-1leg-dead', name: '덤벨 원레그 데드리프트', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-kb-dead', name: '케틀벨 데드리프트', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-kb-sumo-dead', name: '케틀벨 스모 데드리프트', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-db-sumo-dead', name: '덤벨 스모 데드리프트', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-db-stiff-dead', name: '덤벨 스티프 레그 데드리프트', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-db-lat-lunge', name: '덤벨 레터럴 런지', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-kb-lat-lunge', name: '케틀벨 레터럴 런지', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-bw-lat-lunge', name: '맨몸 레터럴 런지', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-1leg-ext', name: '원레그 익스텐션', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-1leg-curl', name: '원레그 컬', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-1leg-press', name: '원레그 프레스', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-horiz-legpress', name: '수평 레그 프레스', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-horiz-1legpress', name: '수평 원레그 프레스', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-seated-1legcurl', name: '시티드 원레그 컬', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-nordic-ham', name: '노르딕 햄스트링 컬', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-bb-sumo-squat', name: '바벨 스모 스쿼트', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-kb-sumo-squat', name: '케틀벨 스모 스쿼트', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-sumo-air-squat', name: '스모 에어 스쿼트', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-pistol-squat', name: '피스톨 스쿼트', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-donkey-kick', name: '덩키 킥', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-cable-kickback', name: '케이블 킥백', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-deficit-dead', name: '데피싯 데드리프트', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-lunge-twist', name: '런지 트위스트', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-kb-lunge-twist', name: '케틀벨 런지 트위스트', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-cable-pullthru', name: '케이블 풀 스루', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-monster-glute', name: '몬스터 글루트 머신', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-linear-hacksquat', name: '리니어 핵 스쿼트 머신', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-smith-calf', name: '스미스머신 카프 레이즈', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-db-standing-calf', name: '덤벨 스탠딩 카프 레이즈', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-bb-back-lunge', name: '바벨 백워드 런지', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-kb-back-lunge', name: '케틀벨 백워드 런지', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-bw-back-lunge', name: '맨몸 백워드 런지', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-standing-ham-m', name: '스탠딩 햄스트링 컬 머신', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-ghr', name: '글루트 햄 레이즈', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-smith-bulgarian', name: '스미스머신 불가리안 스플릿 스쿼트', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-belt-squat', name: '벨트 스쿼트 머신', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-safetybar-squat', name: '세이프티바 스쿼트', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-smith-hipthrust', name: '스미스머신 힙 쓰러스트', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-donkey-calf', name: '덩키 카프 레이즈', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-trapbar-squat', name: '트랩바 스쿼트', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-db-front-squat', name: '덤벨 프론트 스쿼트', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-bosu-1leg-dead', name: '보수볼 원레그 데드리프트', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-bosu-db-1leg', name: '보수볼 덤벨 원레그 데드리프트', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-leverage-squat', name: '레버리지 스쿼트 머신', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-fire-hydrant', name: '파이어 하이드런트', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-wide-air-squat', name: '와이드 에어 스쿼트', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-standing-hip-abd', name: '스탠딩 힙 어브덕션', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-rotary-calf-m', name: '로터리 카프 머신', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-kb-1leg-dead', name: '케틀벨 원레그 데드리프트', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-sissy-squat', name: '시시 스쿼트', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-weighted-sissy', name: '중량 시시 스쿼트', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-smith-hacksquat', name: '스미스머신 핵 스쿼트', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-db-walk-lunge', name: '덤벨 워킹 런지', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-db-deadlift', name: '덤벨 데드리프트', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-bw-walk-lunge', name: '맨몸 워킹 런지', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-jump-lunge', name: '점프 런지', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-wall-sit', name: '월 싯', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-legpress-calf', name: '레그 프레스 카프 레이즈', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-rev-hacksquat', name: '리버스 핵 스쿼트 머신', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-db-hipthrust', name: '덤벨 힙 쓰러스트', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-bw-1leg-calf', name: '맨몸 원레그 카프 레이즈', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-bw-bulgarian', name: '맨몸 불가리안 스플릿 스쿼트', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-smith-lunge', name: '스미스머신 런지', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-curtsy-lunge', name: '커트시 런지', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-bb-1leg-hipth', name: '바벨 원레그 힙 쓰러스트', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-kb-front-squat', name: '케틀벨 프론트 스쿼트', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-cable-hip-add', name: '케이블 힙 어덕션', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-rev-hyper-m', name: '리버스 하이퍼 머신', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-bb-walk-lunge', name: '바벨 워킹 런지', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-db-lat-stepup', name: '덤벨 레터럴 스텝업', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-tibialis-raise', name: '티비알리스 레이즈', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-sled-push', name: '슬레드 푸시', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-landmine-squat', name: '랜드마인 스쿼트', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-box-squat', name: '박스 스쿼트', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-sled-drag', name: '슬레드 드래그', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-bb-bstance-rdl', name: '바벨 B 스탠스 루마니안 데드리프트', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-sm-bstance-rdl', name: '스미스머신 B 스탠스 루마니안 데드리프트', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-db-bstance-rdl', name: '덤벨 B 스탠스 루마니안 데드리프트', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-db-1leg-calf', name: '덤벨 원레그 카프 레이즈', part: '하체', type: 'weight', tier: 3 },
+  { id: 'ex-squat-press-m', name: '스쿼트 프레스 머신', part: '하체', type: 'weight', tier: 3 },
+
+  // ===================== 복부 (Tier 1: 핵심 7종) =====================
+  { id: 'ex-crunch', name: '크런치', part: '복부', type: 'weight', tier: 1 },
+  { id: 'ex-crunch-machine', name: '복근 크런치 머신', part: '복부', type: 'weight', tier: 1 },
+  { id: 'ex-plank', name: '행잉 레그 레이즈', part: '복부', type: 'weight', tier: 1 },
+  { id: 'ex-leg-raise', name: '레그 레이즈', part: '복부', type: 'weight', tier: 1 },
+  { id: 'ex-plank-basic', name: '플랭크', part: '복부', type: 'weight', tier: 1 },
+  { id: 'ex-cable-crunch', name: '케이블 크런치', part: '복부', type: 'weight', tier: 1 },
+  { id: 'ex-ab-wheel', name: '복근 롤아웃', part: '복부', type: 'weight', tier: 1 },
+  // 복부 (Tier 2: 더 보기 인기순)
+  { id: 'ex-hanging-knee', name: '행잉 니 레이즈', part: '복부', type: 'weight', tier: 2 },
+  { id: 'ex-captains-chair', name: '캡틴스 체어 니 레이즈', part: '복부', type: 'weight', tier: 2 },
+  { id: 'ex-situp', name: '싯업', part: '복부', type: 'weight', tier: 2 },
+  { id: 'ex-russian-twist', name: '러시안 트위스트', part: '복부', type: 'weight', tier: 2 },
+  { id: 'ex-bicycle-crunch', name: '바이시클 크런치', part: '복부', type: 'weight', tier: 2 },
+  { id: 'ex-torso-rotation', name: '토르소 로테이션 머신', part: '복부', type: 'weight', tier: 2 },
+  { id: 'ex-decline-crunch', name: '디클라인 크런치', part: '복부', type: 'weight', tier: 2 },
+  { id: 'ex-decline-situp', name: '디클라인 싯업', part: '복부', type: 'weight', tier: 2 },
+  { id: 'ex-side-plank', name: '사이드 플랭크', part: '복부', type: 'weight', tier: 2 },
+  { id: 'ex-toes-to-bar', name: '토즈 투 바', part: '복부', type: 'weight', tier: 2 },
+  { id: 'ex-ab-coaster', name: '복근 코스터 머신', part: '복부', type: 'weight', tier: 2 },
+  // 복부 (Tier 3: 검색 전용 DB)
+  { id: 'ex-v-up', name: '브이 업', part: '복부', type: 'weight', tier: 3 },
+  { id: 'ex-heel-touch', name: '힐 터치', part: '복부', type: 'weight', tier: 3 },
+  { id: 'ex-hollow-rock', name: '할로우 락', part: '복부', type: 'weight', tier: 3 },
+  { id: 'ex-hollow-pos', name: '할로우 포지션', part: '복부', type: 'weight', tier: 3 },
+  { id: 'ex-db-side-bend', name: '덤벨 사이드 벤드', part: '복부', type: 'weight', tier: 3 },
+  { id: 'ex-shoulder-tap', name: '숄더 탭', part: '복부', type: 'weight', tier: 3 },
+  { id: 'ex-w-hanging-knee', name: '중량 행잉 니 레이즈', part: '복부', type: 'weight', tier: 3 },
+  { id: 'ex-pilates-jack', name: '필라테스 잭나이프', part: '복부', type: 'weight', tier: 3 },
+  { id: 'ex-rev-crunch', name: '리버스 크런치', part: '복부', type: 'weight', tier: 3 },
+  { id: 'ex-45-side-bend', name: '45도 사이드 벤드', part: '복부', type: 'weight', tier: 3 },
+  { id: 'ex-rkc-plank', name: 'RKC 플랭크', part: '복부', type: 'weight', tier: 3 },
+  { id: 'ex-cable-side-bend', name: '케이블 사이드 벤드', part: '복부', type: 'weight', tier: 3 },
+  { id: 'ex-w-decline-crunch', name: '중량 디클라인 크런치', part: '복부', type: 'weight', tier: 3 },
+  { id: 'ex-dec-rev-crunch', name: '디클라인 리버스 크런치', part: '복부', type: 'weight', tier: 3 },
+  { id: 'ex-w-decline-situp', name: '중량 디클라인 싯업', part: '복부', type: 'weight', tier: 3 },
+  { id: 'ex-side-crunch', name: '사이드 크런치', part: '복부', type: 'weight', tier: 3 },
+  { id: 'ex-cable-twist', name: '케이블 트위스트', part: '복부', type: 'weight', tier: 3 },
+  { id: 'ex-abd-hipthrust', name: '업도미널 힙 쓰러스트', part: '복부', type: 'weight', tier: 3 },
+  { id: 'ex-w-abd-hipth', name: '중량 업도미널 힙 쓰러스트', part: '복부', type: 'weight', tier: 3 },
+  { id: 'ex-seated-kneeup', name: '시티드 니업', part: '복부', type: 'weight', tier: 3 },
+  { id: 'ex-plank-twist', name: '플랭크 트위스트', part: '복부', type: 'weight', tier: 3 },
+  { id: 'ex-deadbug', name: '데드버그', part: '복부', type: 'weight', tier: 3 },
+  { id: 'ex-bird-dog', name: '버드독', part: '복부', type: 'weight', tier: 3 },
+  { id: 'ex-cat-cow', name: '캣 카우 스트레치', part: '복부', type: 'weight', tier: 3 },
+  { id: 'ex-dragon-flag', name: '드래곤 플래그', part: '복부', type: 'weight', tier: 3 },
+  { id: 'ex-pallof-press', name: '케이블 팔로프 프레스', part: '복부', type: 'weight', tier: 3 },
+  { id: 'ex-kb-windmill', name: '케틀벨 윈드밀', part: '복부', type: 'weight', tier: 3 },
+  { id: 'ex-landmine-rot', name: '랜드마인 로테이션', part: '복부', type: 'weight', tier: 3 },
+  { id: 'ex-crossbody-crunch', name: '크로스 바디 크런치', part: '복부', type: 'weight', tier: 3 },
+  { id: 'ex-rev-plank', name: '리버스 플랭크', part: '복부', type: 'weight', tier: 3 },
+  { id: 'ex-plank-jack', name: '플랭크 잭', part: '복부', type: 'weight', tier: 3 },
+  { id: 'ex-flutter-kick', name: '플러터 킥', part: '복부', type: 'weight', tier: 3 },
+  { id: 'ex-db-russian-twist', name: '덤벨 러시안 트위스트', part: '복부', type: 'weight', tier: 3 },
+  { id: 'ex-v-sit', name: '브이 싯', part: '복부', type: 'weight', tier: 3 },
+  { id: 'ex-kb-side-bend', name: '케틀벨 사이드 벤드', part: '복부', type: 'weight', tier: 3 },
+  { id: 'ex-legraise-hiplift', name: '레그 레이즈 힙 리프트', part: '복부', type: 'weight', tier: 3 },
+  { id: 'ex-knee-side-plank', name: '무릎 사이드 플랭크', part: '복부', type: 'weight', tier: 3 },
+  { id: 'ex-gymball-plank', name: '짐볼 플랭크', part: '복부', type: 'weight', tier: 3 },
+
+  // ===================== 유산소 (Tier 1: 핵심 6종) =====================
+  { id: 'ex-treadmill', name: '트레드밀', part: '유산소', type: 'cardio', tier: 1 },
+  { id: 'ex-cycle', name: '사이클', part: '유산소', type: 'cardio', tier: 1 },
+  { id: 'ex-stair', name: '계단 오르기 (천국의 계단)', part: '유산소', type: 'cardio', tier: 1 },
+  { id: 'ex-rowing', name: '로잉 머신', part: '유산소', type: 'cardio', tier: 1 },
+  { id: 'ex-elliptical', name: '일립티컬 머신', part: '유산소', type: 'cardio', tier: 1 },
+  { id: 'ex-incline-walk', name: '걷기 (인클라인)', part: '유산소', type: 'cardio', tier: 1 },
+  // 유산소 (Tier 2: 더 보기 인기순)
+  { id: 'ex-assault-bike', name: '어썰트 바이크', part: '유산소', type: 'cardio', tier: 2 },
+  { id: 'ex-stepmill', name: '스텝밀', part: '유산소', type: 'cardio', tier: 2 },
+  { id: 'ex-running', name: '달리기', part: '유산소', type: 'cardio', tier: 2 },
+  { id: 'ex-jumprope', name: '줄넘기', part: '유산소', type: 'cardio', tier: 2 },
+  { id: 'ex-ski-erg', name: '스키 머신', part: '유산소', type: 'cardio', tier: 2 },
+  // 유산소 (Tier 3: 검색 전용 DB)
+  { id: 'ex-double-under', name: '이단 뛰기', part: '유산소', type: 'cardio', tier: 3 },
+  { id: 'ex-highknee-skip', name: '하이니 스킵', part: '유산소', type: 'cardio', tier: 3 },
+  { id: 'ex-swimming', name: '수영', part: '유산소', type: 'cardio', tier: 3 },
+  { id: 'ex-step-machine', name: '스텝 머신', part: '유산소', type: 'cardio', tier: 3 },
+  { id: 'ex-curved-treadmill', name: '무동력 트레드밀', part: '유산소', type: 'cardio', tier: 3 },
+  { id: 'ex-hulahoop', name: '훌라후프', part: '유산소', type: 'cardio', tier: 3 },
+
+  // ===================== 전신/기타 (역도 통합 · Tier 1: 핵심 6종) =====================
+  { id: 'ex-kb-swing', name: '케틀벨 스윙', part: '전신/기타', type: 'weight', tier: 1 },
+  { id: 'ex-burpee', name: '버피', part: '전신/기타', type: 'weight', tier: 1 },
+  { id: 'ex-thruster', name: '쓰러스터', part: '전신/기타', type: 'weight', tier: 1 },
+  { id: 'ex-farmers-walk', name: '파머스 워크', part: '전신/기타', type: 'weight', tier: 1 },
+  { id: 'ex-battle-rope', name: '배틀링 로프', part: '전신/기타', type: 'weight', tier: 1 },
+  { id: 'ex-box-jump', name: '박스 점프', part: '전신/기타', type: 'weight', tier: 1 },
+  // 전신/기타 (Tier 2: 더 보기 인기순 — 역도 핵심 포함)
+  { id: 'ex-power-clean', name: '파워 클린', part: '전신/기타', type: 'weight', tier: 2 },
+  { id: 'ex-clean-jerk', name: '클린 & 저크', part: '전신/기타', type: 'weight', tier: 2 },
+  { id: 'ex-snatch', name: '스내치', part: '전신/기타', type: 'weight', tier: 2 },
+  { id: 'ex-wallball-shot', name: '월볼 샷', part: '전신/기타', type: 'weight', tier: 2 },
+  { id: 'ex-mountain-climber', name: '마운틴 클라이머', part: '전신/기타', type: 'weight', tier: 2 },
+  { id: 'ex-db-thruster', name: '덤벨 쓰러스터', part: '전신/기타', type: 'weight', tier: 2 },
+  { id: 'ex-devil-press', name: '데빌 프레스', part: '전신/기타', type: 'weight', tier: 2 },
+  { id: 'ex-turkish-getup', name: '터키쉬 겟업', part: '전신/기타', type: 'weight', tier: 2 },
+  { id: 'ex-bar-muscleup', name: '바 머슬업', part: '전신/기타', type: 'weight', tier: 2 },
+  // 전신/기타 (Tier 3: 검색 전용 DB)
+  { id: 'ex-clean', name: '클린', part: '전신/기타', type: 'weight', tier: 3 },
+  { id: 'ex-jerk', name: '저크', part: '전신/기타', type: 'weight', tier: 3 },
+  { id: 'ex-power-snatch', name: '파워 스내치', part: '전신/기타', type: 'weight', tier: 3 },
+  { id: 'ex-hang-clean', name: '행 클린', part: '전신/기타', type: 'weight', tier: 3 },
+  { id: 'ex-hang-snatch', name: '행 스내치', part: '전신/기타', type: 'weight', tier: 3 },
+  { id: 'ex-clean-highpull', name: '클린 하이풀', part: '전신/기타', type: 'weight', tier: 3 },
+  { id: 'ex-snatch-highpull', name: '스내치 하이풀', part: '전신/기타', type: 'weight', tier: 3 },
+  { id: 'ex-snatch-balance', name: '스내치 밸런스', part: '전신/기타', type: 'weight', tier: 3 },
+  { id: 'ex-db-snatch', name: '덤벨 스내치', part: '전신/기타', type: 'weight', tier: 3 },
+  { id: 'ex-kb-snatch', name: '케틀벨 스내치', part: '전신/기타', type: 'weight', tier: 3 },
+  { id: 'ex-kb-clean', name: '케틀벨 클린', part: '전신/기타', type: 'weight', tier: 3 },
+  { id: 'ex-kb-clean-jerk', name: '케틀벨 클린 & 저크', part: '전신/기타', type: 'weight', tier: 3 },
+  { id: 'ex-sumo-dl-highpull', name: '스모 데드리프트 하이풀', part: '전신/기타', type: 'weight', tier: 3 },
+  { id: 'ex-kb-sumo-highpull', name: '케틀벨 스모 하이풀', part: '전신/기타', type: 'weight', tier: 3 },
+  { id: 'ex-jumping-jack', name: '점핑 잭', part: '전신/기타', type: 'weight', tier: 3 },
+  { id: 'ex-ring-muscleup', name: '링 머슬업', part: '전신/기타', type: 'weight', tier: 3 },
+  { id: 'ex-db-burpee', name: '덤벨 버피', part: '전신/기타', type: 'weight', tier: 3 },
+  { id: 'ex-inchworm', name: '인치웜', part: '전신/기타', type: 'weight', tier: 3 },
+  { id: 'ex-stand-bridge', name: '스탠드 투 스탠드 브릿지', part: '전신/기타', type: 'weight', tier: 3 },
+  { id: 'ex-full-back-bridge', name: '풀 백 브릿지', part: '전신/기타', type: 'weight', tier: 3 },
+  { id: 'ex-yoga', name: '요가', part: '전신/기타', type: 'weight', tier: 3 },
+  { id: 'ex-kickboxing', name: '킥복싱', part: '전신/기타', type: 'weight', tier: 3 },
+  { id: 'ex-tyson-pushup', name: '타이슨 푸시업', part: '전신/기타', type: 'weight', tier: 3 },
+  { id: 'ex-1a-kb-swing', name: '원암 케틀벨 스윙', part: '전신/기타', type: 'weight', tier: 3 },
 ];
 
 const INITIAL_ROUTINES = [
@@ -238,7 +807,6 @@ const GOLF_VENUE_DIRECTORY = [
 ];
 
 const HIKING_COURSE_DIRECTORY = [
-  // 서울 주요 산 · 공원 · 둘레길
   { name: '북한산', region: '서울 강북 · 고양', lat: 37.6584, lng: 126.9780, avgDist: 4.5, avgElev: 520 },
   { name: '북악산', region: '서울 종로', lat: 37.5934, lng: 126.9765, avgDist: 3.4, avgElev: 342 },
   { name: '인왕산', region: '서울 종로 · 서대문', lat: 37.5849, lng: 126.9578, avgDist: 3.8, avgElev: 338 },
@@ -272,8 +840,6 @@ const HIKING_COURSE_DIRECTORY = [
   { name: '북서울꿈의숲', region: '서울 강북', lat: 37.6205, lng: 127.0412, avgDist: 3.4, avgElev: 139 },
   { name: '보라매공원', region: '서울 동작', lat: 37.4925, lng: 126.9185, avgDist: 3.0, avgElev: 40 },
   { name: '양재시민의숲', region: '서울 서초', lat: 37.4715, lng: 127.0355, avgDist: 3.5, avgElev: 35 },
-
-  // 경기 · 인천 주요 산 및 공원
   { name: '광교산', region: '경기 수원 · 용인', lat: 37.3389, lng: 127.0222, avgDist: 6.8, avgElev: 582 },
   { name: '검단산', region: '경기 하남', lat: 37.5264, lng: 127.2456, avgDist: 5.6, avgElev: 657 },
   { name: '예봉산', region: '경기 남양주', lat: 37.5612, lng: 127.2692, avgDist: 5.8, avgElev: 683 },
@@ -297,8 +863,6 @@ const HIKING_COURSE_DIRECTORY = [
   { name: '계양산', region: '인천 계양', lat: 37.5542, lng: 126.7155, avgDist: 4.1, avgElev: 395 },
   { name: '문학산', region: '인천 미추홀 · 연수', lat: 37.4345, lng: 126.6812, avgDist: 3.8, avgElev: 217 },
   { name: '송도 센트럴파크', region: '인천 연수', lat: 37.3925, lng: 126.6385, avgDist: 3.6, avgElev: 20 },
-
-  // 강원 · 충청 · 영남 · 호남 · 제주 주요 명산
   { name: '설악산', region: '강원 속초 · 인제', lat: 38.1194, lng: 128.4656, avgDist: 8.2, avgElev: 850 },
   { name: '오대산', region: '강원 평창 · 홍천', lat: 37.7942, lng: 128.5435, avgDist: 7.5, avgElev: 920 },
   { name: '치악산', region: '강원 원주 · 횡성', lat: 37.3652, lng: 128.0558, avgDist: 7.8, avgElev: 1288 },
@@ -379,16 +943,14 @@ function calcFitnessTotalVolume(workout) {
 
 function getFitnessBodyPartsSummary(workout) {
   if (!workout || workout.sport !== 'fitness' || !workout.exercises) return '';
-  const partOrder = ['가슴', '등', '어깨', '팔', '하체', '복부', '유산소'];
   const present = new Set(workout.exercises.map((ex) => ex.part).filter(Boolean));
-  const sorted = partOrder.filter((p) => present.has(p));
+  const sorted = BODY_PART_ORDER.filter((p) => present.has(p));
   present.forEach((p) => { if (!sorted.includes(p)) sorted.push(p); });
   return sorted.join(', ');
 }
 
 function getFitnessGroupedExercisesByPart(workout) {
   if (!workout || workout.sport !== 'fitness' || !workout.exercises) return [];
-  const partOrder = ['가슴', '등', '어깨', '팔', '하체', '복부', '유산소'];
   const map = new Map();
   workout.exercises.forEach((ex) => {
     const part = ex.part || '기타';
@@ -396,7 +958,7 @@ function getFitnessGroupedExercisesByPart(workout) {
     map.get(part).push(ex.name);
   });
   const result = [];
-  partOrder.forEach((p) => { if (map.has(p)) { result.push({ part: p, names: map.get(p) }); map.delete(p); } });
+  BODY_PART_ORDER.forEach((p) => { if (map.has(p)) { result.push({ part: p, names: map.get(p) }); map.delete(p); } });
   map.forEach((names, part) => result.push({ part, names }));
   return result;
 }
@@ -704,12 +1266,10 @@ function haversineKm(p1, p2) {
   return R * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
 }
 
-// 하이브리드 GPS 주변 산·공원 추천 (실시간 Overpass 검색 + 전국 확장 좌표 DB 결합)
 async function findNearbyMountainsAndParks(lat, lng) {
   const userPt = { lat, lng };
   const mergedMap = new Map();
 
-  // 1) 전국 확장 좌표 DB에서 거리 계산 (15km 이내 우선 추출, 없으면 가까운 순 5곳)
   const dbWithDist = HIKING_COURSE_DIRECTORY.filter((item) => typeof item.lat === 'number' && typeof item.lng === 'number')
     .map((item) => ({
       name: item.name,
@@ -725,7 +1285,6 @@ async function findNearbyMountainsAndParks(lat, lng) {
     mergedMap.set(item.name, item);
   });
 
-  // 2) OpenStreetMap Overpass 무료 API로 반경 5km 내 실제 산봉우리·공원·숲길 실시간 검색
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 4500);
@@ -742,7 +1301,6 @@ async function findNearbyMountainsAndParks(lat, lng) {
         const elLat = el.lat ?? el.center?.lat;
         const elLng = el.lon ?? el.center?.lon;
         if (!rawName || typeof elLat !== 'number' || typeof elLng !== 'number') return;
-        // 너무 작거나 동네 어린이놀이터 수준 제외
         if (/(어린이공원|소공원|놀이터|쌈지공원|쉼터)/.test(rawName)) return;
 
         const distKm = Number(haversineKm(userPt, { lat: elLat, lng: elLng }).toFixed(1));
@@ -767,9 +1325,7 @@ async function findNearbyMountainsAndParks(lat, lng) {
         }
       });
     }
-  } catch {
-    // 네트워크 지연 시 확장 DB 결과로 즉시 폴백
-  }
+  } catch {}
 
   return Array.from(mergedMap.values())
     .sort((a, b) => a.distKm - b.distKm)
@@ -898,13 +1454,7 @@ function InteractiveMapViewport({
       else if (slopePct >= 2.5) strokeColor = '#F97316';
       else if (slopePct <= -3) strokeColor = '#3B82F6';
 
-      segs.push({
-        x1: p0.x,
-        y1: p0.y,
-        x2: p1.x,
-        y2: p1.y,
-        color: strokeColor,
-      });
+      segs.push({ x1: p0.x, y1: p0.y, x2: p1.x, y2: p1.y, color: strokeColor });
 
       const prevCum = cumDist;
       cumDist += segDistKm;
@@ -1052,16 +1602,7 @@ function InteractiveMapViewport({
         >
           <polyline fill="none" stroke={mapMode === 'satellite' || darkMode ? '#0F172A' : '#FFFFFF'} strokeWidth={isFullscreen ? '8.5' : '7.5'} strokeLinecap="round" strokeLinejoin="round" strokeOpacity="0.92" points={polylineStr} />
           {slopeSegments.map((seg, idx) => (
-            <line
-              key={idx}
-              x1={seg.x1}
-              y1={seg.y1}
-              x2={seg.x2}
-              y2={seg.y2}
-              stroke={seg.color}
-              strokeWidth={isFullscreen ? '5.2' : '4.5'}
-              strokeLinecap="round"
-            />
+            <line key={idx} x1={seg.x1} y1={seg.y1} x2={seg.x2} y2={seg.y2} stroke={seg.color} strokeWidth={isFullscreen ? '5.2' : '4.5'} strokeLinecap="round" />
           ))}
 
           {!compact &&
@@ -1102,20 +1643,12 @@ function InteractiveMapViewport({
           className="absolute top-2.5 left-2.5 z-20 flex items-center gap-1.5"
         >
           {isFullscreen ? (
-            <button
-              type="button"
-              onClick={onCloseFullscreen}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900/90 text-white text-xs font-extrabold shadow-md border border-slate-700 hover:bg-slate-800 transition"
-            >
+            <button type="button" onClick={onCloseFullscreen} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900/90 text-white text-xs font-extrabold shadow-md border border-slate-700 hover:bg-slate-800 transition">
               <Minimize2 className="w-3.5 h-3.5 text-orange-400" />
               닫기
             </button>
           ) : (
-            <button
-              type="button"
-              onClick={onOpenFullscreen}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-900/85 text-white text-[10px] font-extrabold shadow-sm border border-slate-700/80 hover:bg-slate-800 transition"
-            >
+            <button type="button" onClick={onOpenFullscreen} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-900/85 text-white text-[10px] font-extrabold shadow-sm border border-slate-700/80 hover:bg-slate-800 transition">
               <Maximize2 className="w-3 h-3 text-orange-400" />
               크게 보기
             </button>
@@ -1138,28 +1671,13 @@ function InteractiveMapViewport({
           onTouchStart={(e) => e.stopPropagation()}
           className="absolute right-2.5 top-1/2 -translate-y-1/2 z-20 flex flex-col rounded-xl overflow-hidden shadow-md border border-slate-300/80 bg-white/95 backdrop-blur-xs divide-y divide-slate-200"
         >
-          <button
-            type="button"
-            onClick={() => { onManualZoom?.(); setZoom((z) => Math.min(18, z + 1)); }}
-            aria-label="지도 확대"
-            className="p-2 text-slate-700 hover:bg-slate-100 active:bg-slate-200 transition"
-          >
+          <button type="button" onClick={() => { onManualZoom?.(); setZoom((z) => Math.min(18, z + 1)); }} aria-label="지도 확대" className="p-2 text-slate-700 hover:bg-slate-100 active:bg-slate-200 transition">
             <ZoomIn className="w-4 h-4" />
           </button>
-          <button
-            type="button"
-            onClick={() => { onManualZoom?.(); setZoom((z) => Math.max(10, z - 1)); }}
-            aria-label="지도 축소"
-            className="p-2 text-slate-700 hover:bg-slate-100 active:bg-slate-200 transition"
-          >
+          <button type="button" onClick={() => { onManualZoom?.(); setZoom((z) => Math.max(10, z - 1)); }} aria-label="지도 축소" className="p-2 text-slate-700 hover:bg-slate-100 active:bg-slate-200 transition">
             <ZoomOut className="w-4 h-4" />
           </button>
-          <button
-            type="button"
-            onClick={onResetView}
-            aria-label="경로 중심으로 이동"
-            className="p-2 text-orange-600 hover:bg-orange-50 active:bg-orange-100 transition"
-          >
+          <button type="button" onClick={onResetView} aria-label="경로 중심으로 이동" className="p-2 text-orange-600 hover:bg-orange-50 active:bg-orange-100 transition">
             <LocateFixed className="w-4 h-4" />
           </button>
         </div>
@@ -1448,13 +1966,7 @@ function HikingElevationDetailModal({ workout, track, elevationGain, duration, d
       const segDist = Math.max(0, Number((s1.cumDist - s0.cumDist).toFixed(2)));
       const segSpeed = Number((segDist / (durM / 60)).toFixed(1));
       const dEle = s1.ele - s0.ele;
-      buckets.push({
-        label: `${startM}~${endM}분`,
-        durM,
-        segDist,
-        segSpeed,
-        dEle,
-      });
+      buckets.push({ label: `${startM}~${endM}분`, durM, segDist, segSpeed, dEle });
     }
     return buckets;
   }, [series, summary.totalMin, timeIntervalMin]);
@@ -1545,34 +2057,20 @@ function HikingElevationDetailModal({ workout, track, elevationGain, duration, d
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
-      <div
-        className={`w-full max-w-xl rounded-t-3xl sm:rounded-3xl border shadow-2xl max-h-[92vh] flex flex-col overflow-hidden ${
-          darkMode ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-900'
-        }`}
-      >
+      <div className={`w-full max-w-xl rounded-t-3xl sm:rounded-3xl border shadow-2xl max-h-[92vh] flex flex-col overflow-hidden ${darkMode ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-900'}`}>
         <div className={`px-5 py-3.5 border-b flex items-center justify-between shrink-0 ${darkMode ? 'border-slate-800' : 'border-slate-100'}`}>
           <div className="min-w-0">
             <span className="text-[10px] font-extrabold text-orange-500 uppercase tracking-wider">ELEVATION & PACE ANALYSIS</span>
             <h3 className="text-base font-extrabold truncate">{titleName}</h3>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className={`p-2 rounded-xl transition ${darkMode ? 'text-slate-400 hover:bg-slate-800' : 'text-slate-400 hover:bg-slate-100'}`}
-          >
+          <button type="button" onClick={onClose} className={`p-2 rounded-xl transition ${darkMode ? 'text-slate-400 hover:bg-slate-800' : 'text-slate-400 hover:bg-slate-100'}`}>
             <X className="w-5 h-5" />
           </button>
         </div>
 
         <div className="p-4 sm:p-5 overflow-y-auto space-y-4">
           {effTrack && effTrack.length > 1 && (
-            <GpsRouteMapCanvas
-              track={effTrack}
-              height={125}
-              compact
-              darkMode={darkMode}
-              highlightIndex={typeof scrubIdx === 'number' ? scrubIdx : activePoint?.idx}
-            />
+            <GpsRouteMapCanvas track={effTrack} height={125} compact darkMode={darkMode} highlightIndex={typeof scrubIdx === 'number' ? scrubIdx : activePoint?.idx} />
           )}
 
           <div className={`rounded-2xl border p-3.5 space-y-3 ${darkMode ? 'bg-slate-800/70 border-slate-700' : 'bg-orange-50/40 border-orange-200/80'}`}>
@@ -2179,6 +2677,7 @@ export default function App() {
   const [isAddExerciseOpen, setIsAddExerciseOpen] = useState(false);
   const [exercisePartFilter, setExercisePartFilter] = useState('전체');
   const [exerciseSearch, setExerciseSearch] = useState('');
+  const [showMoreExercises, setShowMoreExercises] = useState(false);
   const [customExName, setCustomExName] = useState('');
   const [customExPart, setCustomExPart] = useState('가슴');
   const [customExType, setCustomExType] = useState('weight');
@@ -2357,7 +2856,6 @@ export default function App() {
     return list;
   }, [workouts]);
 
-  // GPS 기반 가까운 산·공원 감지 함수 (최근 방문 코스보다 우선순위 높음)
   const detectNearbyHikingLocations = (autoFillIfEmpty = false, silent = false) => {
     if (!navigator.geolocation) {
       if (!silent) showToast('이 기기에서는 GPS 위치 감지를 지원하지 않습니다.');
@@ -2490,7 +2988,6 @@ export default function App() {
         const recent = [...workouts].filter((w) => w.sport === 'golf' && w.golfType === golfType && w.venue).sort((a, b) => b.date.localeCompare(a.date))[0];
         if (recent) setGolfVenue(recent.venue);
       } else if (sport === 'hiking') {
-        // GPS 주변 산·공원 자동 감지를 최우선으로 시도하고, GPS가 없을 때만 최근 방문 코스를 폴백으로 사용
         if (nearbyHikingPlaces.length > 0) {
           const top = nearbyHikingPlaces[0];
           setHikingCourse(top.name);
@@ -3101,6 +3598,40 @@ export default function App() {
     setSelectedDate(dateStr); setCurrentMonth({ year: y, month: m }); setActiveTab('calendar');
   };
 
+  // ============================================================================
+  // 3단계 운동 종목 필터링 계산 (1: 핵심 기본, 2: 더 보기 인기순, 3: 검색 전용 DB)
+  // ============================================================================
+  const { visibleExerciseLibrary, hiddenTier2Count } = useMemo(() => {
+    const query = exerciseSearch.trim().toLowerCase();
+    const partMatched = EXERCISE_LIBRARY.filter(
+      (ex) => exercisePartFilter === '전체' || ex.part === exercisePartFilter
+    );
+
+    if (query) {
+      return {
+        visibleExerciseLibrary: partMatched.filter((ex) =>
+          ex.name.toLowerCase().includes(query)
+        ),
+        hiddenTier2Count: 0,
+      };
+    }
+
+    const tier1 = partMatched.filter((ex) => ex.tier === 1);
+    const tier2 = partMatched.filter((ex) => ex.tier === 2);
+
+    if (showMoreExercises) {
+      return {
+        visibleExerciseLibrary: [...tier1, ...tier2],
+        hiddenTier2Count: 0,
+      };
+    }
+
+    return {
+      visibleExerciseLibrary: tier1,
+      hiddenTier2Count: tier2.length,
+    };
+  }, [exercisePartFilter, exerciseSearch, showMoreExercises]);
+
   const cardCls = darkMode
     ? 'bg-slate-900 border-slate-800 text-slate-100'
     : 'bg-white border-slate-200/80 text-slate-900';
@@ -3288,7 +3819,6 @@ export default function App() {
   // 메인 앱 화면 렌더링
   // ============================================================================
   const selectedExerciseObj = periodPerformedExercises.find((e) => e.id === activeStatsExerciseId) || EXERCISE_LIBRARY.find((e) => e.id === activeStatsExerciseId) || EXERCISE_LIBRARY[0];
-  const filteredExerciseLibrary = EXERCISE_LIBRARY.filter((ex) => (exercisePartFilter === '전체' || ex.part === exercisePartFilter) && (!exerciseSearch.trim() || ex.name.toLowerCase().includes(exerciseSearch.trim().toLowerCase())));
   const restProgressPct = restDurationSec > 0 ? Math.max(0, Math.min(100, (restRemainingSec / restDurationSec) * 100)) : 0;
 
   return (
@@ -3871,7 +4401,7 @@ export default function App() {
                     );
                   })}
 
-                  <button type="button" onClick={() => setIsAddExerciseOpen(true)} className={`w-full py-3.5 rounded-2xl border-2 border-dashed text-xs font-extrabold flex items-center justify-center gap-1.5 transition ${darkMode ? 'border-blue-800 bg-blue-950/30 hover:bg-blue-950/50 text-blue-300' : 'border-blue-200 bg-blue-50/40 hover:bg-blue-50 text-blue-600'}`}><PlusCircle className="w-4 h-4" /> 운동 종목 추가하기</button>
+                  <button type="button" onClick={() => { setShowMoreExercises(false); setExerciseSearch(''); setIsAddExerciseOpen(true); }} className={`w-full py-3.5 rounded-2xl border-2 border-dashed text-xs font-extrabold flex items-center justify-center gap-1.5 transition ${darkMode ? 'border-blue-800 bg-blue-950/30 hover:bg-blue-950/50 text-blue-300' : 'border-blue-200 bg-blue-50/40 hover:bg-blue-50 text-blue-600'}`}><PlusCircle className="w-4 h-4" /> 운동 종목 추가하기</button>
                 </div>
 
                 <div className={`rounded-2xl border p-4 shadow-xs space-y-2 ${cardCls}`}>
@@ -3893,7 +4423,6 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* 골프장 이름 / 연습장 이름 */}
                 <div className="relative">
                   <label className={`block text-xs font-extrabold mb-1.5 ${darkMode ? 'text-slate-200' : 'text-slate-700'}`}>
                     {golfType === 'range' ? '연습장 이름' : '골프장 이름'}
@@ -3970,28 +4499,15 @@ export default function App() {
                   )}
                 </div>
 
-                {/* 전반 코스명 / 후반 코스명 */}
                 {(golfType === 'field' || golfType === 'screen') && isCourseInputExpanded && (
                   <div className="grid grid-cols-2 gap-2">
                     <div>
                       <label className="block text-[11px] font-bold text-slate-400 mb-1">전반 코스명</label>
-                      <input
-                        type="text"
-                        value={golfOutCourse}
-                        onChange={(e) => setGolfOutCourse(e.target.value)}
-                        placeholder="예: 레이크, 동코스"
-                        className={`w-full rounded-xl border px-3 py-2 text-xs font-bold focus:outline-none focus:border-emerald-500 ${inputCls}`}
-                      />
+                      <input type="text" value={golfOutCourse} onChange={(e) => setGolfOutCourse(e.target.value)} placeholder="예: 레이크, 동코스" className={`w-full rounded-xl border px-3 py-2 text-xs font-bold focus:outline-none focus:border-emerald-500 ${inputCls}`} />
                     </div>
                     <div>
                       <label className="block text-[11px] font-bold text-slate-400 mb-1">후반 코스명</label>
-                      <input
-                        type="text"
-                        value={golfInCourse}
-                        onChange={(e) => setGolfInCourse(e.target.value)}
-                        placeholder="예: 힐, 서코스"
-                        className={`w-full rounded-xl border px-3 py-2 text-xs font-bold focus:outline-none focus:border-emerald-500 ${inputCls}`}
-                      />
+                      <input type="text" value={golfInCourse} onChange={(e) => setGolfInCourse(e.target.value)} placeholder="예: 힐, 서코스" className={`w-full rounded-xl border px-3 py-2 text-xs font-bold focus:outline-none focus:border-emerald-500 ${inputCls}`} />
                     </div>
                   </div>
                 )}
@@ -4029,13 +4545,7 @@ export default function App() {
 
                 {(golfType === 'field' || golfType === 'screen') && (
                   <div>
-                    <input
-                      ref={smartScoreFileRef}
-                      type="file"
-                      accept="image/*"
-                      onChange={handleSmartScoreFileUpload}
-                      className="hidden"
-                    />
+                    <input ref={smartScoreFileRef} type="file" accept="image/*" onChange={handleSmartScoreFileUpload} className="hidden" />
                     <button
                       type="button"
                       disabled={isSmartScoreScanning}
@@ -4121,15 +4631,7 @@ export default function App() {
                             {Array.from({ length: 9 }).map((_, idx) => (
                               <div key={idx} className="text-center">
                                 <div className="text-[9px] font-bold text-slate-400 mb-0.5">{idx + 1}H</div>
-                                <input
-                                  type="number"
-                                  min="1"
-                                  max="15"
-                                  value={golfHoleScores[idx]}
-                                  onChange={(e) => handleUpdateHoleScore(idx, e.target.value)}
-                                  placeholder={String(DEFAULT_PAR_18[idx])}
-                                  className={`w-full text-center py-1.5 rounded-lg border text-xs font-extrabold ${inputCls}`}
-                                />
+                                <input type="number" min="1" max="15" value={golfHoleScores[idx]} onChange={(e) => handleUpdateHoleScore(idx, e.target.value)} placeholder={String(DEFAULT_PAR_18[idx])} className={`w-full text-center py-1.5 rounded-lg border text-xs font-extrabold ${inputCls}`} />
                               </div>
                             ))}
                           </div>
@@ -4140,15 +4642,7 @@ export default function App() {
                               return (
                                 <div key={hIdx} className="text-center">
                                   <div className="text-[9px] font-bold text-slate-400 mb-0.5">{hIdx + 1}H</div>
-                                  <input
-                                    type="number"
-                                    min="1"
-                                    max="15"
-                                    value={golfHoleScores[hIdx]}
-                                    onChange={(e) => handleUpdateHoleScore(hIdx, e.target.value)}
-                                    placeholder={String(DEFAULT_PAR_18[hIdx])}
-                                    className={`w-full text-center py-1.5 rounded-lg border text-xs font-extrabold ${inputCls}`}
-                                  />
+                                  <input type="number" min="1" max="15" value={golfHoleScores[hIdx]} onChange={(e) => handleUpdateHoleScore(hIdx, e.target.value)} placeholder={String(DEFAULT_PAR_18[hIdx])} className={`w-full text-center py-1.5 rounded-lg border text-xs font-extrabold ${inputCls}`} />
                                 </div>
                               );
                             })}
@@ -4157,13 +4651,7 @@ export default function App() {
                           {currentHoleSummary && (
                             <div className="flex items-center justify-between text-[10px] font-bold text-slate-400 pt-0.5">
                               <span>버디 이상 {currentHoleSummary.birdieOrBetter} · 파 {currentHoleSummary.parCount} · 보기 {currentHoleSummary.bogeyCount} · 더블+ {currentHoleSummary.doubleOrWorse}</span>
-                              <button
-                                type="button"
-                                onClick={() => setGolfHoleScores(Array(18).fill(''))}
-                                className="text-rose-400 hover:underline"
-                              >
-                                초기화
-                              </button>
+                              <button type="button" onClick={() => setGolfHoleScores(Array(18).fill(''))} className="text-rose-400 hover:underline">초기화</button>
                             </div>
                           )}
                         </div>
@@ -4248,7 +4736,6 @@ export default function App() {
                       </div>
                     )}
 
-                    {/* 1순위: GPS 자동 감지 가까운 산·공원 추천 (최근 방문 코스보다 최우선 표시) */}
                     {nearbyHikingPlaces.length > 0 && (
                       <div className="mt-2.5 space-y-1.5">
                         <div className="text-[10px] font-extrabold text-orange-500 flex items-center gap-1">
@@ -4282,7 +4769,6 @@ export default function App() {
                       </div>
                     )}
 
-                    {/* 2순위: 최근 방문한 산·공원 (GPS 추천 목록과 중복 제외) */}
                     {recentHikingCourses.filter((c) => !nearbyHikingPlaces.some((p) => p.name === c)).length > 0 && (
                       <div className="mt-2 space-y-1">
                         {nearbyHikingPlaces.length > 0 && (
@@ -4680,24 +5166,48 @@ export default function App() {
         )}
       </main>
 
-      {/* 운동 종목 추가 모달 */}
+      {/* 운동 종목 추가 모달 (380여 종 3단계 노출: 핵심 기본 + 더 보기 인기순 + 전체 검색 DB) */}
       {isAddExerciseOpen && (
         <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <div className={`w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 max-h-[85vh] flex flex-col space-y-3 border ${cardCls}`}>
+          <div className={`w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 max-h-[88vh] flex flex-col space-y-3 border ${cardCls}`}>
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-extrabold">운동 종목 추가</h3>
+              <div>
+                <h3 className="text-base font-extrabold">운동 종목 추가</h3>
+                <p className="text-[11px] text-slate-400 font-medium">주요 기구·프리웨이트 우선 · 검색 시 전체 380여 종 조회</p>
+              </div>
               <button type="button" onClick={() => setIsAddExerciseOpen(false)} className={`p-1.5 rounded-lg ${darkMode ? 'text-slate-400 hover:bg-slate-800' : 'text-slate-400 hover:bg-slate-100'}`}><X className="w-5 h-5" /></button>
             </div>
+
             <div className="relative">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input type="text" value={exerciseSearch} onChange={(e) => setExerciseSearch(e.target.value)} placeholder="종목명 검색..." className={`w-full pl-9 pr-3 py-2 rounded-xl border text-xs font-bold ${inputCls}`} />
+              <input
+                type="text"
+                value={exerciseSearch}
+                onChange={(e) => setExerciseSearch(e.target.value)}
+                placeholder="운동 이름 검색 (예: 펙덱, 클린, 케이블, 시시 스쿼트...)"
+                className={`w-full pl-9 pr-8 py-2.5 rounded-xl border text-xs font-bold focus:outline-none focus:border-blue-500 ${inputCls}`}
+              />
+              {exerciseSearch && (
+                <button
+                  type="button"
+                  onClick={() => setExerciseSearch('')}
+                  aria-label="검색어 지우기"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
-            <div className="grid grid-cols-4 gap-1.5 shrink-0">
-              {['전체', '가슴', '등', '어깨', '팔', '하체', '복부', '유산소'].map((pt) => (
+
+            <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5 shrink-0">
+              {BODY_PART_TABS.map((pt) => (
                 <button
                   key={pt}
                   type="button"
-                  onClick={() => setExercisePartFilter(pt)}
+                  onClick={() => {
+                    setExercisePartFilter(pt);
+                    setShowMoreExercises(false);
+                  }}
                   className={`py-1.5 px-2 rounded-xl text-xs font-bold text-center whitespace-nowrap transition ${
                     exercisePartFilter === pt
                       ? 'bg-blue-600 text-white'
@@ -4710,22 +5220,64 @@ export default function App() {
                 </button>
               ))}
             </div>
+
             <div className="flex-1 overflow-y-auto space-y-1.5 pr-1">
-              {filteredExerciseLibrary.map((ex) => (
-                <button key={ex.id} type="button" onClick={() => handleAddExercise(ex)} className={`w-full p-3 rounded-xl border text-left flex items-center justify-between ${darkMode ? 'border-slate-800 hover:bg-slate-800' : 'border-slate-100 hover:bg-blue-50'}`}>
-                  <div>
-                    <span className="text-[10px] font-extrabold text-blue-500 mr-1.5">[{ex.part}]</span>
-                    <span className="text-xs font-bold">{ex.name}</span>
-                  </div>
-                  <Plus className="w-4 h-4 text-blue-500 shrink-0" />
-                </button>
-              ))}
+              {visibleExerciseLibrary.length === 0 ? (
+                <div className="py-10 text-center text-xs text-slate-400 space-y-1">
+                  <p className="font-bold">일치하는 운동 종목이 없습니다.</p>
+                  <p>아래 &apos;직접 새 종목 입력하기&apos;로 바로 추가할 수 있어요.</p>
+                </div>
+              ) : (
+                <>
+                  {visibleExerciseLibrary.map((ex) => (
+                    <button
+                      key={ex.id}
+                      type="button"
+                      onClick={() => handleAddExercise(ex)}
+                      className={`w-full p-3 rounded-xl border text-left flex items-center justify-between transition ${
+                        darkMode ? 'border-slate-800 hover:bg-slate-800' : 'border-slate-100 hover:bg-blue-50'
+                      }`}
+                    >
+                      <div className="min-w-0 pr-2">
+                        <span className="text-[10px] font-extrabold text-blue-500 mr-1.5">[{ex.part}]</span>
+                        <span className="text-xs font-bold">{ex.name}</span>
+                      </div>
+                      <Plus className="w-4 h-4 text-blue-500 shrink-0" />
+                    </button>
+                  ))}
+
+                  {!exerciseSearch.trim() && hiddenTier2Count > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowMoreExercises(true)}
+                      className={`w-full py-2.5 mt-1 rounded-xl border text-xs font-extrabold flex items-center justify-center gap-1 transition ${
+                        darkMode
+                          ? 'border-slate-700 bg-slate-800/80 text-blue-300 hover:bg-slate-800'
+                          : 'border-blue-200 bg-blue-50/60 text-blue-600 hover:bg-blue-50'
+                      }`}
+                    >
+                      <ChevronDown className="w-3.5 h-3.5" /> 자주 하는 운동 더 보기 (+{hiddenTier2Count}개)
+                    </button>
+                  )}
+
+                  {!exerciseSearch.trim() && showMoreExercises && (
+                    <button
+                      type="button"
+                      onClick={() => setShowMoreExercises(false)}
+                      className={`w-full py-2 mt-1 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1 text-slate-400 hover:text-slate-300`}
+                    >
+                      <ChevronUp className="w-3.5 h-3.5" /> 기본 추천 운동만 보기
+                    </button>
+                  )}
+                </>
+              )}
             </div>
+
             <div className={`pt-2.5 border-t space-y-2 shrink-0 ${darkMode ? 'border-slate-800' : 'border-slate-100'}`}>
               <div className="text-[11px] font-extrabold text-slate-400">직접 새 종목 입력하기</div>
               <div className="flex items-center gap-1.5">
                 <select value={customExPart} onChange={(e) => setCustomExPart(e.target.value)} className={`rounded-xl border px-2 py-2 text-xs font-bold shrink-0 ${inputCls}`}>
-                  {['가슴', '등', '어깨', '팔', '하체', '복부', '유산소'].map((p) => <option key={p} value={p}>{p}</option>)}
+                  {BODY_PART_ORDER.map((p) => <option key={p} value={p}>{p}</option>)}
                 </select>
                 <input type="text" value={customExName} onChange={(e) => setCustomExName(e.target.value)} placeholder="새 운동 이름" className={`min-w-0 flex-1 rounded-xl border px-3 py-2 text-xs font-bold ${inputCls}`} />
                 <button type="button" onClick={handleAddCustomExercise} className="px-3.5 py-2 rounded-xl bg-blue-600 text-white text-xs font-extrabold whitespace-nowrap shrink-0">추가</button>
