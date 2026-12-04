@@ -73,6 +73,8 @@ import {
   Sparkles,
   Award,
   TrendingUp,
+  MoreVertical,
+  KeyRound,
 } from 'lucide-react';
 
 // ============================================================================
@@ -472,10 +474,60 @@ function summarizeHoleScores(holeScores) {
   };
 }
 
-async function analyzeSmartScoreImageWithGemini(base64Data, mimeType) {
-  const prompt = `당신은 골프 스코어카드(스마트스코어 앱 캡처 또는 인쇄된 종이 스코어카드) 분석 전문가입니다.
-첨부된 이미지에서 골프장 이름, 라운드 날짜(YYYY-MM-DD), 1번 홀부터 18번 홀까지의 각 홀별 타수(strokes, 파 기준 상대타수인 +1/-1이 적혀있으면 실제 타수로 환산), 그리고 최종 합계 타수를 추출해 주세요.
-18홀 중 일부가 안 보이면 0으로 채우고, 총합계 타수(totalScore)는 반드시 숫자로 반환해 주세요.`;
+function compressImageToJpegBase64(file, maxDim = 1600) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        let { width, height } = img;
+        if (width > maxDim || height > maxDim) {
+          if (width >= height) {
+            height = Math.round((height * maxDim) / width);
+            width = maxDim;
+          } else {
+            width = Math.round((width * maxDim) / height);
+            height = maxDim;
+          }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, width, height);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.88);
+        const commaIdx = dataUrl.indexOf(',');
+        resolve({
+          base64Data: commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : dataUrl,
+          mimeType: 'image/jpeg',
+        });
+      };
+      img.onerror = () => {
+        const resStr = String(reader.result || '');
+        const commaIdx = resStr.indexOf(',');
+        resolve({
+          base64Data: commaIdx >= 0 ? resStr.slice(commaIdx + 1) : resStr,
+          mimeType: file.type || 'image/jpeg',
+        });
+      };
+      img.src = String(reader.result || '');
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+async function analyzeSmartScoreImageWithGemini(base64Data, mimeType, customApiKey = '') {
+  const prompt = `당신은 골프 스코어카드(스마트스코어 앱 캡처, 골프존/카카오VX 스크린 스코어카드 또는 인쇄된 종이 스코어카드) 분석 전문가입니다.
+첨부된 이미지에서 다음 항목을 정확히 추출해 주세요:
+1. venue: 골프장 또는 스크린 매장 이름 (예: 레이크사이드 CC, 골프존파크 역삼점)
+2. outCourse: 전반 9홀(OUT) 코스 이름 (예: 레이크, 동코스, 남코스 등, 없으면 빈 문자열)
+3. inCourse: 후반 9홀(IN) 코스 이름 (예: 힐, 서코스, 북코스 등, 없으면 빈 문자열)
+4. date: 라운드 날짜 (YYYY-MM-DD 형식, 연도가 없으면 올해 기준으로 추정, 알 수 없으면 빈 문자열)
+5. holeScores: 1번 홀부터 18번 홀까지의 각 홀별 실제 타수(strokes) 숫자 배열 (파 기준 상대타수인 +1/-1/0/버디/보기로 적혀있으면 PAR와 합산하여 실제 타수로 환산, 안 보이는 홀은 0)
+6. totalScore: 최종 합계 타수 (숫자)
+
+반드시 유효한 JSON 객체만 응답해 주세요.`;
 
   const payload = {
     contents: [
@@ -498,6 +550,8 @@ async function analyzeSmartScoreImageWithGemini(base64Data, mimeType) {
         type: 'OBJECT',
         properties: {
           venue: { type: 'STRING' },
+          outCourse: { type: 'STRING' },
+          inCourse: { type: 'STRING' },
           date: { type: 'STRING' },
           totalScore: { type: 'NUMBER' },
           holeScores: {
@@ -505,12 +559,12 @@ async function analyzeSmartScoreImageWithGemini(base64Data, mimeType) {
             items: { type: 'NUMBER' },
           },
         },
-        propertyOrdering: ['venue', 'date', 'totalScore', 'holeScores'],
+        propertyOrdering: ['venue', 'outCourse', 'inCourse', 'date', 'totalScore', 'holeScores'],
       },
     },
   };
 
-  const apiKey = '';
+  const apiKey = (customApiKey || '').trim();
   const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
 
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -521,19 +575,60 @@ async function analyzeSmartScoreImageWithGemini(base64Data, mimeType) {
         body: JSON.stringify(payload),
       });
       if (!response.ok) {
+        if (response.status === 400 || response.status === 403) {
+          return { _error: 'API_KEY_REQUIRED' };
+        }
         await new Promise((r) => setTimeout(r, 1000 * Math.pow(2, attempt)));
         continue;
       }
       const result = await response.json();
       const rawText = result?.candidates?.[0]?.content?.parts?.[0]?.text;
       if (rawText) {
-        return JSON.parse(rawText);
+        const cleaned = rawText.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
+        return JSON.parse(cleaned);
       }
     } catch {
       await new Promise((r) => setTimeout(r, 1000 * Math.pow(2, attempt)));
     }
   }
   return null;
+}
+
+function optimizeImageFileForAi(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const maxDim = 1600;
+        let { width, height } = img;
+        if (width > maxDim || height > maxDim) {
+          if (width >= height) {
+            height = Math.round((height * maxDim) / width);
+            width = maxDim;
+          } else {
+            width = Math.round((width * maxDim) / height);
+            height = maxDim;
+          }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, width, height);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.88);
+        const commaIdx = dataUrl.indexOf(',');
+        resolve({
+          base64Data: commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : dataUrl,
+          mimeType: 'image/jpeg',
+        });
+      };
+      img.onerror = reject;
+      img.src = String(reader.result || '');
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
 }
 
 async function fetchRealWeatherForLocation(locationName) {
@@ -1700,7 +1795,16 @@ function WorkoutShareModal({ workout, userName, onClose, onShowToast, darkMode =
     if (workout.sport === 'golf') {
       const compList = Array.isArray(workout.companions) ? workout.companions : [];
       const holeSum = summarizeHoleScores(workout.holeScores);
-      const typeLabel = workout.golfType === 'field' ? `⛳ 필드 라운드: ${workout.venue}` : workout.golfType === 'screen' ? `🖥️ 스크린 골프: ${workout.venue}` : `🏌️ 골프 연습장: ${workout.venue}`;
+      const courseLabel =
+        workout.outCourse || workout.inCourse
+          ? ` (${[workout.outCourse && `OUT ${workout.outCourse}`, workout.inCourse && `IN ${workout.inCourse}`].filter(Boolean).join(' · ')})`
+          : '';
+      const typeLabel =
+        workout.golfType === 'field'
+          ? `⛳ 필드 라운드: ${workout.venue}${courseLabel}`
+          : workout.golfType === 'screen'
+          ? `🖥️ 스크린 골프: ${workout.venue}${courseLabel}`
+          : `🏌️ 골프 연습장: ${workout.venue}`;
       return [
         header,
         typeLabel,
@@ -1791,7 +1895,15 @@ function WorkoutShareModal({ workout, userName, onClose, onShowToast, darkMode =
 
             {workout.sport === 'golf' && (
               <>
-                <div><span className="text-[11px] font-bold text-emerald-400">{workout.golfType === 'field' ? 'FIELD ROUND' : workout.golfType === 'screen' ? 'SCREEN GOLF' : 'DRIVING RANGE'}</span><h4 className="text-xl font-extrabold mt-0.5">{workout.venue}</h4></div>
+                <div>
+                  <span className="text-[11px] font-bold text-emerald-400">{workout.golfType === 'field' ? 'FIELD ROUND' : workout.golfType === 'screen' ? 'SCREEN GOLF' : 'DRIVING RANGE'}</span>
+                  <h4 className="text-xl font-extrabold mt-0.5">{workout.venue}</h4>
+                  {(workout.outCourse || workout.inCourse) && (
+                    <p className="text-xs font-bold text-emerald-300 mt-0.5">
+                      코스: {[workout.outCourse && `전반 ${workout.outCourse}`, workout.inCourse && `후반 ${workout.inCourse}`].filter(Boolean).join(' · ')}
+                    </p>
+                  )}
+                </div>
                 {workout.golfType === 'field' || workout.golfType === 'screen' ? (
                   <div className="bg-white/10 rounded-xl p-3.5 flex items-center justify-between">
                     <div>
@@ -2000,24 +2112,32 @@ export default function App() {
   });
   const [restRemainingSec, setRestRemainingSec] = useState(0);
   const [isRestRunning, setIsRestRunning] = useState(false);
-
-  useEffect(() => { try { localStorage.setItem('fitlog_rest_timer_enabled', JSON.stringify(restTimerEnabled)); } catch {} }, [restTimerEnabled]);
-  useEffect(() => { try { localStorage.setItem('fitlog_rest_duration_sec', String(restDurationSec)); } catch {} }, [restDurationSec]);
-
-  // 골프 상태 (홀별 스코어 & 스마트스코어 OCR 포함)
+  // 골프 상태 (코스명 · 홀별 스코어 & 스코어카드 AI 인식 포함)
   const [golfType, setGolfType] = useState('field');
   const [golfVenue, setGolfVenue] = useState('');
+  const [golfOutCourse, setGolfOutCourse] = useState('');
+  const [golfInCourse, setGolfInCourse] = useState('');
   const [isGolfVenueFocused, setIsGolfVenueFocused] = useState(false);
   const [golfDuration, setGolfDuration] = useState('60');
   const [golfBallsCount, setGolfBallsCount] = useState('150');
   const [golfScore, setGolfScore] = useState('90');
   const [isHoleInputExpanded, setIsHoleInputExpanded] = useState(false);
+  const [isScoreMenuOpen, setIsScoreMenuOpen] = useState(false);
   const [golfHoleScores, setGolfHoleScores] = useState(() => Array(18).fill(''));
   const [isSmartScoreScanning, setIsSmartScoreScanning] = useState(false);
+  const [geminiApiKey, setGeminiApiKey] = useState(() => {
+    try { return localStorage.getItem('fitlog_gemini_api_key') || ''; } catch { return ''; }
+  });
+  const [isGeminiKeyModalOpen, setIsGeminiKeyModalOpen] = useState(false);
+  const [geminiKeyDraft, setGeminiKeyDraft] = useState('');
   const smartScoreFileRef = useRef(null);
   const [golfCompanions, setGolfCompanions] = useState([]);
   const [companionInput, setCompanionInput] = useState('');
   const [golfMemo, setGolfMemo] = useState('');
+
+  useEffect(() => {
+    try { localStorage.setItem('fitlog_gemini_api_key', geminiApiKey); } catch {}
+  }, [geminiApiKey]);
 
   const [hikingCourse, setHikingCourse] = useState('');
   const [isHikingCourseFocused, setIsHikingCourseFocused] = useState(false);
@@ -2192,36 +2312,39 @@ export default function App() {
     if (!file) return;
     setIsSmartScoreScanning(true);
     try {
-      const base64Data = await new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => {
-          const resStr = String(reader.result || '');
-          const commaIdx = resStr.indexOf(',');
-          resolve(commaIdx >= 0 ? resStr.slice(commaIdx + 1) : resStr);
-        };
-        reader.onerror = reject;
-        reader.readAsDataURL(file);
-      });
+      const { base64Data, mimeType } = await optimizeImageFileForAi(file);
+      const parsed = await analyzeSmartScoreImageWithGemini(base64Data, mimeType, geminiApiKey);
 
-      const parsed = await analyzeSmartScoreImageWithGemini(base64Data, file.type || 'image/jpeg');
+      if (parsed && parsed._error === 'API_KEY_REQUIRED') {
+        setGeminiKeyDraft(geminiApiKey);
+        setIsGeminiKeyModalOpen(true);
+        showToast('배포 환경에서는 우측 [API 설정]에 무료 Gemini API 키를 1회 등록해 주세요.');
+        return;
+      }
+
       if (parsed) {
         if (parsed.venue) setGolfVenue(parsed.venue);
+        if (parsed.outCourse) setGolfOutCourse(parsed.outCourse);
+        if (parsed.inCourse) setGolfInCourse(parsed.inCourse);
         if (parsed.date && /^\d{4}-\d{2}-\d{2}$/.test(parsed.date)) setSelectedDate(parsed.date);
+
         if (Array.isArray(parsed.holeScores) && parsed.holeScores.length >= 9) {
           const normalized = Array(18)
             .fill('')
             .map((_, idx) => (Number(parsed.holeScores[idx]) > 0 ? String(Number(parsed.holeScores[idx])) : ''));
           setGolfHoleScores(normalized);
-          setIsHoleInputExpanded(true);
+          if (normalized.some((v) => v !== '')) {
+            setIsHoleInputExpanded(true);
+          }
           const sum = summarizeHoleScores(normalized);
           if (sum && sum.total > 0) setGolfScore(String(sum.total));
           else if (Number(parsed.totalScore) > 0) setGolfScore(String(Number(parsed.totalScore)));
         } else if (Number(parsed.totalScore) > 0) {
           setGolfScore(String(Number(parsed.totalScore)));
         }
-        showToast('스마트스코어 카드를 인식해 스코어를 자동으로 채웠습니다!');
+        showToast('스코어 카드를 인식해 골프장·코스·스코어를 채웠습니다!');
       } else {
-        showToast('이미지를 인식하지 못했습니다. 선명한 스코어카드 사진으로 다시 시도해 주세요.');
+        showToast('스코어카드를 읽지 못했습니다. [API 설정] 키 확인 또는 다른 사진으로 시도해 주세요.');
       }
     } catch {
       showToast('스코어카드 분석 중 오류가 발생했습니다.');
@@ -2577,7 +2700,8 @@ export default function App() {
   const handleStartNewLogForDate = (dateStr) => {
     setSelectedDate(dateStr); setEditingWorkoutId(null); setWorkoutStartTime(null); setWorkoutElapsedSec(0);
     setIsRestRunning(false); setIsGpsTracking(false); setGpsTrack([]); setGpsStartTime(null);
-    setFitnessMemo(''); setGolfMemo(''); setGolfHoleScores(Array(18).fill('')); setIsHoleInputExpanded(false);
+    setFitnessMemo(''); setGolfMemo(''); setGolfOutCourse(''); setGolfInCourse('');
+    setGolfHoleScores(Array(18).fill('')); setIsHoleInputExpanded(false); setIsScoreMenuOpen(false);
     setHikingCompanions([]); setHikingCompanionInput(''); setHikingMemo('');
     setActiveTab('log');
   };
@@ -2592,6 +2716,8 @@ export default function App() {
       setFitnessMemo(workout.memo || '');
     } else if (workout.sport === 'golf') {
       setGolfType(workout.golfType || 'field'); setGolfVenue(workout.venue || '');
+      setGolfOutCourse(workout.outCourse || '');
+      setGolfInCourse(workout.inCourse || '');
       setGolfDuration(workout.duration ? String(workout.duration) : '60');
       setGolfBallsCount(workout.ballsCount ? String(workout.ballsCount) : '150');
       setGolfScore(workout.score ? String(workout.score) : '90');
@@ -2602,6 +2728,7 @@ export default function App() {
         setGolfHoleScores(Array(18).fill(''));
         setIsHoleInputExpanded(false);
       }
+      setIsScoreMenuOpen(false);
       setGolfCompanions(Array.isArray(workout.companions) ? workout.companions : []);
       setCompanionInput(''); setGolfMemo(workout.memo || '');
     } else if (workout.sport === 'hiking') {
@@ -2636,7 +2763,9 @@ export default function App() {
       const pendingComp = companionInput.trim();
       const finalCompanions = pendingComp && !golfCompanions.includes(pendingComp) ? [...golfCompanions, pendingComp] : golfCompanions;
       const parsedHoles = golfHoleScores.map((v) => Number(v) || 0);
-      const hasAnyHole = golfType === 'field' && parsedHoles.some((v) => v > 0);
+      const hasAnyHole = (golfType === 'field' || golfType === 'screen') && parsedHoles.some((v) => v > 0);
+      const cleanOut = golfOutCourse.trim();
+      const cleanIn = golfInCourse.trim();
       payload = {
         id: recordId, date: selectedDate, sport: 'golf', golfType,
         venue: golfVenue.trim() || (golfType === 'field' ? '골프장' : golfType === 'screen' ? '스크린 골프' : '골프 연습장'),
@@ -2645,6 +2774,8 @@ export default function App() {
           : {
               score: Number(golfScore) || 90,
               companions: finalCompanions,
+              ...(cleanOut ? { outCourse: cleanOut } : {}),
+              ...(cleanIn ? { inCourse: cleanIn } : {}),
               ...(hasAnyHole ? { holeScores: parsedHoles } : {}),
               ...(golfType === 'field' ? { weather: outdoorWeather } : {}),
             }),
@@ -3171,10 +3302,17 @@ export default function App() {
                             </div>
                             {workout.sport === 'fitness' && <h4 className={`text-base font-extrabold ${darkMode ? 'text-white' : 'text-slate-900'}`}>총 {workout.duration || 0}분 · 볼륨 {calcFitnessTotalVolume(workout).toLocaleString()}kg</h4>}
                             {workout.sport === 'golf' && (
-                              <h4 className={`text-base font-extrabold ${darkMode ? 'text-white' : 'text-slate-900'}`}>
-                                {workout.venue} · {workout.golfType === 'field' || workout.golfType === 'screen' ? `${workout.score}타` : `${workout.duration || 0}분 / ${workout.ballsCount || 0}구`}
-                                {holeSum && <span className="text-xs font-bold text-emerald-500 ml-1.5">(전반 {holeSum.outSum} / 후반 {holeSum.inSum})</span>}
-                              </h4>
+                              <div>
+                                <h4 className={`text-base font-extrabold ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+                                  {workout.venue} · {workout.golfType === 'field' || workout.golfType === 'screen' ? `${workout.score}타` : `${workout.duration || 0}분 / ${workout.ballsCount || 0}구`}
+                                  {holeSum && <span className="text-xs font-bold text-emerald-500 ml-1.5">(전반 {holeSum.outSum} / 후반 {holeSum.inSum})</span>}
+                                </h4>
+                                {(workout.outCourse || workout.inCourse) && (
+                                  <p className="text-[11px] font-bold text-emerald-500 mt-0.5">
+                                    코스: {[workout.outCourse && `전반 ${workout.outCourse}`, workout.inCourse && `후반 ${workout.inCourse}`].filter(Boolean).join(' · ')}
+                                  </p>
+                                )}
+                              </div>
                             )}
                             {workout.sport === 'hiking' && <h4 className={`text-base font-extrabold ${darkMode ? 'text-white' : 'text-slate-900'}`}>{workout.course} · {workout.distance || 0}km · 최고 고도 {getHikingPeakElevation(workout)}m</h4>}
                           </div>
@@ -3624,9 +3762,26 @@ export default function App() {
                   </div>
                 </div>
 
+                {/* 골프장 이름 / 연습장 이름 구분 + 최근 방문 장소 추천 */}
                 <div className="relative">
-                  <label className={`block text-xs font-extrabold mb-1.5 ${darkMode ? 'text-slate-200' : 'text-slate-700'}`}>골프장 / 연습장 이름</label>
-                  <input type="text" value={golfVenue} onFocus={() => setIsGolfVenueFocused(true)} onBlur={() => setTimeout(() => setIsGolfVenueFocused(false), 180)} onChange={(e) => setGolfVenue(e.target.value)} placeholder="예: 레이크사이드 CC, GDR 아카데미" className={`w-full rounded-xl border px-3.5 py-2.5 text-xs font-bold focus:outline-none focus:border-emerald-500 ${inputCls}`} />
+                  <label className={`block text-xs font-extrabold mb-1.5 ${darkMode ? 'text-slate-200' : 'text-slate-700'}`}>
+                    {golfType === 'range' ? '연습장 이름' : '골프장 이름'}
+                  </label>
+                  <input
+                    type="text"
+                    value={golfVenue}
+                    onFocus={() => setIsGolfVenueFocused(true)}
+                    onBlur={() => setTimeout(() => setIsGolfVenueFocused(false), 180)}
+                    onChange={(e) => setGolfVenue(e.target.value)}
+                    placeholder={
+                      golfType === 'range'
+                        ? '예: GDR 아카데미 강남점, 쇼골프'
+                        : golfType === 'screen'
+                        ? '예: 골프존파크 역삼점, 카카오VX'
+                        : '예: 레이크사이드 CC, 남서울 CC'
+                    }
+                    className={`w-full rounded-xl border px-3.5 py-2.5 text-xs font-bold focus:outline-none focus:border-emerald-500 ${inputCls}`}
+                  />
                   {isGolfVenueFocused && golfVenueSuggestions.length > 0 && (
                     <div className={`absolute left-0 right-0 mt-1 rounded-xl border shadow-lg z-20 overflow-hidden ${cardCls}`}>
                       {golfVenueSuggestions.map((item, idx) => (
@@ -3645,6 +3800,32 @@ export default function App() {
                     </div>
                   )}
                 </div>
+
+                {/* 코스명 (전반 OUT / 후반 IN) 선택 입력칸 */}
+                {(golfType === 'field' || golfType === 'screen') && (
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-400 mb-1">전반 코스명 (OUT · 선택)</label>
+                      <input
+                        type="text"
+                        value={golfOutCourse}
+                        onChange={(e) => setGolfOutCourse(e.target.value)}
+                        placeholder="예: 레이크, 동코스"
+                        className={`w-full rounded-xl border px-3 py-2 text-xs font-bold focus:outline-none focus:border-emerald-500 ${inputCls}`}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-400 mb-1">후반 코스명 (IN · 선택)</label>
+                      <input
+                        type="text"
+                        value={golfInCourse}
+                        onChange={(e) => setGolfInCourse(e.target.value)}
+                        placeholder="예: 힐, 서코스"
+                        className={`w-full rounded-xl border px-3 py-2 text-xs font-bold focus:outline-none focus:border-emerald-500 ${inputCls}`}
+                      />
+                    </div>
+                  </div>
+                )}
 
                 {/* 같은 골프장 이전 라운드 고스트 비교 배너 */}
                 {currentGolfGhost && (
@@ -3679,9 +3860,9 @@ export default function App() {
                   </div>
                 )}
 
-                {/* 2) 필드 라운드 전용: 스마트스코어 AI 자동 인식 & 18홀 상세 스코어카드 (날씨와 최종 스코어 사이) */}
-                {golfType === 'field' && (
-                  <div className={`rounded-2xl border p-3.5 space-y-3 ${darkMode ? 'bg-slate-800/50 border-slate-700' : 'bg-slate-50/80 border-slate-200/80'}`}>
+                {/* 2) 필드 라운드 & 스크린 골프 공통: 스코어 카드 AI인식 (날씨와 최종 스코어 사이) */}
+                {(golfType === 'field' || golfType === 'screen') && (
+                  <div className="flex items-center justify-between gap-2">
                     <input
                       ref={smartScoreFileRef}
                       type="file"
@@ -3689,117 +3870,163 @@ export default function App() {
                       onChange={handleSmartScoreFileUpload}
                       className="hidden"
                     />
-                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <button
-                        type="button"
-                        disabled={isSmartScoreScanning}
-                        onClick={() => smartScoreFileRef.current?.click()}
-                        className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-extrabold transition ${
-                          darkMode
-                            ? 'bg-emerald-950/60 border-emerald-700 text-emerald-300 hover:bg-emerald-900/60'
-                            : 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100'
-                        }`}
-                      >
-                        {isSmartScoreScanning ? (
-                          <>
-                            <Sparkles className="w-3.5 h-3.5 animate-spin" /> AI 스코어카드 인식 중...
-                          </>
-                        ) : (
-                          <>
-                            <Camera className="w-3.5 h-3.5" /> 스마트스코어 사진 · 캡처 AI 인식
-                          </>
-                        )}
-                      </button>
+                    <button
+                      type="button"
+                      disabled={isSmartScoreScanning}
+                      onClick={() => smartScoreFileRef.current?.click()}
+                      className={`flex-1 inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl border text-xs font-extrabold transition ${
+                        darkMode
+                          ? 'bg-emerald-950/60 border-emerald-700 text-emerald-300 hover:bg-emerald-900/60'
+                          : 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100'
+                      }`}
+                    >
+                      {isSmartScoreScanning ? (
+                        <>
+                          <Sparkles className="w-3.5 h-3.5 animate-spin" /> AI 스코어카드 인식 중...
+                        </>
+                      ) : (
+                        <>
+                          <Camera className="w-3.5 h-3.5" /> 스코어 카드 AI인식
+                        </>
+                      )}
+                    </button>
 
-                      <button
-                        type="button"
-                        onClick={() => setIsHoleInputExpanded((prev) => !prev)}
-                        className={`inline-flex items-center gap-1 text-[11px] font-extrabold px-2.5 py-1.5 rounded-xl border transition ${
-                          isHoleInputExpanded
-                            ? 'bg-emerald-600 text-white border-emerald-600'
-                            : darkMode
-                            ? 'bg-slate-900 border-slate-700 text-slate-300'
-                            : 'bg-white border-slate-200 text-slate-600'
-                        }`}
-                      >
-                        {isHoleInputExpanded ? '18홀 입력 접기' : '홀별 상세 입력 (선택)'}
-                        {isHoleInputExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setGeminiKeyDraft(geminiApiKey);
+                        setIsGeminiKeyModalOpen(true);
+                      }}
+                      title="Gemini API 키 설정"
+                      className={`inline-flex items-center gap-1 px-3 py-2.5 rounded-xl border text-[11px] font-extrabold transition ${
+                        geminiApiKey
+                          ? darkMode
+                            ? 'bg-slate-800 border-emerald-800/70 text-emerald-400'
+                            : 'bg-white border-emerald-200 text-emerald-600'
+                          : darkMode
+                          ? 'bg-slate-800 border-slate-700 text-slate-400 hover:text-slate-200'
+                          : 'bg-slate-50 border-slate-200 text-slate-500 hover:text-slate-700'
+                      }`}
+                    >
+                      <KeyRound className="w-3.5 h-3.5" />
+                      {geminiApiKey ? 'API 연결됨' : 'API 설정'}
+                    </button>
+                  </div>
+                )}
 
-                    {isHoleInputExpanded && (
-                      <div className="space-y-2.5 pt-1">
-                        <div className="flex items-center justify-between text-[11px] font-bold">
-                          <span className="text-slate-400">전반 (OUT 1~9H) · 후반 (IN 10~18H)</span>
-                          {currentHoleSummary && (
-                            <span className="text-emerald-500">
-                              전반 {currentHoleSummary.outSum} + 후반 {currentHoleSummary.inSum} = {currentHoleSummary.total}타
-                            </span>
+                {/* 3) 최종 스코어 (오른쪽 끝 점 3개 메뉴로 홀별 상세 입력 토글) 및 동반자 */}
+                {golfType === 'field' || golfType === 'screen' ? (
+                  <>
+                    <div className="space-y-2.5">
+                      <label className={`block text-xs font-extrabold ${darkMode ? 'text-slate-200' : 'text-slate-700'}`}>최종 스코어 (타수)</label>
+                      <div className="relative flex items-center">
+                        <input
+                          type="number"
+                          value={golfScore}
+                          onChange={(e) => setGolfScore(e.target.value)}
+                          className={`w-full rounded-xl border pl-3.5 pr-11 py-2.5 text-sm font-extrabold focus:outline-none focus:border-emerald-500 ${inputCls}`}
+                        />
+                        <div className="absolute right-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setIsScoreMenuOpen((prev) => !prev)}
+                            aria-label="스코어 옵션"
+                            className={`p-1.5 rounded-lg transition ${
+                              isHoleInputExpanded || isScoreMenuOpen
+                                ? 'text-emerald-500 bg-emerald-500/10'
+                                : 'text-slate-400 hover:bg-slate-500/10'
+                            }`}
+                          >
+                            <MoreVertical className="w-4 h-4" />
+                          </button>
+
+                          {isScoreMenuOpen && (
+                            <div className={`absolute right-0 mt-1 w-40 rounded-xl border shadow-xl py-1 z-30 ${cardCls}`}>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setIsHoleInputExpanded((prev) => !prev);
+                                  setIsScoreMenuOpen(false);
+                                }}
+                                className={`w-full px-3 py-2 text-left text-xs font-extrabold flex items-center justify-between transition ${
+                                  darkMode ? 'hover:bg-slate-800 text-slate-200' : 'hover:bg-slate-50 text-slate-700'
+                                }`}
+                              >
+                                <span>{isHoleInputExpanded ? '홀별 상세 입력 닫기' : '홀별 상세 입력'}</span>
+                                {isHoleInputExpanded ? <ChevronUp className="w-3.5 h-3.5 text-emerald-500" /> : <ChevronDown className="w-3.5 h-3.5 text-emerald-500" />}
+                              </button>
+                            </div>
                           )}
                         </div>
+                      </div>
 
-                        {/* 전반 9홀 */}
-                        <div className="grid grid-cols-9 gap-1">
-                          {Array.from({ length: 9 }).map((_, idx) => (
-                            <div key={idx} className="text-center">
-                              <div className="text-[9px] font-bold text-slate-400 mb-0.5">{idx + 1}H</div>
-                              <input
-                                type="number"
-                                min="1"
-                                max="15"
-                                value={golfHoleScores[idx]}
-                                onChange={(e) => handleUpdateHoleScore(idx, e.target.value)}
-                                placeholder={String(DEFAULT_PAR_18[idx])}
-                                className={`w-full text-center py-1.5 rounded-lg border text-xs font-extrabold ${inputCls}`}
-                              />
-                            </div>
-                          ))}
-                        </div>
+                      {/* 점 3개 메뉴에서 활성화되는 18홀 상세 입력 카드 */}
+                      {isHoleInputExpanded && (
+                        <div className={`rounded-2xl border p-3.5 space-y-2.5 ${darkMode ? 'bg-slate-800/50 border-slate-700' : 'bg-slate-50/80 border-slate-200/80'}`}>
+                          <div className="flex items-center justify-between text-[11px] font-bold">
+                            <span className="text-slate-400">
+                              {golfOutCourse.trim() ? `전반 (${golfOutCourse.trim()})` : '전반 (OUT 1~9H)'} · {golfInCourse.trim() ? `후반 (${golfInCourse.trim()})` : '후반 (IN 10~18H)'}
+                            </span>
+                            {currentHoleSummary && (
+                              <span className="text-emerald-500">
+                                전반 {currentHoleSummary.outSum} + 후반 {currentHoleSummary.inSum} = {currentHoleSummary.total}타
+                              </span>
+                            )}
+                          </div>
 
-                        {/* 후반 9홀 */}
-                        <div className="grid grid-cols-9 gap-1">
-                          {Array.from({ length: 9 }).map((_, idx) => {
-                            const hIdx = idx + 9;
-                            return (
-                              <div key={hIdx} className="text-center">
-                                <div className="text-[9px] font-bold text-slate-400 mb-0.5">{hIdx + 1}H</div>
+                          {/* 전반 9홀 */}
+                          <div className="grid grid-cols-9 gap-1">
+                            {Array.from({ length: 9 }).map((_, idx) => (
+                              <div key={idx} className="text-center">
+                                <div className="text-[9px] font-bold text-slate-400 mb-0.5">{idx + 1}H</div>
                                 <input
                                   type="number"
                                   min="1"
                                   max="15"
-                                  value={golfHoleScores[hIdx]}
-                                  onChange={(e) => handleUpdateHoleScore(hIdx, e.target.value)}
-                                  placeholder={String(DEFAULT_PAR_18[hIdx])}
+                                  value={golfHoleScores[idx]}
+                                  onChange={(e) => handleUpdateHoleScore(idx, e.target.value)}
+                                  placeholder={String(DEFAULT_PAR_18[idx])}
                                   className={`w-full text-center py-1.5 rounded-lg border text-xs font-extrabold ${inputCls}`}
                                 />
                               </div>
-                            );
-                          })}
-                        </div>
-
-                        {currentHoleSummary && (
-                          <div className="flex items-center justify-between text-[10px] font-bold text-slate-400 pt-0.5">
-                            <span>버디 이상 {currentHoleSummary.birdieOrBetter} · 파 {currentHoleSummary.parCount} · 보기 {currentHoleSummary.bogeyCount} · 더블+ {currentHoleSummary.doubleOrWorse}</span>
-                            <button
-                              type="button"
-                              onClick={() => setGolfHoleScores(Array(18).fill(''))}
-                              className="text-rose-400 hover:underline"
-                            >
-                              초기화
-                            </button>
+                            ))}
                           </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                )}
 
-                {/* 3) 최종 스코어 및 동반자 */}
-                {golfType === 'field' || golfType === 'screen' ? (
-                  <>
-                    <div>
-                      <label className={`block text-xs font-extrabold mb-1.5 ${darkMode ? 'text-slate-200' : 'text-slate-700'}`}>최종 스코어 (타수)</label>
-                      <input type="number" value={golfScore} onChange={(e) => setGolfScore(e.target.value)} className={`w-full rounded-xl border px-3.5 py-2.5 text-sm font-extrabold focus:outline-none focus:border-emerald-500 ${inputCls}`} />
+                          {/* 후반 9홀 */}
+                          <div className="grid grid-cols-9 gap-1">
+                            {Array.from({ length: 9 }).map((_, idx) => {
+                              const hIdx = idx + 9;
+                              return (
+                                <div key={hIdx} className="text-center">
+                                  <div className="text-[9px] font-bold text-slate-400 mb-0.5">{hIdx + 1}H</div>
+                                  <input
+                                    type="number"
+                                    min="1"
+                                    max="15"
+                                    value={golfHoleScores[hIdx]}
+                                    onChange={(e) => handleUpdateHoleScore(hIdx, e.target.value)}
+                                    placeholder={String(DEFAULT_PAR_18[hIdx])}
+                                    className={`w-full text-center py-1.5 rounded-lg border text-xs font-extrabold ${inputCls}`}
+                                  />
+                                </div>
+                              );
+                            })}
+                          </div>
+
+                          {currentHoleSummary && (
+                            <div className="flex items-center justify-between text-[10px] font-bold text-slate-400 pt-0.5">
+                              <span>버디 이상 {currentHoleSummary.birdieOrBetter} · 파 {currentHoleSummary.parCount} · 보기 {currentHoleSummary.bogeyCount} · 더블+ {currentHoleSummary.doubleOrWorse}</span>
+                              <button
+                                type="button"
+                                onClick={() => setGolfHoleScores(Array(18).fill(''))}
+                                className="text-rose-400 hover:underline"
+                              >
+                                초기화
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </div>
 
                     <div>
@@ -4340,6 +4567,52 @@ export default function App() {
             <div className="grid grid-cols-2 gap-2">
               <button type="button" onClick={() => setIsRenameRoutineModalOpen(false)} className={`py-2.5 rounded-xl text-xs font-bold ${darkMode ? 'bg-slate-800 text-slate-300' : 'bg-slate-100 text-slate-600'}`}>취소</button>
               <button type="button" onClick={handleConfirmRenameRoutine} className="py-2.5 rounded-xl bg-blue-600 text-white text-xs font-extrabold">변경</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Gemini API 키 설정 모달 (배포 환경 스코어카드 AI 인식용) */}
+      {isGeminiKeyModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className={`w-full max-w-sm rounded-2xl p-5 shadow-xl space-y-3.5 border ${cardCls}`}>
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-extrabold flex items-center gap-1.5">
+                <KeyRound className="w-4 h-4 text-emerald-500" /> Gemini API 키 설정
+              </h3>
+              <button type="button" onClick={() => setIsGeminiKeyModalOpen(false)} className="text-slate-400 hover:text-slate-600">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-[11px] text-slate-400 leading-relaxed">
+              Google AI Studio에서 무료로 발급받은 Gemini API 키를 한 번만 입력해 두시면, 실제 배포된 웹사이트에서도 스코어카드 사진이 즉시 자동 인식됩니다. (현재 기기 브라우저에만 안전하게 저장됩니다.)
+            </p>
+            <input
+              type="password"
+              value={geminiKeyDraft}
+              onChange={(e) => setGeminiKeyDraft(e.target.value)}
+              placeholder="AIzaSy..."
+              className={`w-full rounded-xl border px-3 py-2.5 text-xs font-bold ${inputCls}`}
+            />
+            <div className="grid grid-cols-2 gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setIsGeminiKeyModalOpen(false)}
+                className={`py-2.5 rounded-xl text-xs font-bold ${darkMode ? 'bg-slate-800 text-slate-300' : 'bg-slate-100 text-slate-600'}`}
+              >
+                닫기
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setGeminiApiKey(geminiKeyDraft.trim());
+                  setIsGeminiKeyModalOpen(false);
+                  showToast('Gemini API 키가 저장되었습니다. 이제 스코어카드 인식을 실행해 보세요!');
+                }}
+                className="py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-extrabold"
+              >
+                저장
+              </button>
             </div>
           </div>
         </div>
