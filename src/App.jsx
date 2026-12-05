@@ -101,14 +101,46 @@ const db = getFirestore(app);
 const appId = typeof __app_id !== 'undefined' ? __app_id : 'fitlog-prod';
 const VWORLD_API_KEY = '57E64035-2E59-4055-9104-41427D710B73';
 const KAKAO_MAP_JS_KEY = '6e6b60e4f5559c386eabf74525854945';
+const KAKAO_QUOTA_FALLBACK_DATE_KEY = 'fitlog_kakao_quota_fallback_kst_v1';
+
+// 한국 표준시(KST) 기준 오늘 날짜 문자열 반환 (카카오 일일 쿼터 자정 리셋 기준)
+function getKstTodayKey() {
+  try {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(new Date());
+  } catch {
+    const kst = new Date(Date.now() + 9 * 3600 * 1000);
+    return kst.toISOString().slice(0, 10);
+  }
+}
+
+function isKakaoFallbackActiveToday() {
+  try {
+    return localStorage.getItem(KAKAO_QUOTA_FALLBACK_DATE_KEY) === getKstTodayKey();
+  } catch {
+    return false;
+  }
+}
+
+function markKakaoFallbackForToday() {
+  try {
+    localStorage.setItem(KAKAO_QUOTA_FALLBACK_DATE_KEY, getKstTodayKey());
+  } catch {}
+}
+
+// 대한민국 영토(제주·독도·울릉도 포함) 위도·경도 판별
+function isCoordinateInKorea(lat, lng) {
+  if (typeof lat !== 'number' || typeof lng !== 'number') return true;
+  return lat >= 32.8 && lat <= 38.9 && lng >= 124.4 && lng <= 132.2;
+}
 
 // ============================================================================
-// 카카오맵 Web SDK 동적 로더 (네트워크/도메인 차단 시 자동 폴백 지원)
+// 카카오맵 Web SDK 동적 로더 (네트워크/도메인/쿼터 초과 시 자동 폴백 지원)
 // ============================================================================
 let kakaoSdkLoadPromise = null;
 
 function ensureKakaoMapSdkLoaded() {
   if (typeof window === 'undefined') return Promise.resolve(false);
+  if (isKakaoFallbackActiveToday()) return Promise.resolve(false);
   if (window.kakao && window.kakao.maps && typeof window.kakao.maps.Map === 'function') {
     return Promise.resolve(true);
   }
@@ -151,6 +183,7 @@ function ensureKakaoMapSdkLoaded() {
     script.onload = finishReady;
     script.onerror = () => {
       kakaoSdkLoadPromise = null;
+      markKakaoFallbackForToday();
       resolve(false);
     };
     document.head.appendChild(script);
@@ -1245,9 +1278,20 @@ function InteractiveMapViewport({
   squareAspect = false,
   highlightIndex = null,
 }) {
-  const [kakaoReady, setKakaoReady] = useState(
-    () => typeof window !== 'undefined' && Boolean(window.kakao?.maps?.Map)
+  const lats = points.map((p) => p.lat);
+  const lngs = points.map((p) => p.lng);
+  const centerLat = (Math.min(...lats) + Math.max(...lats)) / 2;
+  const centerLng = (Math.min(...lngs) + Math.max(...lngs)) / 2;
+  const isKoreaRegion = isCoordinateInKorea(centerLat, centerLng);
+
+  const [kakaoFallbackToday, setKakaoFallbackToday] = useState(() => isKakaoFallbackActiveToday());
+  const [kakaoSdkReady, setKakaoSdkReady] = useState(
+    () => typeof window !== 'undefined' && Boolean(window.kakao?.maps?.Map) && !isKakaoFallbackActiveToday()
   );
+
+  // 국내 좌표이고 오늘 카카오 쿼터/오류 폴백 상태가 아닐 때만 카카오맵 활성
+  const useKakaoEngine = isKoreaRegion && !kakaoFallbackToday && kakaoSdkReady;
+
   const kakaoContainerRef = useRef(null);
   const kakaoMapRef = useRef(null);
   const kakaoOverlaysRef = useRef([]);
@@ -1263,39 +1307,67 @@ function InteractiveMapViewport({
     kakaoSetZoomRef.current = setZoom;
   }, [onOpenFullscreen, onManualZoom, setZoom]);
 
+  // 자정이 지나 날짜(KST)가 바뀌면 카카오맵 자동 복귀
+  useEffect(() => {
+    const checkDateReset = () => {
+      const stillFallback = isKakaoFallbackActiveToday();
+      setKakaoFallbackToday(stillFallback);
+      if (!stillFallback && isKoreaRegion && !kakaoSdkReady) {
+        ensureKakaoMapSdkLoaded().then((ok) => {
+          if (ok) setKakaoSdkReady(true);
+        });
+      }
+    };
+    checkDateReset();
+    const timer = setInterval(checkDateReset, 60000);
+    window.addEventListener('focus', checkDateReset);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('focus', checkDateReset);
+    };
+  }, [isKoreaRegion, kakaoSdkReady]);
+
   useEffect(() => {
     let mounted = true;
-    if (!kakaoReady) {
+    if (isKoreaRegion && !kakaoFallbackToday && !kakaoSdkReady) {
       ensureKakaoMapSdkLoaded().then((ok) => {
-        if (mounted && ok) setKakaoReady(true);
+        if (!mounted) return;
+        if (ok) {
+          setKakaoSdkReady(true);
+        } else {
+          markKakaoFallbackForToday();
+          setKakaoFallbackToday(true);
+        }
       });
     }
     return () => {
       mounted = false;
     };
-  }, [kakaoReady]);
+  }, [isKoreaRegion, kakaoFallbackToday, kakaoSdkReady]);
 
   // --------------------------------------------------------------------------
-  // A. 카카오맵 공식 SDK 렌더링 엔진 (최신 일반/스카이뷰 + 경사도 경로 + 마커)
+  // A. 카카오맵 공식 SDK 렌더링 엔진 (국내 전용 · 쿼터 초과/타일 오류 시 자동 폴백)
   // --------------------------------------------------------------------------
   useEffect(() => {
-    if (!kakaoReady || !kakaoContainerRef.current || !window.kakao?.maps?.Map) return;
+    if (!useKakaoEngine || !kakaoContainerRef.current || !window.kakao?.maps?.Map) return;
     const kakao = window.kakao;
 
-    const lats = points.map((p) => p.lat);
-    const lngs = points.map((p) => p.lng);
-    const cLat = (Math.min(...lats) + Math.max(...lats)) / 2;
-    const cLng = (Math.min(...lngs) + Math.max(...lngs)) / 2;
-    const initialLevel = Math.max(1, Math.min(13, 19 - zoom));
-
-    const map = new kakao.maps.Map(kakaoContainerRef.current, {
-      center: new kakao.maps.LatLng(cLat, cLng),
-      level: initialLevel,
-      draggable: !compact,
-      scrollwheel: !compact,
-      disableDoubleClickZoom: compact,
-    });
-    kakaoMapRef.current = map;
+    let map = null;
+    try {
+      const initialLevel = Math.max(1, Math.min(13, 19 - zoom));
+      map = new kakao.maps.Map(kakaoContainerRef.current, {
+        center: new kakao.maps.LatLng(centerLat, centerLng),
+        level: initialLevel,
+        draggable: !compact,
+        scrollwheel: !compact,
+        disableDoubleClickZoom: compact,
+      });
+      kakaoMapRef.current = map;
+    } catch {
+      markKakaoFallbackForToday();
+      setKakaoFallbackToday(true);
+      return;
+    }
 
     const handleZoomChanged = () => {
       if (kakaoSuppressZoomEventRef.current) return;
@@ -1314,6 +1386,23 @@ function InteractiveMapViewport({
       kakao.maps.event.addListener(map, 'click', clickHandler);
     }
 
+    // 카카오맵 타일 로드 실패(일 30만 회 초과 429 응답 등) 감시 → 즉시 국토부(V-World) 백업 전환
+    const tileWatchTimer = setTimeout(() => {
+      try {
+        const container = kakaoContainerRef.current;
+        if (!container) return;
+        const imgs = Array.from(container.querySelectorAll('img'));
+        const kakaoTileImgs = imgs.filter((img) => /daumcdn\.net|kakao\.com/.test(img.src || ''));
+        if (kakaoTileImgs.length > 0) {
+          const allBroken = kakaoTileImgs.every((img) => img.complete && img.naturalWidth === 0);
+          if (allBroken) {
+            markKakaoFallbackForToday();
+            setKakaoFallbackToday(true);
+          }
+        }
+      } catch {}
+    }, 3200);
+
     const relayoutTimer = setTimeout(() => {
       try {
         map.relayout();
@@ -1328,12 +1417,13 @@ function InteractiveMapViewport({
             kakaoSuppressZoomEventRef.current = false;
           }, 80);
         } else {
-          map.setCenter(new kakao.maps.LatLng(cLat, cLng));
+          map.setCenter(new kakao.maps.LatLng(centerLat, centerLng));
         }
       } catch {}
     }, 60);
 
     return () => {
+      clearTimeout(tileWatchTimer);
       clearTimeout(relayoutTimer);
       try {
         kakao.maps.event.removeListener(map, 'zoom_changed', handleZoomChanged);
@@ -1349,22 +1439,22 @@ function InteractiveMapViewport({
       }
       kakaoMapRef.current = null;
     };
-  }, [kakaoReady, compact, isFullscreen]);
+  }, [useKakaoEngine, compact, isFullscreen]);
 
   // 일반 / 위성(스카이뷰) 모드 동기화
   useEffect(() => {
     const map = kakaoMapRef.current;
-    if (!kakaoReady || !map || !window.kakao?.maps) return;
+    if (!useKakaoEngine || !map || !window.kakao?.maps) return;
     const kakao = window.kakao;
     map.setMapTypeId(
       mapMode === 'satellite' ? kakao.maps.MapTypeId.HYBRID : kakao.maps.MapTypeId.ROADMAP
     );
-  }, [kakaoReady, mapMode]);
+  }, [useKakaoEngine, mapMode]);
 
   // 줌 버튼 / 핀치 줌 레벨 동기화
   useEffect(() => {
     const map = kakaoMapRef.current;
-    if (!kakaoReady || !map) return;
+    if (!useKakaoEngine || !map) return;
     const targetLevel = Math.max(1, Math.min(13, 19 - zoom));
     if (map.getLevel() !== targetLevel) {
       kakaoSuppressZoomEventRef.current = true;
@@ -1373,12 +1463,12 @@ function InteractiveMapViewport({
         kakaoSuppressZoomEventRef.current = false;
       }, 240);
     }
-  }, [kakaoReady, zoom]);
+  }, [useKakaoEngine, zoom]);
 
   // 트래킹 경로 · 경사도별 선 · 1km 마커 · 최고봉 · 출발/도착/내 위치 오버레이 갱신
   useEffect(() => {
     const map = kakaoMapRef.current;
-    if (!kakaoReady || !map || !window.kakao?.maps) return;
+    if (!useKakaoEngine || !map || !window.kakao?.maps) return;
     const kakao = window.kakao;
 
     kakaoOverlaysRef.current.forEach((ov) => {
@@ -1498,7 +1588,7 @@ function InteractiveMapViewport({
     }
 
     kakaoOverlaysRef.current = created;
-  }, [kakaoReady, points, hasRealTrack, userCurrentPos, mapMode, isFullscreen, compact]);
+  }, [useKakaoEngine, points, hasRealTrack, userCurrentPos, mapMode, isFullscreen, compact]);
 
   // 고도 상세 그래프 스크러빙 위치 하이라이트 동기화
   useEffect(() => {
@@ -1507,7 +1597,7 @@ function InteractiveMapViewport({
       try { kakaoHighlightOverlayRef.current.setMap(null); } catch {}
       kakaoHighlightOverlayRef.current = null;
     }
-    if (!kakaoReady || !map || !window.kakao?.maps || !hasRealTrack) return;
+    if (!useKakaoEngine || !map || !window.kakao?.maps || !hasRealTrack) return;
     if (typeof highlightIndex !== 'number' || !points[highlightIndex]) return;
 
     const pt = points[highlightIndex];
@@ -1518,7 +1608,7 @@ function InteractiveMapViewport({
     });
     hlOv.setMap(map);
     kakaoHighlightOverlayRef.current = hlOv;
-  }, [kakaoReady, points, hasRealTrack, highlightIndex]);
+  }, [useKakaoEngine, points, hasRealTrack, highlightIndex]);
 
   const handleKakaoCenterReset = () => {
     const map = kakaoMapRef.current;
@@ -1535,18 +1625,14 @@ function InteractiveMapViewport({
           kakaoSuppressZoomEventRef.current = false;
         }, 80);
       } else {
-        const lats = points.map((p) => p.lat);
-        const lngs = points.map((p) => p.lng);
-        const cLat = (Math.min(...lats) + Math.max(...lats)) / 2;
-        const cLng = (Math.min(...lngs) + Math.max(...lngs)) / 2;
-        map.setCenter(new kakao.maps.LatLng(cLat, cLng));
+        map.setCenter(new kakao.maps.LatLng(centerLat, centerLng));
       }
     }
     onResetView();
   };
 
   // --------------------------------------------------------------------------
-  // B. 폴백(V-World / Carto) 타일 렌더링 엔진 (카카오 SDK 로드 전/실패 시 대비)
+  // B. 폴백(국내: 국토부 V-World / 해외: 글로벌 Carto · Esri) 타일 렌더링 엔진
   // --------------------------------------------------------------------------
   const hasValidVworldKey = VWORLD_API_KEY && VWORLD_API_KEY !== 'YOUR_VWORLD_API_KEY';
   const dragStateRef = useRef({ dragging: false, startX: 0, startY: 0, origX: 0, origY: 0, moved: false });
@@ -1559,11 +1645,6 @@ function InteractiveMapViewport({
     setIsSmoothTransition(true);
     setTimeout(() => setIsSmoothTransition(false), 240);
   };
-
-  const lats = points.map((p) => p.lat);
-  const lngs = points.map((p) => p.lng);
-  const centerLat = (Math.min(...lats) + Math.max(...lats)) / 2;
-  const centerLng = (Math.min(...lngs) + Math.max(...lngs)) / 2;
 
   const viewW = isFullscreen ? 420 : 360;
   const viewH = isFullscreen ? 560 : squareAspect ? 360 : 180;
@@ -1579,7 +1660,7 @@ function InteractiveMapViewport({
   const tileRangeY = isFullscreen || squareAspect ? 3 : 2;
 
   const tiles = [];
-  if (!kakaoReady) {
+  if (!useKakaoEngine) {
     for (let dx = -tileRangeX - shiftTilesX; dx <= tileRangeX - shiftTilesX; dx++) {
       for (let dy = -tileRangeY - shiftTilesY; dy <= tileRangeY - shiftTilesY; dy++) {
         const tx = centerTile.x + dx;
@@ -1590,15 +1671,18 @@ function InteractiveMapViewport({
         const vworldExt = mapMode === 'satellite' ? 'jpeg' : 'png';
         const vworldUrl = `https://api.vworld.kr/req/wmts/1.0.0/${VWORLD_API_KEY}/${vworldBaseLayer}/${zoom}/${ty}/${tx}.${vworldExt}`;
         const vworldHybridUrl = mapMode === 'satellite' ? `https://api.vworld.kr/req/wmts/1.0.0/${VWORLD_API_KEY}/Hybrid/${zoom}/${ty}/${tx}.png` : null;
-        const fallbackUrl = mapMode === 'satellite'
+        const globalUrl = mapMode === 'satellite'
           ? `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${zoom}/${ty}/${tx}`
           : `https://a.basemaps.cartocdn.com/${effectiveMapDark ? 'dark_all' : 'rastertiles/voyager'}/${zoom}/${tx}/${ty}@2x.png`;
 
+        // 국내에서 카카오맵 백업일 때는 국토부(V-World) 우선, 해외 좌표일 때는 글로벌(Carto/Esri) 즉시 사용
+        const useVworldPrimary = isKoreaRegion && hasValidVworldKey;
+
         tiles.push({
-          key: `${mapMode}-${effectiveMapDark}-${zoom}-${tx}-${ty}`,
-          url: hasValidVworldKey ? vworldUrl : fallbackUrl,
-          hybridUrl: hasValidVworldKey ? vworldHybridUrl : null,
-          fallbackUrl,
+          key: `${isKoreaRegion ? 'kr' : 'gl'}-${mapMode}-${effectiveMapDark}-${zoom}-${tx}-${ty}`,
+          url: useVworldPrimary ? vworldUrl : globalUrl,
+          hybridUrl: useVworldPrimary ? vworldHybridUrl : null,
+          fallbackUrl: globalUrl,
           left,
           top,
         });
@@ -1607,7 +1691,7 @@ function InteractiveMapViewport({
   }
 
   const svgPoints = useMemo(() => {
-    if (kakaoReady) return [];
+    if (useKakaoEngine) return [];
     return points.map((p, idx) => {
       const info = latLngToPixelInTile(p.lat, p.lng, zoom);
       return {
@@ -1619,19 +1703,19 @@ function InteractiveMapViewport({
         idx,
       };
     });
-  }, [kakaoReady, points, zoom, halfW, halfH, centerTile.x, centerTile.y, centerPxInfo.px, centerPxInfo.py]);
+  }, [useKakaoEngine, points, zoom, halfW, halfH, centerTile.x, centerTile.y, centerPxInfo.px, centerPxInfo.py]);
 
   const userCurrentSvgPt = useMemo(() => {
-    if (kakaoReady || !userCurrentPos || typeof userCurrentPos.lat !== 'number' || typeof userCurrentPos.lng !== 'number') return null;
+    if (useKakaoEngine || !userCurrentPos || typeof userCurrentPos.lat !== 'number' || typeof userCurrentPos.lng !== 'number') return null;
     const info = latLngToPixelInTile(userCurrentPos.lat, userCurrentPos.lng, zoom);
     return {
       x: halfW + (info.tileX - centerTile.x) * 256 + (info.px - centerPxInfo.px),
       y: halfH + (info.tileY - centerTile.y) * 256 + (info.py - centerPxInfo.py),
     };
-  }, [kakaoReady, userCurrentPos, zoom, halfW, halfH, centerTile.x, centerTile.y, centerPxInfo.px, centerPxInfo.py]);
+  }, [useKakaoEngine, userCurrentPos, zoom, halfW, halfH, centerTile.x, centerTile.y, centerPxInfo.px, centerPxInfo.py]);
 
   const { slopeSegments, kmMarkers, peakMarker } = useMemo(() => {
-    if (kakaoReady || !hasRealTrack) return { slopeSegments: [], kmMarkers: [], peakMarker: null };
+    if (useKakaoEngine || !hasRealTrack) return { slopeSegments: [], kmMarkers: [], peakMarker: null };
     const segs = [];
     const markers = [];
     let cumDist = 0;
@@ -1670,18 +1754,18 @@ function InteractiveMapViewport({
     }
 
     return { slopeSegments: segs, kmMarkers: markers, peakMarker: peak };
-  }, [kakaoReady, svgPoints, hasRealTrack]);
+  }, [useKakaoEngine, svgPoints, hasRealTrack]);
 
-  const polylineStr = !kakaoReady && hasRealTrack ? svgPoints.map((pt) => `${pt.x.toFixed(1)},${pt.y.toFixed(1)}`).join(' ') : '';
-  const startPt = !kakaoReady && hasRealTrack ? svgPoints[0] : null;
-  const endPt = !kakaoReady && hasRealTrack ? svgPoints[svgPoints.length - 1] : null;
+  const polylineStr = !useKakaoEngine && hasRealTrack ? svgPoints.map((pt) => `${pt.x.toFixed(1)},${pt.y.toFixed(1)}`).join(' ') : '';
+  const startPt = !useKakaoEngine && hasRealTrack ? svgPoints[0] : null;
+  const endPt = !useKakaoEngine && hasRealTrack ? svgPoints[svgPoints.length - 1] : null;
   const highlightPt =
-    !kakaoReady && hasRealTrack && typeof highlightIndex === 'number' && svgPoints[highlightIndex] ? svgPoints[highlightIndex] : null;
+    !useKakaoEngine && hasRealTrack && typeof highlightIndex === 'number' && svgPoints[highlightIndex] ? svgPoints[highlightIndex] : null;
 
   const getTouchDistance = (t1, t2) => Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
 
   const handlePointerDown = (e) => {
-    if (kakaoReady || compact) return;
+    if (useKakaoEngine || compact) return;
     if (e.touches && e.touches.length === 2) {
       dragStateRef.current.dragging = false;
       dragStateRef.current.moved = true;
@@ -1706,7 +1790,7 @@ function InteractiveMapViewport({
   };
 
   const handlePointerMove = (e) => {
-    if (kakaoReady) return;
+    if (useKakaoEngine) return;
     if (e.touches && e.touches.length === 2 && pinchStateRef.current.active) {
       const curDist = getTouchDistance(e.touches[0], e.touches[1]);
       if (pinchStateRef.current.startDist > 0) {
@@ -1732,7 +1816,7 @@ function InteractiveMapViewport({
   };
 
   const handlePointerUp = (e) => {
-    if (kakaoReady) return;
+    if (useKakaoEngine) return;
     if (pinchStateRef.current.active) {
       if (!e.touches || e.touches.length < 2) {
         const finalScale = pinchStateRef.current.liveScale;
@@ -1755,6 +1839,12 @@ function InteractiveMapViewport({
     }
   };
 
+  const activeMapSourceBadge = useKakaoEngine
+    ? '카카오맵'
+    : !isKoreaRegion
+    ? '글로벌 지도'
+    : '국토부(백업)';
+
   return (
     <div
       onMouseDown={handlePointerDown}
@@ -1764,7 +1854,7 @@ function InteractiveMapViewport({
       onTouchStart={handlePointerDown}
       onTouchMove={handlePointerMove}
       onTouchEnd={handlePointerUp}
-      className={`relative w-full overflow-hidden select-none ${kakaoReady ? '' : 'touch-none'} ${
+      className={`relative w-full overflow-hidden select-none ${useKakaoEngine ? '' : 'touch-none'} ${
         isFullscreen
           ? 'h-full bg-slate-950'
           : `${squareAspect ? 'aspect-square' : ''} rounded-xl border cursor-grab active:cursor-grabbing ${
@@ -1773,7 +1863,7 @@ function InteractiveMapViewport({
       }`}
       style={isFullscreen || squareAspect ? undefined : { height }}
     >
-      {kakaoReady ? (
+      {useKakaoEngine ? (
         <div ref={kakaoContainerRef} className="w-full h-full" />
       ) : (
         <div
@@ -1903,7 +1993,7 @@ function InteractiveMapViewport({
           <button type="button" onClick={() => { onManualZoom?.(); triggerSmoothStep(); setZoom((z) => Math.max(10, z - 1)); }} aria-label="지도 축소" className="p-2 text-slate-700 hover:bg-slate-100 active:bg-slate-200 transition">
             <ZoomOut className="w-4 h-4" />
           </button>
-          <button type="button" onClick={() => { triggerSmoothStep(); kakaoReady ? handleKakaoCenterReset() : onResetView(); }} aria-label="내 위치·경로 중심으로 이동" className="p-2 text-orange-600 hover:bg-orange-50 active:bg-orange-100 transition">
+          <button type="button" onClick={() => { triggerSmoothStep(); useKakaoEngine ? handleKakaoCenterReset() : onResetView(); }} aria-label="내 위치·경로 중심으로 이동" className="p-2 text-orange-600 hover:bg-orange-50 active:bg-orange-100 transition">
             <LocateFixed className="w-4 h-4" />
           </button>
         </div>
@@ -1926,7 +2016,7 @@ function InteractiveMapViewport({
               {userCurrentPos ? '현재 내 위치 중심' : '현재 위치 탐색 중...'}
             </span>
           )}
-          <span className="text-slate-300 shrink-0">배율 {zoom}x</span>
+          <span className="text-slate-300 shrink-0">{activeMapSourceBadge} · {zoom}x</span>
         </div>
       )}
     </div>
