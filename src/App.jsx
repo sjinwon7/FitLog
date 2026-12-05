@@ -3002,6 +3002,32 @@ export default function App() {
     };
   }, []);
 
+  // 라이트/다크 모드에 맞춰 브라우저 theme-color 및 네이티브 상태바(시계·배터리 글자색) 동기화
+  useEffect(() => {
+    const bgHex = darkMode ? '#0F172A' : '#FFFFFF';
+    let themeMeta = document.querySelector('meta[name="theme-color"]');
+    if (!themeMeta) {
+      themeMeta = document.createElement('meta');
+      themeMeta.setAttribute('name', 'theme-color');
+      document.head.appendChild(themeMeta);
+    }
+    themeMeta.setAttribute('content', bgHex);
+    document.documentElement.style.colorScheme = darkMode ? 'dark' : 'light';
+
+    try {
+      const cap = window.Capacitor;
+      const statusBar = cap?.Plugins?.StatusBar;
+      if (statusBar) {
+        if (typeof statusBar.setBackgroundColor === 'function') {
+          statusBar.setBackgroundColor({ color: bgHex }).catch(() => {});
+        }
+        if (typeof statusBar.setStyle === 'function') {
+          statusBar.setStyle({ style: darkMode ? 'DARK' : 'LIGHT' }).catch(() => {});
+        }
+      }
+    } catch {}
+  }, [darkMode]);
+
   useEffect(() => {
     const initAuth = async () => {
       try {
@@ -3120,6 +3146,7 @@ export default function App() {
   }, []);
 
   const [activeTab, setActiveTab] = useState(() => savedSession?.activeTab || 'calendar');
+  const fitnessScrollYRef = useRef(0);
   const [selectedDate, setSelectedDate] = useState(() => savedSession?.selectedDate || TODAY_STR);
   const [currentMonth, setCurrentMonth] = useState(() => {
     const baseStr = savedSession?.selectedDate || TODAY_STR;
@@ -3376,6 +3403,37 @@ export default function App() {
     const [y, m] = TODAY_STR.split('-').map(Number);
     return { year: y, month: m };
   });
+
+  // 헬스 기록 중일 때 스크롤 위치 실시간 기억
+  useEffect(() => {
+    if (showAuthModal || activeTab !== 'log' || logSport !== 'fitness') return;
+    const handleScroll = () => {
+      fitnessScrollYRef.current = window.scrollY || 0;
+    };
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    return () => window.removeEventListener('scroll', handleScroll);
+  }, [showAuthModal, activeTab, logSport]);
+
+  // 화면/탭 전환 시 맨 위 자동 정렬 (단, 헬스 기록 진행 중일 때는 보던 세트 위치 복원)
+  useEffect(() => {
+    const isFitnessRecordingActive =
+      !showAuthModal &&
+      activeTab === 'log' &&
+      logSport === 'fitness' &&
+      (Boolean(workoutStartTime) ||
+        workoutElapsedSec > 0 ||
+        Boolean(editingWorkoutId) ||
+        fitnessExercises.some((ex) => (ex.sets || []).some((s) => s.completed)));
+
+    if (isFitnessRecordingActive) {
+      const savedY = fitnessScrollYRef.current;
+      requestAnimationFrame(() => {
+        window.scrollTo({ top: savedY, behavior: 'auto' });
+      });
+    } else {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
+  }, [activeTab, showAuthModal, logSport]);
 
   // 진행 중 상태 실시간 저장
   useEffect(() => {
@@ -4238,6 +4296,7 @@ export default function App() {
   const formatSeconds = (sec) => `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
 
   const resetFreshInputStates = (targetDateStr = selectedDate) => {
+    fitnessScrollYRef.current = 0;
     setEditingWorkoutId(null);
     setWorkoutStartTime(null);
     setWorkoutStartEpochMs(null);
@@ -4849,7 +4908,13 @@ export default function App() {
     };
 
     return (
-      <div className={`min-h-screen flex flex-col justify-center max-w-xl mx-auto px-5 py-8 border-x transition-colors ${darkMode ? 'bg-slate-950 text-slate-100 border-slate-800' : 'bg-slate-50 text-slate-900 border-slate-200/70'}`}>
+      <div
+        style={{
+          paddingTop: 'max(1.5rem, env(safe-area-inset-top))',
+          paddingBottom: 'max(1.5rem, env(safe-area-inset-bottom))',
+        }}
+        className={`min-h-screen flex flex-col justify-center max-w-xl mx-auto px-5 border-x transition-colors ${darkMode ? 'bg-slate-950 text-slate-100 border-slate-800' : 'bg-slate-50 text-slate-900 border-slate-200/70'}`}
+      >
         <div className={`rounded-3xl border p-6 sm:p-8 shadow-xl space-y-6 ${cardCls}`}>
           <div className="text-center space-y-2.5">
             <div className="flex justify-center">
@@ -4953,7 +5018,10 @@ export default function App() {
     const isLoggedInMember = firebaseUser && !firebaseUser.isAnonymous;
     return (
       <div className={`min-h-screen flex flex-col max-w-xl mx-auto shadow-sm border-x transition-colors ${darkMode ? 'bg-slate-950 text-slate-100 border-slate-800' : 'bg-slate-50 text-slate-900 border-slate-200/70'}`}>
-        <header className={`sticky top-0 z-30 backdrop-blur-md border-b px-4 py-3 flex items-center justify-between transition-colors ${darkMode ? 'bg-slate-900/95 border-slate-800' : 'bg-white/95 border-slate-100'}`}>
+        <header
+          style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}
+          className={`sticky top-0 z-30 backdrop-blur-md border-b px-4 pb-3 flex items-center justify-between transition-colors ${darkMode ? 'bg-slate-900/95 border-slate-800' : 'bg-white/95 border-slate-100'}`}
+        >
           <button
             type="button"
             onClick={() => { setShowAuthModal(false); setAccountConfirmAction(null); setResetConfirmStep(1); setDeleteAccountStep(1); setIsAvatarPickerOpen(false); setAuthError(''); }}
@@ -4974,8 +5042,10 @@ export default function App() {
             {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
           </button>
         </header>
-
-        <main className="flex-1 px-4 py-5 flex flex-col space-y-4">
+        <main
+          style={{ paddingBottom: 'max(2.5rem, calc(1.5rem + env(safe-area-inset-bottom)))' }}
+          className="flex-1 px-4 pt-5 flex flex-col space-y-4"
+        >
           {/* 나의 표시 운동 종목 관리 카드 (게스트·회원 공통으로 언제든 변경 가능) */}
           <div className={`w-full rounded-3xl border p-5 shadow-xs space-y-3 ${cardCls}`}>
             <div className="flex items-center justify-between">
@@ -5381,7 +5451,10 @@ export default function App() {
       </header>
 
       {toastMsg && (
-        <div className={`fixed top-20 left-1/2 -translate-x-1/2 z-50 text-xs font-semibold px-4 py-2.5 rounded-full shadow-lg flex items-center gap-2 border ${darkMode ? 'bg-slate-800 text-white border-slate-700' : 'bg-slate-900 text-white border-slate-800'}`}>
+        <div
+          style={{ top: 'max(4.5rem, calc(3.5rem + env(safe-area-inset-top)))' }}
+          className={`fixed left-1/2 -translate-x-1/2 z-50 text-xs font-semibold px-4 py-2.5 rounded-full shadow-lg flex items-center gap-2 border ${darkMode ? 'bg-slate-800 text-white border-slate-700' : 'bg-slate-900 text-white border-slate-800'}`}
+        >
           <Check className="w-4 h-4 text-emerald-400" />
           <span>{toastMsg}</span>
         </div>
@@ -7085,7 +7158,10 @@ export default function App() {
       {/* 운동 종목 추가 모달 */}
       {isAddExerciseOpen && (
         <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <div className={`w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 max-h-[88vh] flex flex-col space-y-3 border ${cardCls}`}>
+          <div
+            style={{ paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom))' }}
+            className={`w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 max-h-[88vh] flex flex-col space-y-3 border ${cardCls}`}
+          >
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="text-base font-extrabold">운동 종목 추가</h3>
