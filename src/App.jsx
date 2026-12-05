@@ -4869,7 +4869,10 @@ export default function App() {
   return (
     <div className={`min-h-screen flex flex-col max-w-xl mx-auto shadow-sm border-x transition-colors ${darkMode ? 'bg-slate-950 text-slate-100 border-slate-800' : 'bg-slate-50 text-slate-900 border-slate-200/70'}`}>
       {/* 상단 브랜드 헤더 */}
-      <header className={`sticky top-0 z-30 backdrop-blur-md border-b px-4 pt-3 pb-2.5 transition-colors ${darkMode ? 'bg-slate-900/95 border-slate-800' : 'bg-white/95 border-slate-100'}`}>
+      <header
+        style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}
+        className={`sticky top-0 z-30 backdrop-blur-md border-b px-4 pb-2.5 transition-colors ${darkMode ? 'bg-slate-900/95 border-slate-800' : 'bg-white/95 border-slate-100'}`}
+      >
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <FitLogLogo size={36} />
@@ -4924,7 +4927,15 @@ export default function App() {
       )}
 
       {/* 본문 영역 */}
-      <main className={`flex-1 px-4 pt-4 ${activeTab === 'log' && logSport === 'fitness' && !editingWorkoutId ? 'pb-44' : 'pb-36'} space-y-5`}>
+      <main
+        style={{
+          paddingBottom:
+            activeTab === 'log' && logSport === 'fitness' && !editingWorkoutId
+              ? 'calc(11.5rem + env(safe-area-inset-bottom))'
+              : 'calc(7.5rem + env(safe-area-inset-bottom))',
+        }}
+        className="flex-1 px-4 pt-4 space-y-5"
+      >
         {/* TAB 1: 캘린더 */}
         {activeTab === 'calendar' && (
           <>
@@ -6769,7 +6780,8 @@ export default function App() {
           <div onClick={() => setNumpadTarget(null)} className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-[1px] flex items-end justify-center">
             <div
               onClick={(e) => e.stopPropagation()}
-              className={`w-full max-w-xl rounded-t-3xl border-t p-4 pb-6 shadow-2xl space-y-3 ${
+              style={{ paddingBottom: 'max(1.5rem, calc(1rem + env(safe-area-inset-bottom)))' }}
+              className={`w-full max-w-xl rounded-t-3xl border-t p-4 shadow-2xl space-y-3 ${
                 darkMode ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-900'
               }`}
             >
@@ -6837,7 +6849,10 @@ export default function App() {
 
       {/* 헬스 하단 고정 바 */}
       {activeTab === 'log' && logSport === 'fitness' && !editingWorkoutId && (
-        <div className="fixed bottom-16 left-1/2 -translate-x-1/2 w-full max-w-xl px-4 z-40">
+        <div
+          style={{ bottom: 'calc(4.35rem + env(safe-area-inset-bottom))' }}
+          className="fixed left-1/2 -translate-x-1/2 w-full max-w-xl px-4 z-40"
+        >
           {isWorkoutTimePopupOpen && (
             <div className={`mb-2 rounded-2xl border p-3.5 shadow-2xl space-y-2.5 ${cardCls}`}>
               <div className="flex items-center justify-between">
@@ -7008,7 +7023,10 @@ export default function App() {
       )}
 
       {/* 하단 탭 내비게이션 */}
-      <nav className={`fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-xl backdrop-blur-md border-t px-6 py-2 flex items-center justify-around z-30 ${darkMode ? 'bg-slate-900/95 border-slate-800' : 'bg-white/95 border-slate-200/80'}`}>
+      <nav
+        style={{ paddingBottom: 'max(0.65rem, calc(0.45rem + env(safe-area-inset-bottom)))' }}
+        className={`fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-xl backdrop-blur-md border-t px-6 pt-2 flex items-center justify-around z-30 ${darkMode ? 'bg-slate-900/95 border-slate-800' : 'bg-white/95 border-slate-200/80'}`}
+      >
         {[
           { id: 'calendar', label: '캘린더', icon: CalendarIcon },
           { id: 'log', label: '기록하기', icon: PlusCircle },
