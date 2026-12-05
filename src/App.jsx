@@ -7161,7 +7161,7 @@ export default function App() {
           <div onClick={() => setNumpadTarget(null)} className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-[1px] flex items-end justify-center">
             <div
               onClick={(e) => e.stopPropagation()}
-              style={{ paddingBottom: 'max(1.5rem, calc(1rem + env(safe-area-inset-bottom)))' }}
+              style={{ paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom))' }}
               className={`w-full max-w-xl rounded-t-3xl border-t p-4 shadow-2xl space-y-3 ${
                 darkMode ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-900'
               }`}
@@ -7231,7 +7231,7 @@ export default function App() {
       {/* 헬스 하단 고정 바 */}
       {activeTab === 'log' && logSport === 'fitness' && !editingWorkoutId && (
         <div
-          style={{ bottom: 'calc(4.35rem + env(safe-area-inset-bottom))' }}
+          style={{ bottom: 'calc(4.15rem + env(safe-area-inset-bottom))' }}
           className="fixed left-1/2 -translate-x-1/2 w-full max-w-xl px-4 z-40"
         >
           {isWorkoutTimePopupOpen && (
@@ -7405,7 +7405,7 @@ export default function App() {
 
       {/* 하단 탭 내비게이션 */}
       <nav
-        style={{ paddingBottom: 'max(0.65rem, calc(0.45rem + env(safe-area-inset-bottom)))' }}
+        style={{ paddingBottom: 'max(0.65rem, env(safe-area-inset-bottom))' }}
         className={`fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-xl backdrop-blur-md border-t px-6 pt-2 flex items-center justify-around z-30 ${darkMode ? 'bg-slate-900/95 border-slate-800' : 'bg-white/95 border-slate-200/80'}`}
       >
         {[
