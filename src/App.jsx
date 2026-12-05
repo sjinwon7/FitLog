@@ -4459,8 +4459,8 @@ export default function App() {
               className="w-full py-3.5 rounded-2xl bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-white text-sm font-extrabold shadow-md transition"
             >
               {onboardingDraftSports.length > 0
-                ? `${onboardingDraftSports.length}개 운동 선택하고 시작하기`
-                : '최소 1개 이상 선택해 주세요'}
+                ? `${onboardingDraftSports.length}가지 운동 선택하고 시작하기`
+                : '최소 1가지 이상 선택해 주세요'}
             </button>
             <button
               type="button"
