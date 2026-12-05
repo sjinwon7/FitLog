@@ -77,13 +77,15 @@ import {
   MapPin,
   Pause,
   CheckSquare,
-  Bell,
   Trophy,
   Flame,
+  Watch,
+  Heart,
+  Footprints,
 } from 'lucide-react';
 
 // ============================================================================
-// 1. Firebase & V-World 설정
+// 1. Firebase & 지도 API 설정
 // ============================================================================
 const firebaseConfig = {
   apiKey: 'AIzaSyB4UtvS2QOU8QzXkunNjWS2oy0lH2fbCtY',
@@ -190,6 +192,197 @@ function ensureKakaoMapSdkLoaded() {
   });
 
   return kakaoSdkLoadPromise;
+}
+
+// ============================================================================
+// 갤럭시 워치 / Google Health Connect 브리지 헬퍼
+// ============================================================================
+const HEALTH_CONNECT_PREF_KEY = 'fitlog_health_connect_pref_v1';
+
+function getHealthConnectBridge() {
+  if (typeof window === 'undefined') return null;
+  const cap = window.Capacitor;
+  const plugins = cap?.Plugins || {};
+  return (
+    plugins.Health ||
+    plugins.HealthConnect ||
+    plugins.CapacitorHealth ||
+    window.FitLogHealthConnect ||
+    null
+  );
+}
+
+function isNativeAndroidEnv() {
+  if (typeof window === 'undefined') return false;
+  const cap = window.Capacitor;
+  if (cap && typeof cap.isNativePlatform === 'function' && cap.isNativePlatform()) {
+    return true;
+  }
+  return Boolean(getHealthConnectBridge());
+}
+
+async function requestHealthConnectPermissions() {
+  const bridge = getHealthConnectBridge();
+  if (!bridge) {
+    return { ok: false, reason: 'no_plugin' };
+  }
+  try {
+    if (typeof bridge.isAvailable === 'function') {
+      const avail = await bridge.isAvailable();
+      if (avail && avail.available === false) {
+        return { ok: false, reason: 'unavailable' };
+      }
+    }
+    if (typeof bridge.requestAuthorization === 'function') {
+      const res = await bridge.requestAuthorization({
+        read: ['heartRate', 'steps', 'calories', 'activeCalories'],
+        write: [],
+      });
+      const granted = res?.granted !== false;
+      return { ok: granted, reason: granted ? 'granted' : 'denied' };
+    }
+    if (typeof bridge.requestPermissions === 'function') {
+      const res = await bridge.requestPermissions({
+        permissions: ['READ_HEART_RATE', 'READ_STEPS', 'READ_ACTIVE_CALORIES_BURNED', 'READ_TOTAL_CALORIES_BURNED'],
+      });
+      const granted = res?.granted !== false;
+      return { ok: granted, reason: granted ? 'granted' : 'denied' };
+    }
+    return { ok: true, reason: 'assumed' };
+  } catch {
+    return { ok: false, reason: 'error' };
+  }
+}
+
+function dateAndTimeToIsoRange(dateStr, startTimeHHMM, durationMins) {
+  const [y, m, d] = (dateStr || getLocalTodayStr()).split('-').map(Number);
+  let startHour = 9;
+  let startMin = 0;
+  if (startTimeHHMM && startTimeHHMM.includes(':')) {
+    const [hh, mm] = startTimeHHMM.split(':').map(Number);
+    if (!Number.isNaN(hh)) startHour = hh;
+    if (!Number.isNaN(mm)) startMin = mm;
+  } else {
+    const now = new Date();
+    const estStart = new Date(now.getTime() - Math.max(1, Number(durationMins) || 45) * 60000);
+    startHour = estStart.getHours();
+    startMin = estStart.getMinutes();
+  }
+  const startDt = new Date(y, (m || 1) - 1, d || 1, startHour, startMin, 0);
+  const durMs = Math.max(5, Number(durationMins) || 45) * 60000;
+  const endDt = new Date(startDt.getTime() + durMs);
+  return {
+    startDate: startDt.toISOString(),
+    endDate: endDt.toISOString(),
+    startMs: startDt.getTime(),
+    endMs: endDt.getTime(),
+  };
+}
+
+/**
+ * 운동 시간대(startDate ~ endDate)의 갤럭시 워치(Health Connect) 데이터 조회
+ * - 데이터가 실제로 감지될 때만 반환하고, 없으면 null을 반환해 기존 화면을 유지함
+ */
+async function fetchWatchMetricsForSession({ sport, dateStr, startTime, durationMins }) {
+  const bridge = getHealthConnectBridge();
+  if (!bridge) return null;
+
+  const { startDate, endDate, startMs, endMs } = dateAndTimeToIsoRange(dateStr, startTime, durationMins);
+
+  const readSamples = async (dataType) => {
+    try {
+      if (typeof bridge.readSamples === 'function') {
+        const res = await bridge.readSamples({ dataType, startDate, endDate, limit: 2000 });
+        return Array.isArray(res?.samples) ? res.samples : Array.isArray(res) ? res : [];
+      }
+      if (typeof bridge.queryAggregated === 'function' && (dataType === 'steps' || dataType === 'calories')) {
+        const res = await bridge.queryAggregated({ dataType, startDate, endDate, bucket: 'day' });
+        return Array.isArray(res?.samples) ? res.samples : Array.isArray(res) ? res : [];
+      }
+      if (typeof bridge.readRecords === 'function') {
+        const typeMap = {
+          heartRate: 'HeartRate',
+          steps: 'Steps',
+          calories: 'ActiveCaloriesBurned',
+        };
+        const res = await bridge.readRecords({ recordType: typeMap[dataType] || dataType, startTime: startDate, endTime: endDate });
+        return Array.isArray(res?.records) ? res.records : Array.isArray(res) ? res : [];
+      }
+    } catch {}
+    return [];
+  };
+
+  try {
+    const needHeartRate = sport === 'fitness' || sport === 'hiking';
+    const needSteps = sport === 'hiking' || sport === 'golf';
+    const needCalories = sport === 'fitness' || sport === 'golf';
+
+    const [hrRaw, stepsRaw, calRaw] = await Promise.all([
+      needHeartRate ? readSamples('heartRate') : Promise.resolve([]),
+      needSteps ? readSamples('steps') : Promise.resolve([]),
+      needCalories ? readSamples('calories') : Promise.resolve([]),
+    ]);
+
+    // 1) 심박수 정규화 (시계열 포인트 + 평균/최고 심박수)
+    const hrSeries = [];
+    hrRaw.forEach((item) => {
+      if (Array.isArray(item?.samples)) {
+        item.samples.forEach((sub) => {
+          const bpm = Math.round(Number(sub?.beatsPerMinute ?? sub?.value ?? 0));
+          const ts = new Date(sub?.time || item?.startDate || item?.startTime || startMs).getTime();
+          if (bpm >= 35 && bpm <= 230) hrSeries.push({ ts, bpm });
+        });
+      } else {
+        const bpm = Math.round(Number(item?.beatsPerMinute ?? item?.value ?? item?.bpm ?? 0));
+        const ts = new Date(item?.startDate || item?.time || item?.startTime || startMs).getTime();
+        if (bpm >= 35 && bpm <= 230) hrSeries.push({ ts, bpm });
+      }
+    });
+    hrSeries.sort((a, b) => a.ts - b.ts);
+
+    const avgHr = hrSeries.length > 0 ? Math.round(hrSeries.reduce((acc, p) => acc + p.bpm, 0) / hrSeries.length) : null;
+    const maxHr = hrSeries.length > 0 ? Math.max(...hrSeries.map((p) => p.bpm)) : null;
+
+    // 2) 걸음 수 정규화 (총 걸음 + 구간별 누적 걸음 타임라인)
+    let totalSteps = 0;
+    const stepTimeline = [];
+    stepsRaw.forEach((item) => {
+      const cnt = Math.round(Number(item?.count ?? item?.value ?? item?.steps ?? 0));
+      if (cnt > 0) {
+        totalSteps += cnt;
+        const ts = new Date(item?.endDate || item?.endTime || item?.startDate || endMs).getTime();
+        stepTimeline.push({ ts, cumSteps: totalSteps });
+      }
+    });
+
+    // 3) 소모 칼로리 정규화
+    let totalCalories = 0;
+    calRaw.forEach((item) => {
+      const kcal = Number(item?.energy?.inKilocalories ?? item?.kilocalories ?? item?.value ?? item?.calories ?? 0);
+      if (kcal > 0) totalCalories += kcal;
+    });
+    totalCalories = Math.round(totalCalories);
+
+    const hasAnyMetric =
+      (avgHr !== null && avgHr > 0) ||
+      (maxHr !== null && maxHr > 0) ||
+      totalSteps > 0 ||
+      totalCalories > 0;
+
+    if (!hasAnyMetric) return null;
+
+    return {
+      source: 'Galaxy Watch',
+      ...(avgHr ? { avgHr } : {}),
+      ...(maxHr ? { maxHr } : {}),
+      ...(totalSteps > 0 ? { steps: totalSteps } : {}),
+      ...(totalCalories > 0 ? { calories: totalCalories } : {}),
+      ...(sport === 'hiking' && hrSeries.length > 0 ? { hrSeries: hrSeries.slice(0, 360) } : {}),
+      ...(sport === 'hiking' && stepTimeline.length > 0 ? { stepTimeline: stepTimeline.slice(0, 240) } : {}),
+    };
+  } catch {
+    return null;
+  }
 }
 
 // ============================================================================
@@ -1099,6 +1292,77 @@ function latLngToPixelInTile(lat, lng, zoom) {
   };
 }
 
+// 워치 건강 배지 렌더링 컴포넌트 (워치 데이터가 존재할 때만 자동 노출)
+function WatchMetricsStrip({ watchMetrics, sport, darkMode = false, onDarkCard = false }) {
+  if (!watchMetrics) return null;
+  const { avgHr, maxHr, steps, calories } = watchMetrics;
+  const hasFitness = sport === 'fitness' && (avgHr || maxHr || calories);
+  const hasHiking = sport === 'hiking' && (avgHr || maxHr || steps);
+  const hasGolf = sport === 'golf' && (steps || calories);
+  if (!hasFitness && !hasHiking && !hasGolf) return null;
+
+  const containerCls = onDarkCard
+    ? 'bg-white/10 border-white/15 text-slate-100'
+    : darkMode
+    ? 'bg-slate-800/90 border-slate-700/80 text-slate-200'
+    : 'bg-slate-50 border-slate-200/80 text-slate-700';
+
+  return (
+    <div className={`rounded-xl border px-3 py-2 flex items-center justify-between gap-2 flex-wrap text-[11px] font-extrabold ${containerCls}`}>
+      <span className="inline-flex items-center gap-1 text-slate-400 text-[10px]">
+        <Watch className="w-3.5 h-3.5 text-sky-400" />
+        갤럭시 워치
+      </span>
+      <div className="flex items-center gap-3 flex-wrap">
+        {hasFitness && (
+          <>
+            {avgHr && (
+              <span className="inline-flex items-center gap-1 text-rose-400">
+                <Heart className="w-3 h-3 fill-current" /> 평균 {avgHr}bpm
+              </span>
+            )}
+            {maxHr && <span className="text-rose-300">최고 {maxHr}bpm</span>}
+            {calories && (
+              <span className="inline-flex items-center gap-1 text-amber-400">
+                <Flame className="w-3 h-3" /> {calories.toLocaleString()}kcal
+              </span>
+            )}
+          </>
+        )}
+        {hasHiking && (
+          <>
+            {avgHr && (
+              <span className="inline-flex items-center gap-1 text-rose-400">
+                <Heart className="w-3 h-3 fill-current" /> 평균 {avgHr}bpm
+              </span>
+            )}
+            {maxHr && <span className="text-rose-300">최고 {maxHr}bpm</span>}
+            {steps && (
+              <span className="inline-flex items-center gap-1 text-orange-400">
+                <Footprints className="w-3 h-3" /> {steps.toLocaleString()}보
+              </span>
+            )}
+          </>
+        )}
+        {hasGolf && (
+          <>
+            {steps && (
+              <span className="inline-flex items-center gap-1 text-emerald-400">
+                <Footprints className="w-3 h-3" /> {steps.toLocaleString()}보
+              </span>
+            )}
+            {calories && (
+              <span className="inline-flex items-center gap-1 text-amber-400">
+                <Flame className="w-3 h-3" /> {calories.toLocaleString()}kcal
+              </span>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
 // ============================================================================
 // 4. 프렌즈스크린 스타일 스코어카드 · 지도 · 고도 · 통계 · 공유 컴포넌트
 // ============================================================================
@@ -1289,7 +1553,6 @@ function InteractiveMapViewport({
     () => typeof window !== 'undefined' && Boolean(window.kakao?.maps?.Map) && !isKakaoFallbackActiveToday()
   );
 
-  // 국내 좌표이고 오늘 카카오 쿼터/오류 폴백 상태가 아닐 때만 카카오맵 활성
   const useKakaoEngine = isKoreaRegion && !kakaoFallbackToday && kakaoSdkReady;
 
   const kakaoContainerRef = useRef(null);
@@ -1307,7 +1570,6 @@ function InteractiveMapViewport({
     kakaoSetZoomRef.current = setZoom;
   }, [onOpenFullscreen, onManualZoom, setZoom]);
 
-  // 자정이 지나 날짜(KST)가 바뀌면 카카오맵 자동 복귀
   useEffect(() => {
     const checkDateReset = () => {
       const stillFallback = isKakaoFallbackActiveToday();
@@ -1345,9 +1607,6 @@ function InteractiveMapViewport({
     };
   }, [isKoreaRegion, kakaoFallbackToday, kakaoSdkReady]);
 
-  // --------------------------------------------------------------------------
-  // A. 카카오맵 공식 SDK 렌더링 엔진 (국내 전용 · 쿼터 초과/타일 오류 시 자동 폴백)
-  // --------------------------------------------------------------------------
   useEffect(() => {
     if (!useKakaoEngine || !kakaoContainerRef.current || !window.kakao?.maps?.Map) return;
     const kakao = window.kakao;
@@ -1386,7 +1645,6 @@ function InteractiveMapViewport({
       kakao.maps.event.addListener(map, 'click', clickHandler);
     }
 
-    // 카카오맵 타일 로드 실패(일 30만 회 초과 429 응답 등) 감시 → 즉시 국토부(V-World) 백업 전환
     const tileWatchTimer = setTimeout(() => {
       try {
         const container = kakaoContainerRef.current;
@@ -1441,7 +1699,6 @@ function InteractiveMapViewport({
     };
   }, [useKakaoEngine, compact, isFullscreen]);
 
-  // 일반 / 위성(스카이뷰) 모드 동기화
   useEffect(() => {
     const map = kakaoMapRef.current;
     if (!useKakaoEngine || !map || !window.kakao?.maps) return;
@@ -1451,7 +1708,6 @@ function InteractiveMapViewport({
     );
   }, [useKakaoEngine, mapMode]);
 
-  // 줌 버튼 / 핀치 줌 레벨 동기화
   useEffect(() => {
     const map = kakaoMapRef.current;
     if (!useKakaoEngine || !map) return;
@@ -1465,7 +1721,6 @@ function InteractiveMapViewport({
     }
   }, [useKakaoEngine, zoom]);
 
-  // 트래킹 경로 · 경사도별 선 · 1km 마커 · 최고봉 · 출발/도착/내 위치 오버레이 갱신
   useEffect(() => {
     const map = kakaoMapRef.current;
     if (!useKakaoEngine || !map || !window.kakao?.maps) return;
@@ -1480,7 +1735,6 @@ function InteractiveMapViewport({
     if (hasRealTrack && points.length > 1) {
       const fullPath = points.map((p) => new kakao.maps.LatLng(p.lat, p.lng));
 
-      // 외곽 흰색/어두운 테두리 경로
       const outlinePoly = new kakao.maps.Polyline({
         path: fullPath,
         strokeWeight: isFullscreen ? 8.5 : 7.5,
@@ -1491,7 +1745,6 @@ function InteractiveMapViewport({
       outlinePoly.setMap(map);
       created.push(outlinePoly);
 
-      // 구간별 경사도 색상 선 + 1km 마커 계산
       let cumDist = 0;
       let nextKmTarget = 1;
       for (let i = 1; i < points.length; i++) {
@@ -1535,7 +1788,6 @@ function InteractiveMapViewport({
         }
       }
 
-      // 최고봉 마커
       if (!compact && points.some((p) => typeof p.ele === 'number' && p.ele > 0)) {
         const peakPt = points.reduce(
           (best, cur) => ((Number(cur.ele) || -999) > (Number(best.ele) || -999) ? cur : best),
@@ -1552,7 +1804,6 @@ function InteractiveMapViewport({
         }
       }
 
-      // 출발(초록) & 도착(빨강) 마커
       const sPt = points[0];
       const ePt = points[points.length - 1];
       const startOv = new kakao.maps.CustomOverlay({
@@ -1572,7 +1823,6 @@ function InteractiveMapViewport({
       created.push(endOv);
     }
 
-    // 현재 내 위치 파란 점
     if (userCurrentPos && typeof userCurrentPos.lat === 'number' && typeof userCurrentPos.lng === 'number') {
       const curOv = new kakao.maps.CustomOverlay({
         position: new kakao.maps.LatLng(userCurrentPos.lat, userCurrentPos.lng),
@@ -1590,7 +1840,6 @@ function InteractiveMapViewport({
     kakaoOverlaysRef.current = created;
   }, [useKakaoEngine, points, hasRealTrack, userCurrentPos, mapMode, isFullscreen, compact]);
 
-  // 고도 상세 그래프 스크러빙 위치 하이라이트 동기화
   useEffect(() => {
     const map = kakaoMapRef.current;
     if (kakaoHighlightOverlayRef.current) {
@@ -1631,9 +1880,6 @@ function InteractiveMapViewport({
     onResetView();
   };
 
-  // --------------------------------------------------------------------------
-  // B. 폴백(국내: 국토부 V-World / 해외: 글로벌 Carto · Esri) 타일 렌더링 엔진
-  // --------------------------------------------------------------------------
   const hasValidVworldKey = VWORLD_API_KEY && VWORLD_API_KEY !== 'YOUR_VWORLD_API_KEY';
   const dragStateRef = useRef({ dragging: false, startX: 0, startY: 0, origX: 0, origY: 0, moved: false });
   const pinchStateRef = useRef({ active: false, startDist: 0, startZoom: zoom, liveScale: 1 });
@@ -1675,7 +1921,6 @@ function InteractiveMapViewport({
           ? `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${zoom}/${ty}/${tx}`
           : `https://a.basemaps.cartocdn.com/${effectiveMapDark ? 'dark_all' : 'rastertiles/voyager'}/${zoom}/${tx}/${ty}@2x.png`;
 
-        // 국내에서 카카오맵 백업일 때는 국토부(V-World) 우선, 해외 좌표일 때는 글로벌(Carto/Esri) 즉시 사용
         const useVworldPrimary = isKoreaRegion && hasValidVworldKey;
 
         tiles.push({
@@ -2175,7 +2420,7 @@ function GpsRouteMapCanvas({
   );
 }
 
-function buildHikingSeries(track, elevationGain = 150, duration = 60, distance = 5.0) {
+function buildHikingSeries(track, elevationGain = 150, duration = 60, distance = 5.0, watchMetrics = null) {
   const totalMins = Math.max(1, Number(duration) || 60);
   const totalDist = Math.max(0.1, Number(distance) || 5.0);
 
@@ -2239,21 +2484,65 @@ function buildHikingSeries(track, elevationGain = 150, duration = 60, distance =
     }
   }
 
+  const hrSeries = Array.isArray(watchMetrics?.hrSeries) && watchMetrics.hrSeries.length > 0 ? watchMetrics.hrSeries : null;
+  const stepTimeline = Array.isArray(watchMetrics?.stepTimeline) && watchMetrics.stepTimeline.length > 0 ? watchMetrics.stepTimeline : null;
+  const totalWatchSteps = Number(watchMetrics?.steps) || 0;
+  const fallbackAvgHr = Number(watchMetrics?.avgHr) || null;
+  const maxSeriesTime = Math.max(1, series[series.length - 1]?.elapsedMin || totalMins);
+
   return series.map((pt, i) => {
+    let speedKmh = 0;
+    let slopePct = 0;
     if (i === 0) {
       const next = series[1] || pt;
       const dtH = Math.max(1 / 60, (next.elapsedMin - pt.elapsedMin) / 60);
       const dd = Math.max(0, next.cumDist - pt.cumDist);
-      const speedKmh = Number(Math.min(15, dd / dtH).toFixed(1));
-      const slopePct = dd > 0.005 ? Math.round(((next.ele - pt.ele) / (dd * 1000)) * 100) : 0;
-      return { ...pt, speedKmh, slopePct };
+      speedKmh = Number(Math.min(15, dd / dtH).toFixed(1));
+      slopePct = dd > 0.005 ? Math.round(((next.ele - pt.ele) / (dd * 1000)) * 100) : 0;
+    } else {
+      const prev = series[i - 1];
+      const dtH = Math.max(1 / 60, (pt.elapsedMin - prev.elapsedMin) / 60);
+      const dd = Math.max(0, pt.cumDist - prev.cumDist);
+      speedKmh = Number(Math.min(15, dd / dtH).toFixed(1));
+      slopePct = dd > 0.005 ? Math.round(((pt.ele - prev.ele) / (dd * 1000)) * 100) : 0;
     }
-    const prev = series[i - 1];
-    const dtH = Math.max(1 / 60, (pt.elapsedMin - prev.elapsedMin) / 60);
-    const dd = Math.max(0, pt.cumDist - prev.cumDist);
-    const speedKmh = Number(Math.min(15, dd / dtH).toFixed(1));
-    const slopePct = dd > 0.005 ? Math.round(((pt.ele - prev.ele) / (dd * 1000)) * 100) : 0;
-    return { ...pt, speedKmh, slopePct };
+
+    // 워치 심박수 & 누적 걸음 수 매칭
+    let bpm = fallbackAvgHr;
+    if (hrSeries) {
+      if (typeof pt.ts === 'number') {
+        let bestHr = hrSeries[0].bpm;
+        let minDiff = Math.abs(hrSeries[0].ts - pt.ts);
+        for (let h = 1; h < hrSeries.length; h++) {
+          const diff = Math.abs(hrSeries[h].ts - pt.ts);
+          if (diff < minDiff) {
+            minDiff = diff;
+            bestHr = hrSeries[h].bpm;
+          }
+        }
+        bpm = bestHr;
+      } else {
+        const ratio = Math.min(1, Math.max(0, pt.elapsedMin / maxSeriesTime));
+        const hIdx = Math.min(hrSeries.length - 1, Math.round(ratio * (hrSeries.length - 1)));
+        bpm = hrSeries[hIdx].bpm;
+      }
+    }
+
+    let cumSteps = null;
+    if (totalWatchSteps > 0) {
+      if (stepTimeline && typeof pt.ts === 'number') {
+        const matched = stepTimeline.filter((st) => st.ts <= pt.ts);
+        if (matched.length > 0) {
+          cumSteps = Math.min(totalWatchSteps, matched[matched.length - 1].cumSteps);
+        }
+      }
+      if (cumSteps === null) {
+        const distRatio = totalDist > 0 ? Math.min(1, Math.max(0, pt.cumDist / totalDist)) : pt.elapsedMin / maxSeriesTime;
+        cumSteps = Math.round(totalWatchSteps * distRatio);
+      }
+    }
+
+    return { ...pt, speedKmh, slopePct, bpm, cumSteps };
   });
 }
 
@@ -2267,10 +2556,11 @@ function HikingElevationDetailModal({ workout, track, elevationGain, duration, d
   const effDur = Math.max(1, Number(workout?.duration ?? duration) || 60);
   const effDist = Math.max(0.1, Number(workout?.distance ?? distance) || 5.0);
   const titleName = workout?.course || courseName || '하이킹 상세 고도 분석';
+  const watchMetrics = workout?.watchMetrics || null;
 
   const series = useMemo(
-    () => buildHikingSeries(effTrack, effEle, effDur, effDist),
-    [effTrack, effEle, effDur, effDist]
+    () => buildHikingSeries(effTrack, effEle, effDur, effDist, watchMetrics),
+    [effTrack, effEle, effDur, effDist, watchMetrics]
   );
 
   const summary = useMemo(() => {
@@ -2421,6 +2711,8 @@ function HikingElevationDetailModal({ workout, track, elevationGain, duration, d
       ? chartPts[scrubIdx]
       : chartPts.reduce((best, cur) => (cur.ele > best.ele ? cur : best), chartPts[0]);
 
+  const hasWatchScrubData = Boolean(activePoint && (activePoint.bpm || typeof activePoint.cumSteps === 'number'));
+
   const handleScrub = (clientX) => {
     if (!svgRef.current) return;
     const rect = svgRef.current.getBoundingClientRect();
@@ -2439,7 +2731,10 @@ function HikingElevationDetailModal({ workout, track, elevationGain, duration, d
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
-      <div className={`w-full max-w-xl rounded-t-3xl sm:rounded-3xl border shadow-2xl max-h-[92vh] flex flex-col overflow-hidden ${darkMode ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-900'}`}>
+      <div
+        style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+        className={`w-full max-w-xl rounded-t-3xl sm:rounded-3xl border shadow-2xl max-h-[92vh] flex flex-col overflow-hidden ${darkMode ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-900'}`}
+      >
         <div className={`px-5 py-3.5 border-b flex items-center justify-between shrink-0 ${darkMode ? 'border-slate-800' : 'border-slate-100'}`}>
           <div className="min-w-0">
             <span className="text-[10px] font-extrabold text-orange-500 uppercase tracking-wider">ELEVATION & PACE ANALYSIS</span>
@@ -2459,7 +2754,9 @@ function HikingElevationDetailModal({ workout, track, elevationGain, duration, d
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <div>
                 <div className="text-xs font-extrabold text-orange-500">시간 비례 고도 변화 그래프</div>
-                <div className="text-[10px] text-slate-400 font-medium">그래프를 좌우로 문지르면 구간별 속도와 고도가 표시됩니다</div>
+                <div className="text-[10px] text-slate-400 font-medium">
+                  {hasWatchScrubData ? '좌우로 드래그하면 구간 속도·고도와 워치 심박수·걸음 수가 표시됩니다' : '그래프를 좌우로 문지르면 구간별 속도와 고도가 표시됩니다'}
+                </div>
               </div>
               <div className={`inline-flex p-0.5 rounded-xl border ${darkMode ? 'bg-slate-900 border-slate-700' : 'bg-white border-orange-200'}`}>
                 {[
@@ -2486,25 +2783,40 @@ function HikingElevationDetailModal({ workout, track, elevationGain, duration, d
             </div>
 
             {activePoint && (
-              <div className={`grid grid-cols-4 gap-1 rounded-xl px-1.5 py-2 h-14 items-center text-center border overflow-hidden ${darkMode ? 'bg-slate-900/90 border-slate-700' : 'bg-white border-orange-100'}`}>
-                <div className="min-w-0">
-                  <div className="text-[10px] text-slate-400 font-bold whitespace-nowrap">경과 시간</div>
-                  <div className="text-[11px] font-extrabold whitespace-nowrap tabular-nums mt-0.5">{Math.round(activePoint.elapsedMin)}분</div>
-                </div>
-                <div className="min-w-0">
-                  <div className="text-[10px] text-slate-400 font-bold whitespace-nowrap">해발 고도</div>
-                  <div className="text-[11px] font-extrabold text-orange-500 whitespace-nowrap tabular-nums mt-0.5">{activePoint.ele}m</div>
-                </div>
-                <div className="min-w-0">
-                  <div className="text-[10px] text-slate-400 font-bold whitespace-nowrap">구간 속도</div>
-                  <div className="text-[11px] font-extrabold text-blue-500 whitespace-nowrap tabular-nums mt-0.5">{activePoint.speedKmh}km/h</div>
-                </div>
-                <div className="min-w-0">
-                  <div className="text-[10px] text-slate-400 font-bold whitespace-nowrap">누적·경사</div>
-                  <div className="text-[11px] font-extrabold whitespace-nowrap tabular-nums mt-0.5">
-                    {activePoint.cumDist.toFixed(1)}k·{activePoint.slopePct > 0 ? `+${activePoint.slopePct}%` : `${activePoint.slopePct}%`}
+              <div className="space-y-1.5">
+                <div className={`grid grid-cols-4 gap-1 rounded-xl px-1.5 py-2 h-14 items-center text-center border overflow-hidden ${darkMode ? 'bg-slate-900/90 border-slate-700' : 'bg-white border-orange-100'}`}>
+                  <div className="min-w-0">
+                    <div className="text-[10px] text-slate-400 font-bold whitespace-nowrap">경과 시간</div>
+                    <div className="text-[11px] font-extrabold whitespace-nowrap tabular-nums mt-0.5">{Math.round(activePoint.elapsedMin)}분</div>
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-[10px] text-slate-400 font-bold whitespace-nowrap">해발 고도</div>
+                    <div className="text-[11px] font-extrabold text-orange-500 whitespace-nowrap tabular-nums mt-0.5">{activePoint.ele}m</div>
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-[10px] text-slate-400 font-bold whitespace-nowrap">구간 속도</div>
+                    <div className="text-[11px] font-extrabold text-blue-500 whitespace-nowrap tabular-nums mt-0.5">{activePoint.speedKmh}km/h</div>
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-[10px] text-slate-400 font-bold whitespace-nowrap">누적·경사</div>
+                    <div className="text-[11px] font-extrabold whitespace-nowrap tabular-nums mt-0.5">
+                      {activePoint.cumDist.toFixed(1)}k·{activePoint.slopePct > 0 ? `+${activePoint.slopePct}%` : `${activePoint.slopePct}%`}
+                    </div>
                   </div>
                 </div>
+
+                {hasWatchScrubData && (
+                  <div className={`grid grid-cols-2 gap-1.5 rounded-xl px-3 py-1.5 text-center border ${darkMode ? 'bg-slate-900/90 border-rose-900/60' : 'bg-white border-rose-200/80'}`}>
+                    <div className="flex items-center justify-center gap-1.5 text-xs font-extrabold text-rose-500 tabular-nums">
+                      <Heart className="w-3.5 h-3.5 fill-current" />
+                      <span>구간 심박수 {activePoint.bpm ? `${activePoint.bpm} bpm` : '-'}</span>
+                    </div>
+                    <div className="flex items-center justify-center gap-1.5 text-xs font-extrabold text-orange-500 tabular-nums">
+                      <Footprints className="w-3.5 h-3.5" />
+                      <span>누적 걸음 {typeof activePoint.cumSteps === 'number' ? `${activePoint.cumSteps.toLocaleString()}보` : '-'}</span>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
@@ -2754,11 +3066,15 @@ function WorkoutShareModal({ workout, userName, onClose, onShowToast, darkMode =
 
   const buildShareText = () => {
     const header = `[FitLog 운동 기록] ${formatDateKorean(workout.date)} · ${userName}`;
+    const wm = workout.watchMetrics;
     if (workout.sport === 'fitness') {
       const vol = calcFitnessTotalVolume(workout);
       const grouped = getFitnessGroupedExercisesByPart(workout);
       const partLines = grouped.map((g) => `  - ${g.part}: ${g.names.join(', ')}`);
-      return [header, `🏋️ 헬스 (${workout.routineName || '자유 운동'})`, `• 총 운동시간: ${workout.duration || 0}분`, `• 총 볼륨(중량): ${vol.toLocaleString()}kg`, `• 운동 부위별 종목:`, ...partLines, workout.memo ? `• 메모: ${workout.memo}` : null].filter(Boolean).join('\n');
+      const watchLine = wm && (wm.avgHr || wm.maxHr || wm.calories)
+        ? `• 워치 측정: ${[wm.avgHr && `평균 ${wm.avgHr}bpm`, wm.maxHr && `최고 ${wm.maxHr}bpm`, wm.calories && `${wm.calories.toLocaleString()}kcal`].filter(Boolean).join(' · ')}`
+        : null;
+      return [header, `🏋️ 헬스 (${workout.routineName || '자유 운동'})`, `• 총 운동시간: ${workout.duration || 0}분`, `• 총 볼륨(중량): ${vol.toLocaleString()}kg`, watchLine, `• 운동 부위별 종목:`, ...partLines, workout.memo ? `• 메모: ${workout.memo}` : null].filter(Boolean).join('\n');
     }
     if (workout.sport === 'golf') {
       const compList = Array.isArray(workout.companions) ? workout.companions : [];
@@ -2774,12 +3090,16 @@ function WorkoutShareModal({ workout, userName, onClose, onShowToast, darkMode =
           : workout.golfType === 'screen'
           ? `🖥️ 스크린 골프: ${workout.venue}${courseLabel}`
           : `🏌️ 골프 연습장: ${workout.venue}`;
+      const watchLine = wm && (wm.steps || wm.calories)
+        ? `• 워치 측정: ${[wm.steps && `${wm.steps.toLocaleString()}보`, wm.calories && `${wm.calories.toLocaleString()}kcal`].filter(Boolean).join(' · ')}`
+        : null;
       return [
         header,
         typeLabel,
         workout.golfType === 'field' || workout.golfType === 'screen'
           ? `• 최종 스코어: ${workout.score}타 (${parRel})${holeSum ? ` · 전반 ${holeSum.outSum} / 후반 ${holeSum.inSum}` : ''}`
           : `• 연습 시간: ${workout.duration || 0}분 / 볼 ${workout.ballsCount || 0}구`,
+        watchLine,
         workout.golfType === 'field' && workout.weather ? `• 날씨: ${workout.weather.condition} ${workout.weather.temp}°C (바람 ${workout.weather.wind}m/s)` : null,
         compList.length > 0 ? `• 동반자: ${compList.join(', ')}` : null,
         workout.memo ? `• 메모: ${workout.memo}` : null,
@@ -2788,7 +3108,10 @@ function WorkoutShareModal({ workout, userName, onClose, onShowToast, darkMode =
     if (workout.sport === 'hiking') {
       const peakEle = getHikingPeakElevation(workout);
       const compList = Array.isArray(workout.companions) ? workout.companions : [];
-      return [header, `🥾 하이킹: ${workout.course}`, `• 거리: ${workout.distance || 0}km / 최고 고도: ${peakEle}m / 시간: ${workout.duration || 0}분`, compList.length > 0 ? `• 동반자: ${compList.join(', ')}` : null, workout.weather ? `• 날씨: ${workout.weather.condition} ${workout.weather.temp}°C (바람 ${workout.weather.wind}m/s)` : null, workout.memo ? `• 메모: ${workout.memo}` : null].filter(Boolean).join('\n');
+      const watchLine = wm && (wm.avgHr || wm.maxHr || wm.steps)
+        ? `• 워치 측정: ${[wm.avgHr && `평균 ${wm.avgHr}bpm`, wm.maxHr && `최고 ${wm.maxHr}bpm`, wm.steps && `${wm.steps.toLocaleString()}보`].filter(Boolean).join(' · ')}`
+        : null;
+      return [header, `🥾 하이킹: ${workout.course}`, `• 거리: ${workout.distance || 0}km / 최고 고도: ${peakEle}m / 시간: ${workout.duration || 0}분`, watchLine, compList.length > 0 ? `• 동반자: ${compList.join(', ')}` : null, workout.weather ? `• 날씨: ${workout.weather.condition} ${workout.weather.temp}°C (바람 ${workout.weather.wind}m/s)` : null, workout.memo ? `• 메모: ${workout.memo}` : null].filter(Boolean).join('\n');
     }
     return header;
   };
@@ -2838,6 +3161,7 @@ function WorkoutShareModal({ workout, userName, onClose, onShowToast, darkMode =
                   <div className="bg-white/10 rounded-xl p-2.5 text-center"><div className="text-[10px] text-slate-300">최고 고도</div><div className="text-base font-extrabold text-amber-300 mt-0.5">{getHikingPeakElevation(workout)}m</div></div>
                   <div className="bg-white/10 rounded-xl p-2.5 text-center"><div className="text-[10px] text-slate-300">소요 시간</div><div className="text-base font-extrabold text-white mt-0.5">{workout.duration || 0}분</div></div>
                 </div>
+                <WatchMetricsStrip watchMetrics={workout.watchMetrics} sport="hiking" onDarkCard />
                 <HikingElevationChart track={workout.gpsTrack} elevationGain={workout.elevationGain} darkCard />
               </>
             )}
@@ -2849,6 +3173,7 @@ function WorkoutShareModal({ workout, userName, onClose, onShowToast, darkMode =
                   <div className="bg-white/10 rounded-xl p-3"><div className="text-[11px] text-slate-300">총 운동시간</div><div className="text-lg font-extrabold mt-0.5">{workout.duration || 0}분</div></div>
                   <div className="bg-white/10 rounded-xl p-3"><div className="text-[11px] text-slate-300">총 중량(볼륨)</div><div className="text-lg font-extrabold text-blue-400 mt-0.5">{calcFitnessTotalVolume(workout).toLocaleString()}kg</div></div>
                 </div>
+                <WatchMetricsStrip watchMetrics={workout.watchMetrics} sport="fitness" onDarkCard />
                 <div className="bg-white/5 rounded-xl p-3 space-y-1.5">
                   <div className="text-[11px] font-bold text-slate-400 mb-1">부위별 완료 운동</div>
                   {groupedParts.map((group) => (
@@ -2895,6 +3220,7 @@ function WorkoutShareModal({ workout, userName, onClose, onShowToast, darkMode =
                     <div className="bg-white/10 rounded-xl p-3"><div className="text-[11px] text-slate-300">연습 볼 수</div><div className="text-xl font-extrabold text-emerald-400 mt-0.5">{workout.ballsCount || 0}구</div></div>
                   </div>
                 )}
+                <WatchMetricsStrip watchMetrics={workout.watchMetrics} sport="golf" onDarkCard />
               </>
             )}
           </div>
@@ -2928,6 +3254,42 @@ export default function App() {
   const [resetConfirmStep, setResetConfirmStep] = useState(1);
   const [deleteAccountStep, setDeleteAccountStep] = useState(1);
   const [accountActionLoading, setAccountActionLoading] = useState(false);
+
+  // 갤럭시 워치(Google Health Connect) 연동 설정 상태
+  const [watchSyncPref, setWatchSyncPref] = useState(() => {
+    try {
+      const raw = localStorage.getItem(HEALTH_CONNECT_PREF_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        return {
+          enabled: Boolean(parsed.enabled),
+          prompted: Boolean(parsed.prompted),
+        };
+      }
+    } catch {}
+    return { enabled: true, prompted: false };
+  });
+  const [isSyncingWatchData, setIsSyncingWatchData] = useState(false);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(HEALTH_CONNECT_PREF_KEY, JSON.stringify(watchSyncPref));
+    } catch {}
+  }, [watchSyncPref]);
+
+  // 안드로이드 환경 첫 실행 시 헬스 커넥트 권한 팝업 1회 자동 요청
+  useEffect(() => {
+    if (!watchSyncPref.enabled || watchSyncPref.prompted) return;
+    if (!isNativeAndroidEnv()) return;
+    const timer = setTimeout(async () => {
+      const res = await requestHealthConnectPermissions();
+      setWatchSyncPref((prev) => ({
+        enabled: res.ok ? true : prev.enabled,
+        prompted: true,
+      }));
+    }, 1200);
+    return () => clearTimeout(timer);
+  }, [watchSyncPref.enabled, watchSyncPref.prompted]);
 
   // 활성 운동 종목 선택 상태 (로컬 스토리지 + 클라우드 동기화)
   const [enabledSports, setEnabledSports] = useState(() => {
@@ -3053,7 +3415,6 @@ export default function App() {
       } else {
         const loaded = snapshot.docs.map((d) => ({ ...d.data(), id: d.id }));
         setWorkouts(loaded);
-        // 기존 데이터가 있는 사용자가 재설치 후 로그인 시 온보딩 팝업 없이 기존 기록 종목 자동 유지
         if (localStorage.getItem(FITLOG_ENABLED_SPORTS_KEY) === null) {
           const used = ALL_SPORT_IDS.filter((sp) => loaded.some((w) => w.sport === sp));
           const initialList = used.length > 0 ? used : [...ALL_SPORT_IDS];
@@ -3161,6 +3522,24 @@ export default function App() {
   const showToast = (msg) => {
     setToastMsg(msg);
     setTimeout(() => setToastMsg(''), 2800);
+  };
+
+  const handleToggleWatchConnectInProfile = async () => {
+    if (watchSyncPref.enabled) {
+      setWatchSyncPref({ enabled: false, prompted: true });
+      showToast('갤럭시 워치 자동 연동을 껐습니다.');
+      return;
+    }
+    const res = await requestHealthConnectPermissions();
+    if (res.ok) {
+      setWatchSyncPref({ enabled: true, prompted: true });
+      showToast('갤럭시 워치(헬스 커넥트) 데이터가 연결되었습니다!');
+    } else if (res.reason === 'no_plugin') {
+      setWatchSyncPref({ enabled: true, prompted: true });
+      showToast('안드로이드 APK에서 헬스 커넥트 플러그인 연결 시 자동 수집됩니다.');
+    } else {
+      showToast('스마트폰 설정 또는 팝업에서 건강 데이터 읽기 권한을 허용해 주세요.');
+    }
   };
 
   const buildDefaultFitnessExercises = () => {
@@ -3338,7 +3717,6 @@ export default function App() {
   const [statsExerciseMetric, setStatsExerciseMetric] = useState('maxWeight');
   const [statsGolfType, setStatsGolfType] = useState('field');
 
-  // 활성 종목 변경 시 기록하기/통계 탭 기본 선택 종목 자동 정합성 유지
   useEffect(() => {
     if (!enabledSports.includes(logSport)) {
       setLogSport(enabledSports[0] || 'fitness');
@@ -3404,7 +3782,6 @@ export default function App() {
     return { year: y, month: m };
   });
 
-  // 헬스 기록 중일 때 스크롤 위치 실시간 기억
   useEffect(() => {
     if (showAuthModal || activeTab !== 'log' || logSport !== 'fitness') return;
     const handleScroll = () => {
@@ -3414,7 +3791,6 @@ export default function App() {
     return () => window.removeEventListener('scroll', handleScroll);
   }, [showAuthModal, activeTab, logSport]);
 
-  // 화면/탭 전환 시 맨 위 자동 정렬 (단, 헬스 기록 진행 중일 때는 보던 세트 위치 복원)
   useEffect(() => {
     const isFitnessRecordingActive =
       !showAuthModal &&
@@ -3435,7 +3811,6 @@ export default function App() {
     }
   }, [activeTab, showAuthModal, logSport]);
 
-  // 진행 중 상태 실시간 저장
   useEffect(() => {
     try {
       const stateToPersist = {
@@ -3568,7 +3943,6 @@ export default function App() {
     return cells;
   }, [logPickerMonth]);
 
-  // GPS 하이킹 트래킹
   useEffect(() => {
     if (!isGpsTracking || isGpsPaused) {
       if (geoWatchIdRef.current !== null && navigator.geolocation) { navigator.geolocation.clearWatch(geoWatchIdRef.current); geoWatchIdRef.current = null; }
@@ -4441,23 +4815,27 @@ export default function App() {
 
   const handleSaveWorkout = async () => {
     const recordId = editingWorkoutId || `w-${Date.now()}`;
+    const existingWorkout = editingWorkoutId ? workouts.find((w) => w.id === editingWorkoutId) : null;
     let payload = null;
+    let queryStartTime = null;
+    let queryDuration = 45;
 
     if (logSport === 'fitness') {
       const startStr = workoutStartTime || getCurrentHHMM();
       const endStr = getCurrentHHMM();
       const calcMins = Math.max(1, Math.round(workoutElapsedSec / 60));
-      const existing = editingWorkoutId ? workouts.find((w) => w.id === editingWorkoutId) : null;
       const finalDuration = editingWorkoutId
-        ? Math.max(1, Number(editFitnessDuration) || existing?.duration || 1)
+        ? Math.max(1, Number(editFitnessDuration) || existingWorkout?.duration || 1)
         : calcMins;
+      queryStartTime = existingWorkout?.startTime || startStr;
+      queryDuration = finalDuration;
       payload = {
         id: recordId,
         date: selectedDate,
         sport: 'fitness',
         routineName: routineName || '자유 루틴',
-        startTime: existing?.startTime || startStr,
-        endTime: existing?.endTime || endStr,
+        startTime: queryStartTime,
+        endTime: existingWorkout?.endTime || endStr,
         duration: finalDuration,
         exercises: fitnessExercises,
         memo: fitnessMemo.trim(),
@@ -4477,6 +4855,10 @@ export default function App() {
           localStorage.setItem(FITLOG_LAST_RANGE_KEY, JSON.stringify({ duration: rangeDur, ballsCount: rangeBalls }));
         } catch {}
       }
+
+      const defaultSlotHour = TIME_SLOTS.find((s) => s.id === weatherTimeSlot)?.hour ?? 9;
+      queryStartTime = existingWorkout?.startTime || (golfType === 'field' ? `${String(defaultSlotHour).padStart(2, '0')}:00` : null);
+      queryDuration = golfType === 'field' ? 240 : golfType === 'screen' ? 90 : rangeDur;
 
       payload = {
         id: recordId,
@@ -4498,11 +4880,12 @@ export default function App() {
       };
     } else if (logSport === 'hiking') {
       const hDurationMins = Number(hikingDuration) || 0;
-      const existingHiking = editingWorkoutId ? workouts.find((w) => w.id === editingWorkoutId) : null;
-      const hStartStr = gpsStartTime || existingHiking?.startTime || getCurrentHHMM();
+      const hStartStr = gpsStartTime || existingWorkout?.startTime || getCurrentHHMM();
       const hEndStr = addMinutesToHHMM(hStartStr, hDurationMins);
       const pendingHikingComp = hikingCompanionInput.trim();
       const finalHikingCompanions = pendingHikingComp && !hikingCompanions.includes(pendingHikingComp) ? [...hikingCompanions, pendingHikingComp] : hikingCompanions;
+      queryStartTime = hStartStr;
+      queryDuration = Math.max(10, hDurationMins);
       payload = {
         id: recordId,
         date: selectedDate,
@@ -4521,12 +4904,35 @@ export default function App() {
     }
 
     if (payload) {
+      let syncedWatchMetrics = existingWorkout?.watchMetrics || null;
+      if (watchSyncPref.enabled) {
+        setIsSyncingWatchData(true);
+        try {
+          const freshWatch = await fetchWatchMetricsForSession({
+            sport: logSport,
+            dateStr: selectedDate,
+            startTime: queryStartTime,
+            durationMins: queryDuration,
+          });
+          if (freshWatch) syncedWatchMetrics = freshWatch;
+        } finally {
+          setIsSyncingWatchData(false);
+        }
+      }
+      if (syncedWatchMetrics) {
+        payload.watchMetrics = syncedWatchMetrics;
+      }
+
       setWorkouts((prev) => editingWorkoutId ? prev.map((w) => (w.id === editingWorkoutId ? payload : w)) : [payload, ...prev]);
       if (firebaseUser) { try { await setDoc(doc(db, 'artifacts', appId, 'users', firebaseUser.uid, 'workouts', recordId), payload); } catch {} }
       const wasEditing = Boolean(editingWorkoutId);
       resetFreshInputStates(selectedDate);
       setActiveTab('calendar');
-      showToast(wasEditing ? '운동 기록이 수정되었습니다.' : '오늘의 운동 기록이 저장되었습니다!');
+      if (syncedWatchMetrics) {
+        showToast('운동 기록과 갤럭시 워치 데이터가 함께 저장되었습니다!');
+      } else {
+        showToast(wasEditing ? '운동 기록이 수정되었습니다.' : '오늘의 운동 기록이 저장되었습니다!');
+      }
     }
   };
 
@@ -5046,7 +5452,7 @@ export default function App() {
           style={{ paddingBottom: 'max(2.5rem, calc(1.5rem + env(safe-area-inset-bottom)))' }}
           className="flex-1 px-4 pt-5 flex flex-col space-y-4"
         >
-          {/* 나의 표시 운동 종목 관리 카드 (게스트·회원 공통으로 언제든 변경 가능) */}
+          {/* 나의 표시 운동 종목 관리 카드 */}
           <div className={`w-full rounded-3xl border p-5 shadow-xs space-y-3 ${cardCls}`}>
             <div className="flex items-center justify-between">
               <div>
@@ -5089,6 +5495,57 @@ export default function App() {
                   </button>
                 );
               })}
+            </div>
+          </div>
+
+          {/* 갤럭시 워치(Google Health Connect) 자동 연동 설정 카드 */}
+          <div className={`w-full rounded-3xl border p-5 shadow-xs space-y-3 ${cardCls}`}>
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-2xl bg-sky-500/15 text-sky-500 flex items-center justify-center shrink-0">
+                  <Watch className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <h3 className="text-xs font-extrabold">갤럭시 워치 자동 연동</h3>
+                    <span className={`text-[10px] font-extrabold px-1.5 py-0.5 rounded-md ${watchSyncPref.enabled ? 'bg-sky-500/15 text-sky-400' : 'bg-slate-500/15 text-slate-400'}`}>
+                      {watchSyncPref.enabled ? 'ON' : 'OFF'}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-400 mt-0.5 leading-snug">
+                    헬스 커넥트를 통해 운동 시간대의 심박수·걸음 수·칼로리를 자동으로 기록에 합칩니다
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={handleToggleWatchConnectInProfile}
+                className={`px-3.5 py-2 rounded-xl text-xs font-extrabold shrink-0 transition ${
+                  watchSyncPref.enabled
+                    ? darkMode
+                      ? 'bg-sky-600 text-white hover:bg-sky-500'
+                      : 'bg-sky-600 text-white hover:bg-sky-700'
+                    : darkMode
+                    ? 'bg-slate-800 text-slate-300 border border-slate-700'
+                    : 'bg-slate-100 text-slate-700 border border-slate-200'
+                }`}
+              >
+                {watchSyncPref.enabled ? '연동 중' : '연동 켜기'}
+              </button>
+            </div>
+            <div className={`rounded-2xl border px-3.5 py-2.5 text-[11px] space-y-1 ${subSurfaceCls}`}>
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-blue-500">🏋️ 헬스</span>
+                <span>평균 심박수 · 최고 심박수 · 소모 칼로리</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-orange-500">🥾 하이킹</span>
+                <span>구간 심박수 · 누적 걸음 수 (고도 그래프 연동)</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-emerald-500">⛳ 골프</span>
+                <span>총 걸음 수 · 활동 소모 칼로리</span>
+              </div>
             </div>
           </div>
 
@@ -5612,6 +6069,9 @@ export default function App() {
                             <button type="button" onClick={() => handleDeleteWorkout(workout.id)} className={`p-1.5 rounded-lg transition ${darkMode ? 'text-slate-400 hover:text-rose-400 hover:bg-slate-800' : 'text-slate-400 hover:text-rose-500 hover:bg-rose-50'}`}><Trash2 className="w-4 h-4" /></button>
                           </div>
                         </div>
+
+                        {/* 워치 데이터가 감지된 기록에만 확장 배지 표시 */}
+                        <WatchMetricsStrip watchMetrics={workout.watchMetrics} sport={workout.sport} darkMode={darkMode} />
 
                         {workout.sport === 'hiking' && hikingGhost && (
                           <div className={`rounded-xl px-3 py-2 border text-[11px] font-bold flex items-center justify-between ${darkMode ? 'bg-orange-950/30 border-orange-800/70 text-orange-200' : 'bg-orange-50/70 border-orange-200/80 text-orange-900'}`}>
@@ -6652,8 +7112,9 @@ export default function App() {
 
             <button
               type="button"
+              disabled={isSyncingWatchData}
               onClick={handleSaveWorkout}
-              className={`w-full py-3.5 rounded-2xl text-white text-sm font-extrabold shadow-md transition ${
+              className={`w-full py-3.5 rounded-2xl text-white text-sm font-extrabold shadow-md transition disabled:opacity-60 ${
                 logSport === 'fitness'
                   ? 'bg-blue-600 hover:bg-blue-700 shadow-blue-600/25'
                   : logSport === 'golf'
@@ -6661,7 +7122,11 @@ export default function App() {
                   : 'bg-orange-500 hover:bg-orange-600 shadow-orange-500/25'
               }`}
             >
-              {editingWorkoutId ? '수정된 기록 저장하기' : '오늘의 운동 기록 저장하기'}
+              {isSyncingWatchData
+                ? '워치 건강 데이터 동기화 및 저장 중...'
+                : editingWorkoutId
+                ? '수정된 기록 저장하기'
+                : '오늘의 운동 기록 저장하기'}
             </button>
           </div>
         )}
@@ -6698,7 +7163,6 @@ export default function App() {
                 </div>
               )}
 
-              {/* 활성 종목이 2개 이상일 때만 종목 전환 버튼 노출 (1개일 때는 해당 종목 전용 통계 바로 표시) */}
               {enabledSports.length > 1 && (
                 <div className={`grid gap-1.5 pt-1 ${enabledSports.length === 2 ? 'grid-cols-3' : 'grid-cols-4'}`}>
                   {[
@@ -7559,10 +8023,11 @@ export default function App() {
 
               <button
                 type="button"
+                disabled={isSyncingWatchData}
                 onClick={handleSaveWorkout}
-                className="col-span-4 py-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-extrabold shadow-sm transition"
+                className="col-span-4 py-3 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-60 text-white text-xs font-extrabold shadow-sm transition"
               >
-                운동 완료
+                {isSyncingWatchData ? '동기화 중...' : '운동 완료'}
               </button>
             </div>
           )}
