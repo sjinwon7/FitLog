@@ -101,6 +101,102 @@ const db = getFirestore(app);
 const appId = typeof __app_id !== 'undefined' ? __app_id : 'fitlog-prod';
 const VWORLD_API_KEY = '57E64035-2E59-4055-9104-41427D710B73';
 
+// ============================================================================
+// 안드로이드 네이티브 껍데기(Capacitor 등) 백그라운드 GPS 브리지 헬퍼
+// - 웹앱 단독 실행 시에는 null을 반환하여 기존 브라우저 Geolocation과 공존
+// - APK 네이티브 환경에서 백그라운드 위치 플러그인 등록 시 자동 연동
+// ============================================================================
+function getNativeBackgroundGeoBridge() {
+  if (typeof window === 'undefined') return null;
+  const cap = window.Capacitor;
+  if (!cap || typeof cap.isNativePlatform !== 'function' || !cap.isNativePlatform()) {
+    return null;
+  }
+  const plugins = cap.Plugins || {};
+  return (
+    plugins.BackgroundGeolocation ||
+    plugins.BackgroundRunner ||
+    window.FitLogNativeBgGeo ||
+    null
+  );
+}
+
+async function startNativeBackgroundGpsWatch(onLocationPoint, onStatus) {
+  const bridge = getNativeBackgroundGeoBridge();
+  if (!bridge) return null;
+
+  try {
+    if (typeof bridge.addWatcher === 'function') {
+      const watcherId = await bridge.addWatcher(
+        {
+          backgroundMessage: '하이킹 경로를 백그라운드에서 기록 중입니다.',
+          backgroundTitle: 'FitLog 하이킹 트래킹',
+          requestPermissions: true,
+          stale: false,
+          distanceFilter: 3,
+        },
+        (position, error) => {
+          if (error) {
+            if (onStatus) onStatus('백그라운드 위치 권한 또는 GPS 신호를 확인해 주세요.');
+            return;
+          }
+          if (position && position.coords) {
+            onLocationPoint({
+              lat: position.coords.latitude,
+              lng: position.coords.longitude,
+              ele: typeof position.coords.altitude === 'number' ? Math.round(position.coords.altitude) : 100,
+              ts: position.timestamp || Date.now(),
+            });
+          }
+        }
+      );
+      if (onStatus) onStatus('안드로이드 백그라운드 GPS 수신 중 (화면 꺼짐 지원)');
+      return {
+        remove: async () => {
+          try {
+            if (typeof bridge.removeWatcher === 'function') {
+              await bridge.removeWatcher({ id: watcherId });
+            }
+          } catch {}
+        },
+      };
+    }
+
+    if (typeof bridge.startTracking === 'function') {
+      await bridge.startTracking({
+        title: 'FitLog 하이킹 트래킹',
+        message: '백그라운드에서 이동 경로를 기록 중입니다.',
+      });
+      const handler = (ev) => {
+        const coords = ev?.detail?.coords || ev?.coords;
+        if (coords && typeof coords.latitude === 'number' && typeof coords.longitude === 'number') {
+          onLocationPoint({
+            lat: coords.latitude,
+            lng: coords.longitude,
+            ele: typeof coords.altitude === 'number' ? Math.round(coords.altitude) : 100,
+            ts: Date.now(),
+          });
+        }
+      };
+      window.addEventListener('fitlogNativeLocation', handler);
+      if (onStatus) onStatus('안드로이드 백그라운드 GPS 수신 중 (화면 꺼짐 지원)');
+      return {
+        remove: async () => {
+          window.removeEventListener('fitlogNativeLocation', handler);
+          try {
+            if (typeof bridge.stopTracking === 'function') {
+              await bridge.stopTracking();
+            }
+          } catch {}
+        },
+      };
+    }
+  } catch {
+    if (onStatus) onStatus('백그라운드 GPS 브리지 연결 대기 중 — 포그라운드 GPS로 전환합니다.');
+  }
+  return null;
+}
+
 function FitLogLogo({ size = 36 }) {
   return (
     <svg width={size} height={size} viewBox="0 0 512 512" fill="none" className="shrink-0">
@@ -113,26 +209,37 @@ function FitLogLogo({ size = 36 }) {
       </defs>
       <rect width="512" height="512" rx="140" fill="url(#fitlogGrad)" />
       <path
-        d="M 152 386 L 152 158 C 152 140 166 126 184 126 L 266 126"
+        d="M 140 388 L 140 150 C 140 132 154 118 172 118 L 254 118"
         stroke="#FFFFFF"
-        strokeWidth="48"
+        strokeWidth="46"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
       <path
-        d="M 152 276 L 222 214 L 266 254 L 382 128"
+        d="M 140 272 L 208 210 L 252 250 L 368 122"
         stroke="#FFFFFF"
-        strokeWidth="44"
+        strokeWidth="42"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
       <path
-        d="M 332 126 L 384 126 L 384 178"
+        d="M 318 120 L 370 120 L 370 172"
         stroke="#FFFFFF"
-        strokeWidth="44"
+        strokeWidth="42"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
+      <text
+        x="392"
+        y="411"
+        textAnchor="end"
+        fontFamily="'Plus Jakarta Sans', 'Inter', sans-serif"
+        fontWeight="800"
+        fontSize="138"
+        fill="#FFFFFF"
+      >
+        A
+      </text>
     </svg>
   );
 }
@@ -2849,41 +2956,70 @@ export default function App() {
     document.addEventListener('visibilitychange', handleGpsVis);
     const secTimer = setInterval(syncGpsClock, 1000);
 
-    if (navigator.geolocation) {
-      setGpsStatusText('실제 GPS 위성 신호 수신 중...');
-      geoWatchIdRef.current = navigator.geolocation.watchPosition(
-        (pos) => {
-          const newPt = {
-            lat: pos.coords.latitude,
-            lng: pos.coords.longitude,
-            ele: pos.coords.altitude ? Math.round(pos.coords.altitude) : 100,
-            ts: Date.now(),
-          };
-          setCurrentUserGeoPos(newPt);
-          setGpsTrack((prev) => {
-            if (prev.length === 0) return [newPt];
-            const last = prev[prev.length - 1];
-            if (haversineKm(last, newPt) < 0.003) return prev;
-            const next = [...prev, newPt];
-            let totalKm = 0;
-            let totalGain = 0;
-            for (let i = 1; i < next.length; i++) {
-              totalKm += haversineKm(next[i - 1], next[i]);
-              const diffEle = (next[i].ele || 0) - (next[i - 1].ele || 0);
-              if (diffEle > 0) totalGain += diffEle;
-            }
-            setHikingDistance(totalKm.toFixed(2));
-            if (totalGain > 0) setHikingElevation(String(Math.round(totalGain)));
-            return next;
-          });
+    const appendTrackPoint = (newPt) => {
+      setCurrentUserGeoPos(newPt);
+      setGpsTrack((prev) => {
+        if (prev.length === 0) return [newPt];
+        const last = prev[prev.length - 1];
+        if (haversineKm(last, newPt) < 0.003) return prev;
+        const next = [...prev, newPt];
+        let totalKm = 0;
+        let totalGain = 0;
+        for (let i = 1; i < next.length; i++) {
+          totalKm += haversineKm(next[i - 1], next[i]);
+          const diffEle = (next[i].ele || 0) - (next[i - 1].ele || 0);
+          if (diffEle > 0) totalGain += diffEle;
+        }
+        setHikingDistance(totalKm.toFixed(2));
+        if (totalGain > 0) setHikingElevation(String(Math.round(totalGain)));
+        return next;
+      });
+    };
+
+    let cancelled = false;
+    let nativeCleanup = null;
+
+    const setupTrackingSource = async () => {
+      nativeCleanup = await startNativeBackgroundGpsWatch(
+        (pt) => {
+          if (!cancelled) appendTrackPoint(pt);
         },
-        () => setGpsStatusText('위치 권한을 허용해 주시면 경로가 자동 기록됩니다.'),
-        { enableHighAccuracy: true, maximumAge: 2000, timeout: 10000 }
+        (statusMsg) => {
+          if (!cancelled) setGpsStatusText(statusMsg);
+        }
       );
-    }
+
+      if (cancelled) {
+        if (nativeCleanup && typeof nativeCleanup.remove === 'function') await nativeCleanup.remove();
+        return;
+      }
+
+      if (!nativeCleanup && navigator.geolocation) {
+        setGpsStatusText('실제 GPS 위성 신호 수신 중...');
+        geoWatchIdRef.current = navigator.geolocation.watchPosition(
+          (pos) => {
+            appendTrackPoint({
+              lat: pos.coords.latitude,
+              lng: pos.coords.longitude,
+              ele: pos.coords.altitude ? Math.round(pos.coords.altitude) : 100,
+              ts: Date.now(),
+            });
+          },
+          () => setGpsStatusText('위치 권한을 허용해 주시면 경로가 자동 기록됩니다.'),
+          { enableHighAccuracy: true, maximumAge: 2000, timeout: 10000 }
+        );
+      }
+    };
+
+    setupTrackingSource();
+
     return () => {
+      cancelled = true;
       clearInterval(secTimer);
       document.removeEventListener('visibilitychange', handleGpsVis);
+      if (nativeCleanup && typeof nativeCleanup.remove === 'function') {
+        nativeCleanup.remove();
+      }
       if (geoWatchIdRef.current !== null && navigator.geolocation) { navigator.geolocation.clearWatch(geoWatchIdRef.current); geoWatchIdRef.current = null; }
       if (wakeLockRef.current) { wakeLockRef.current.release().catch(() => {}); wakeLockRef.current = null; }
     };
