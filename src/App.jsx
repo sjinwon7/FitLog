@@ -100,6 +100,64 @@ const auth = getAuth(app);
 const db = getFirestore(app);
 const appId = typeof __app_id !== 'undefined' ? __app_id : 'fitlog-prod';
 const VWORLD_API_KEY = '57E64035-2E59-4055-9104-41427D710B73';
+const KAKAO_MAP_JS_KEY = '6e6b60e4f5559c386eabf74525854945';
+
+// ============================================================================
+// 카카오맵 Web SDK 동적 로더 (네트워크/도메인 차단 시 자동 폴백 지원)
+// ============================================================================
+let kakaoSdkLoadPromise = null;
+
+function ensureKakaoMapSdkLoaded() {
+  if (typeof window === 'undefined') return Promise.resolve(false);
+  if (window.kakao && window.kakao.maps && typeof window.kakao.maps.Map === 'function') {
+    return Promise.resolve(true);
+  }
+  if (kakaoSdkLoadPromise) return kakaoSdkLoadPromise;
+
+  kakaoSdkLoadPromise = new Promise((resolve) => {
+    const finishReady = () => {
+      try {
+        if (window.kakao && window.kakao.maps && typeof window.kakao.maps.load === 'function') {
+          window.kakao.maps.load(() => resolve(true));
+        } else if (window.kakao && window.kakao.maps && typeof window.kakao.maps.Map === 'function') {
+          resolve(true);
+        } else {
+          kakaoSdkLoadPromise = null;
+          resolve(false);
+        }
+      } catch {
+        kakaoSdkLoadPromise = null;
+        resolve(false);
+      }
+    };
+
+    const existingScript = document.querySelector('script[data-fitlog-kakao-sdk="true"]');
+    if (existingScript) {
+      if (window.kakao && window.kakao.maps) finishReady();
+      else {
+        existingScript.addEventListener('load', finishReady, { once: true });
+        existingScript.addEventListener('error', () => {
+          kakaoSdkLoadPromise = null;
+          resolve(false);
+        }, { once: true });
+      }
+      return;
+    }
+
+    const script = document.createElement('script');
+    script.src = `https://dapi.kakao.com/v2/maps/sdk.js?appkey=${KAKAO_MAP_JS_KEY}&autoload=false`;
+    script.async = true;
+    script.dataset.fitlogKakaoSdk = 'true';
+    script.onload = finishReady;
+    script.onerror = () => {
+      kakaoSdkLoadPromise = null;
+      resolve(false);
+    };
+    document.head.appendChild(script);
+  });
+
+  return kakaoSdkLoadPromise;
+}
 
 // ============================================================================
 // 안드로이드 네이티브 껍데기(Capacitor 등) 백그라운드 GPS 브리지 헬퍼
@@ -1187,6 +1245,309 @@ function InteractiveMapViewport({
   squareAspect = false,
   highlightIndex = null,
 }) {
+  const [kakaoReady, setKakaoReady] = useState(
+    () => typeof window !== 'undefined' && Boolean(window.kakao?.maps?.Map)
+  );
+  const kakaoContainerRef = useRef(null);
+  const kakaoMapRef = useRef(null);
+  const kakaoOverlaysRef = useRef([]);
+  const kakaoHighlightOverlayRef = useRef(null);
+  const kakaoOpenFullscreenRef = useRef(onOpenFullscreen);
+  const kakaoManualZoomRef = useRef(onManualZoom);
+  const kakaoSetZoomRef = useRef(setZoom);
+  const kakaoSuppressZoomEventRef = useRef(false);
+
+  useEffect(() => {
+    kakaoOpenFullscreenRef.current = onOpenFullscreen;
+    kakaoManualZoomRef.current = onManualZoom;
+    kakaoSetZoomRef.current = setZoom;
+  }, [onOpenFullscreen, onManualZoom, setZoom]);
+
+  useEffect(() => {
+    let mounted = true;
+    if (!kakaoReady) {
+      ensureKakaoMapSdkLoaded().then((ok) => {
+        if (mounted && ok) setKakaoReady(true);
+      });
+    }
+    return () => {
+      mounted = false;
+    };
+  }, [kakaoReady]);
+
+  // --------------------------------------------------------------------------
+  // A. 카카오맵 공식 SDK 렌더링 엔진 (최신 일반/스카이뷰 + 경사도 경로 + 마커)
+  // --------------------------------------------------------------------------
+  useEffect(() => {
+    if (!kakaoReady || !kakaoContainerRef.current || !window.kakao?.maps?.Map) return;
+    const kakao = window.kakao;
+
+    const lats = points.map((p) => p.lat);
+    const lngs = points.map((p) => p.lng);
+    const cLat = (Math.min(...lats) + Math.max(...lats)) / 2;
+    const cLng = (Math.min(...lngs) + Math.max(...lngs)) / 2;
+    const initialLevel = Math.max(1, Math.min(13, 19 - zoom));
+
+    const map = new kakao.maps.Map(kakaoContainerRef.current, {
+      center: new kakao.maps.LatLng(cLat, cLng),
+      level: initialLevel,
+      draggable: !compact,
+      scrollwheel: !compact,
+      disableDoubleClickZoom: compact,
+    });
+    kakaoMapRef.current = map;
+
+    const handleZoomChanged = () => {
+      if (kakaoSuppressZoomEventRef.current) return;
+      const lvl = map.getLevel();
+      const mappedZoom = Math.max(10, Math.min(18, 19 - lvl));
+      kakaoManualZoomRef.current?.();
+      kakaoSetZoomRef.current?.(mappedZoom);
+    };
+    kakao.maps.event.addListener(map, 'zoom_changed', handleZoomChanged);
+
+    let clickHandler = null;
+    if (!compact && !isFullscreen) {
+      clickHandler = () => {
+        kakaoOpenFullscreenRef.current?.();
+      };
+      kakao.maps.event.addListener(map, 'click', clickHandler);
+    }
+
+    const relayoutTimer = setTimeout(() => {
+      try {
+        map.relayout();
+        if (hasRealTrack && points.length > 1) {
+          const bounds = new kakao.maps.LatLngBounds();
+          points.forEach((p) => bounds.extend(new kakao.maps.LatLng(p.lat, p.lng)));
+          kakaoSuppressZoomEventRef.current = true;
+          map.setBounds(bounds, 36, 36, 36, 36);
+          const fittedLvl = map.getLevel();
+          kakaoSetZoomRef.current?.(Math.max(10, Math.min(18, 19 - fittedLvl)));
+          setTimeout(() => {
+            kakaoSuppressZoomEventRef.current = false;
+          }, 80);
+        } else {
+          map.setCenter(new kakao.maps.LatLng(cLat, cLng));
+        }
+      } catch {}
+    }, 60);
+
+    return () => {
+      clearTimeout(relayoutTimer);
+      try {
+        kakao.maps.event.removeListener(map, 'zoom_changed', handleZoomChanged);
+        if (clickHandler) kakao.maps.event.removeListener(map, 'click', clickHandler);
+      } catch {}
+      kakaoOverlaysRef.current.forEach((ov) => {
+        try { ov.setMap(null); } catch {}
+      });
+      kakaoOverlaysRef.current = [];
+      if (kakaoHighlightOverlayRef.current) {
+        try { kakaoHighlightOverlayRef.current.setMap(null); } catch {}
+        kakaoHighlightOverlayRef.current = null;
+      }
+      kakaoMapRef.current = null;
+    };
+  }, [kakaoReady, compact, isFullscreen]);
+
+  // 일반 / 위성(스카이뷰) 모드 동기화
+  useEffect(() => {
+    const map = kakaoMapRef.current;
+    if (!kakaoReady || !map || !window.kakao?.maps) return;
+    const kakao = window.kakao;
+    map.setMapTypeId(
+      mapMode === 'satellite' ? kakao.maps.MapTypeId.HYBRID : kakao.maps.MapTypeId.ROADMAP
+    );
+  }, [kakaoReady, mapMode]);
+
+  // 줌 버튼 / 핀치 줌 레벨 동기화
+  useEffect(() => {
+    const map = kakaoMapRef.current;
+    if (!kakaoReady || !map) return;
+    const targetLevel = Math.max(1, Math.min(13, 19 - zoom));
+    if (map.getLevel() !== targetLevel) {
+      kakaoSuppressZoomEventRef.current = true;
+      map.setLevel(targetLevel, { animate: true });
+      setTimeout(() => {
+        kakaoSuppressZoomEventRef.current = false;
+      }, 240);
+    }
+  }, [kakaoReady, zoom]);
+
+  // 트래킹 경로 · 경사도별 선 · 1km 마커 · 최고봉 · 출발/도착/내 위치 오버레이 갱신
+  useEffect(() => {
+    const map = kakaoMapRef.current;
+    if (!kakaoReady || !map || !window.kakao?.maps) return;
+    const kakao = window.kakao;
+
+    kakaoOverlaysRef.current.forEach((ov) => {
+      try { ov.setMap(null); } catch {}
+    });
+    kakaoOverlaysRef.current = [];
+    const created = [];
+
+    if (hasRealTrack && points.length > 1) {
+      const fullPath = points.map((p) => new kakao.maps.LatLng(p.lat, p.lng));
+
+      // 외곽 흰색/어두운 테두리 경로
+      const outlinePoly = new kakao.maps.Polyline({
+        path: fullPath,
+        strokeWeight: isFullscreen ? 8.5 : 7.5,
+        strokeColor: mapMode === 'satellite' ? '#0F172A' : '#FFFFFF',
+        strokeOpacity: 0.92,
+        strokeStyle: 'solid',
+      });
+      outlinePoly.setMap(map);
+      created.push(outlinePoly);
+
+      // 구간별 경사도 색상 선 + 1km 마커 계산
+      let cumDist = 0;
+      let nextKmTarget = 1;
+      for (let i = 1; i < points.length; i++) {
+        const p0 = points[i - 1];
+        const p1 = points[i];
+        const segDistKm = haversineKm(p0, p1);
+        const dEle = typeof p0.ele === 'number' && typeof p1.ele === 'number' ? p1.ele - p0.ele : 0;
+        const slopePct = segDistKm > 0.004 ? (dEle / (segDistKm * 1000)) * 100 : 0;
+
+        let strokeColor = '#10B981';
+        if (slopePct >= 8) strokeColor = '#EF4444';
+        else if (slopePct >= 2.5) strokeColor = '#F97316';
+        else if (slopePct <= -3) strokeColor = '#3B82F6';
+
+        const segPoly = new kakao.maps.Polyline({
+          path: [new kakao.maps.LatLng(p0.lat, p0.lng), new kakao.maps.LatLng(p1.lat, p1.lng)],
+          strokeWeight: isFullscreen ? 5.2 : 4.5,
+          strokeColor,
+          strokeOpacity: 1,
+          strokeStyle: 'solid',
+        });
+        segPoly.setMap(map);
+        created.push(segPoly);
+
+        const prevCum = cumDist;
+        cumDist += segDistKm;
+        if (!compact) {
+          while (cumDist >= nextKmTarget && nextKmTarget <= 40) {
+            const ratio = segDistKm > 0 ? (nextKmTarget - prevCum) / segDistKm : 0;
+            const mkLat = p0.lat + (p1.lat - p0.lat) * ratio;
+            const mkLng = p0.lng + (p1.lng - p0.lng) * ratio;
+            const kmOv = new kakao.maps.CustomOverlay({
+              position: new kakao.maps.LatLng(mkLat, mkLng),
+              content: `<div style="padding:1px 6px;border-radius:9999px;background:#0F172A;color:#FFFFFF;border:1.5px solid #FFFFFF;font-size:9px;font-weight:800;line-height:1.3;box-shadow:0 1px 3px rgba(0,0,0,0.35);">${nextKmTarget}k</div>`,
+              yAnchor: 0.5,
+            });
+            kmOv.setMap(map);
+            created.push(kmOv);
+            nextKmTarget += 1;
+          }
+        }
+      }
+
+      // 최고봉 마커
+      if (!compact && points.some((p) => typeof p.ele === 'number' && p.ele > 0)) {
+        const peakPt = points.reduce(
+          (best, cur) => ((Number(cur.ele) || -999) > (Number(best.ele) || -999) ? cur : best),
+          points[0]
+        );
+        if (peakPt && Number(peakPt.ele) > 0) {
+          const peakOv = new kakao.maps.CustomOverlay({
+            position: new kakao.maps.LatLng(peakPt.lat, peakPt.lng),
+            content: `<div style="width:18px;height:18px;border-radius:9999px;background:#F97316;color:#FFFFFF;border:1.8px solid #FFFFFF;font-size:9px;font-weight:900;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 4px rgba(0,0,0,0.35);">▲</div>`,
+            yAnchor: 0.5,
+          });
+          peakOv.setMap(map);
+          created.push(peakOv);
+        }
+      }
+
+      // 출발(초록) & 도착(빨강) 마커
+      const sPt = points[0];
+      const ePt = points[points.length - 1];
+      const startOv = new kakao.maps.CustomOverlay({
+        position: new kakao.maps.LatLng(sPt.lat, sPt.lng),
+        content: `<div style="width:13px;height:13px;border-radius:9999px;background:#10B981;border:2.2px solid #FFFFFF;box-shadow:0 1px 3px rgba(0,0,0,0.4);"></div>`,
+        yAnchor: 0.5,
+      });
+      startOv.setMap(map);
+      created.push(startOv);
+
+      const endOv = new kakao.maps.CustomOverlay({
+        position: new kakao.maps.LatLng(ePt.lat, ePt.lng),
+        content: `<div style="width:15px;height:15px;border-radius:9999px;background:#EF4444;border:2.4px solid #FFFFFF;box-shadow:0 1px 4px rgba(0,0,0,0.45);"></div>`,
+        yAnchor: 0.5,
+      });
+      endOv.setMap(map);
+      created.push(endOv);
+    }
+
+    // 현재 내 위치 파란 점
+    if (userCurrentPos && typeof userCurrentPos.lat === 'number' && typeof userCurrentPos.lng === 'number') {
+      const curOv = new kakao.maps.CustomOverlay({
+        position: new kakao.maps.LatLng(userCurrentPos.lat, userCurrentPos.lng),
+        content: `<div style="width:26px;height:26px;border-radius:9999px;background:rgba(59,130,246,0.26);display:flex;align-items:center;justify-content:center;"><div style="width:14px;height:14px;border-radius:9999px;background:#2563EB;border:2.2px solid #FFFFFF;box-shadow:0 1px 4px rgba(0,0,0,0.35);"></div></div>`,
+        yAnchor: 0.5,
+      });
+      curOv.setMap(map);
+      created.push(curOv);
+
+      if (!hasRealTrack) {
+        map.setCenter(new kakao.maps.LatLng(userCurrentPos.lat, userCurrentPos.lng));
+      }
+    }
+
+    kakaoOverlaysRef.current = created;
+  }, [kakaoReady, points, hasRealTrack, userCurrentPos, mapMode, isFullscreen, compact]);
+
+  // 고도 상세 그래프 스크러빙 위치 하이라이트 동기화
+  useEffect(() => {
+    const map = kakaoMapRef.current;
+    if (kakaoHighlightOverlayRef.current) {
+      try { kakaoHighlightOverlayRef.current.setMap(null); } catch {}
+      kakaoHighlightOverlayRef.current = null;
+    }
+    if (!kakaoReady || !map || !window.kakao?.maps || !hasRealTrack) return;
+    if (typeof highlightIndex !== 'number' || !points[highlightIndex]) return;
+
+    const pt = points[highlightIndex];
+    const hlOv = new window.kakao.maps.CustomOverlay({
+      position: new window.kakao.maps.LatLng(pt.lat, pt.lng),
+      content: `<div style="width:22px;height:22px;border-radius:9999px;background:rgba(59,130,246,0.28);display:flex;align-items:center;justify-content:center;"><div style="width:13px;height:13px;border-radius:9999px;background:#2563EB;border:2px solid #FFFFFF;"></div></div>`,
+      yAnchor: 0.5,
+    });
+    hlOv.setMap(map);
+    kakaoHighlightOverlayRef.current = hlOv;
+  }, [kakaoReady, points, hasRealTrack, highlightIndex]);
+
+  const handleKakaoCenterReset = () => {
+    const map = kakaoMapRef.current;
+    if (map && window.kakao?.maps) {
+      const kakao = window.kakao;
+      if (hasRealTrack && points.length > 1) {
+        const bounds = new kakao.maps.LatLngBounds();
+        points.forEach((p) => bounds.extend(new kakao.maps.LatLng(p.lat, p.lng)));
+        kakaoSuppressZoomEventRef.current = true;
+        map.setBounds(bounds, 36, 36, 36, 36);
+        const fittedLvl = map.getLevel();
+        kakaoSetZoomRef.current?.(Math.max(10, Math.min(18, 19 - fittedLvl)));
+        setTimeout(() => {
+          kakaoSuppressZoomEventRef.current = false;
+        }, 80);
+      } else {
+        const lats = points.map((p) => p.lat);
+        const lngs = points.map((p) => p.lng);
+        const cLat = (Math.min(...lats) + Math.max(...lats)) / 2;
+        const cLng = (Math.min(...lngs) + Math.max(...lngs)) / 2;
+        map.setCenter(new kakao.maps.LatLng(cLat, cLng));
+      }
+    }
+    onResetView();
+  };
+
+  // --------------------------------------------------------------------------
+  // B. 폴백(V-World / Carto) 타일 렌더링 엔진 (카카오 SDK 로드 전/실패 시 대비)
+  // --------------------------------------------------------------------------
   const hasValidVworldKey = VWORLD_API_KEY && VWORLD_API_KEY !== 'YOUR_VWORLD_API_KEY';
   const dragStateRef = useRef({ dragging: false, startX: 0, startY: 0, origX: 0, origY: 0, moved: false });
   const pinchStateRef = useRef({ active: false, startDist: 0, startZoom: zoom, liveScale: 1 });
@@ -1218,32 +1579,35 @@ function InteractiveMapViewport({
   const tileRangeY = isFullscreen || squareAspect ? 3 : 2;
 
   const tiles = [];
-  for (let dx = -tileRangeX - shiftTilesX; dx <= tileRangeX - shiftTilesX; dx++) {
-    for (let dy = -tileRangeY - shiftTilesY; dy <= tileRangeY - shiftTilesY; dy++) {
-      const tx = centerTile.x + dx;
-      const ty = centerTile.y + dy;
-      const left = halfW + dx * 256 - centerPxInfo.px;
-      const top = halfH + dy * 256 - centerPxInfo.py;
-      const vworldBaseLayer = mapMode === 'satellite' ? 'Satellite' : effectiveMapDark ? 'midnight' : 'Base';
-      const vworldExt = mapMode === 'satellite' ? 'jpeg' : 'png';
-      const vworldUrl = `https://api.vworld.kr/req/wmts/1.0.0/${VWORLD_API_KEY}/${vworldBaseLayer}/${zoom}/${ty}/${tx}.${vworldExt}`;
-      const vworldHybridUrl = mapMode === 'satellite' ? `https://api.vworld.kr/req/wmts/1.0.0/${VWORLD_API_KEY}/Hybrid/${zoom}/${ty}/${tx}.png` : null;
-      const fallbackUrl = mapMode === 'satellite'
-        ? `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${zoom}/${ty}/${tx}`
-        : `https://a.basemaps.cartocdn.com/${effectiveMapDark ? 'dark_all' : 'rastertiles/voyager'}/${zoom}/${tx}/${ty}@2x.png`;
+  if (!kakaoReady) {
+    for (let dx = -tileRangeX - shiftTilesX; dx <= tileRangeX - shiftTilesX; dx++) {
+      for (let dy = -tileRangeY - shiftTilesY; dy <= tileRangeY - shiftTilesY; dy++) {
+        const tx = centerTile.x + dx;
+        const ty = centerTile.y + dy;
+        const left = halfW + dx * 256 - centerPxInfo.px;
+        const top = halfH + dy * 256 - centerPxInfo.py;
+        const vworldBaseLayer = mapMode === 'satellite' ? 'Satellite' : effectiveMapDark ? 'midnight' : 'Base';
+        const vworldExt = mapMode === 'satellite' ? 'jpeg' : 'png';
+        const vworldUrl = `https://api.vworld.kr/req/wmts/1.0.0/${VWORLD_API_KEY}/${vworldBaseLayer}/${zoom}/${ty}/${tx}.${vworldExt}`;
+        const vworldHybridUrl = mapMode === 'satellite' ? `https://api.vworld.kr/req/wmts/1.0.0/${VWORLD_API_KEY}/Hybrid/${zoom}/${ty}/${tx}.png` : null;
+        const fallbackUrl = mapMode === 'satellite'
+          ? `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${zoom}/${ty}/${tx}`
+          : `https://a.basemaps.cartocdn.com/${effectiveMapDark ? 'dark_all' : 'rastertiles/voyager'}/${zoom}/${tx}/${ty}@2x.png`;
 
-      tiles.push({
-        key: `${mapMode}-${effectiveMapDark}-${zoom}-${tx}-${ty}`,
-        url: hasValidVworldKey ? vworldUrl : fallbackUrl,
-        hybridUrl: hasValidVworldKey ? vworldHybridUrl : null,
-        fallbackUrl,
-        left,
-        top,
-      });
+        tiles.push({
+          key: `${mapMode}-${effectiveMapDark}-${zoom}-${tx}-${ty}`,
+          url: hasValidVworldKey ? vworldUrl : fallbackUrl,
+          hybridUrl: hasValidVworldKey ? vworldHybridUrl : null,
+          fallbackUrl,
+          left,
+          top,
+        });
+      }
     }
   }
 
   const svgPoints = useMemo(() => {
+    if (kakaoReady) return [];
     return points.map((p, idx) => {
       const info = latLngToPixelInTile(p.lat, p.lng, zoom);
       return {
@@ -1255,19 +1619,19 @@ function InteractiveMapViewport({
         idx,
       };
     });
-  }, [points, zoom, halfW, halfH, centerTile.x, centerTile.y, centerPxInfo.px, centerPxInfo.py]);
+  }, [kakaoReady, points, zoom, halfW, halfH, centerTile.x, centerTile.y, centerPxInfo.px, centerPxInfo.py]);
 
   const userCurrentSvgPt = useMemo(() => {
-    if (!userCurrentPos || typeof userCurrentPos.lat !== 'number' || typeof userCurrentPos.lng !== 'number') return null;
+    if (kakaoReady || !userCurrentPos || typeof userCurrentPos.lat !== 'number' || typeof userCurrentPos.lng !== 'number') return null;
     const info = latLngToPixelInTile(userCurrentPos.lat, userCurrentPos.lng, zoom);
     return {
       x: halfW + (info.tileX - centerTile.x) * 256 + (info.px - centerPxInfo.px),
       y: halfH + (info.tileY - centerTile.y) * 256 + (info.py - centerPxInfo.py),
     };
-  }, [userCurrentPos, zoom, halfW, halfH, centerTile.x, centerTile.y, centerPxInfo.px, centerPxInfo.py]);
+  }, [kakaoReady, userCurrentPos, zoom, halfW, halfH, centerTile.x, centerTile.y, centerPxInfo.px, centerPxInfo.py]);
 
   const { slopeSegments, kmMarkers, peakMarker } = useMemo(() => {
-    if (!hasRealTrack) return { slopeSegments: [], kmMarkers: [], peakMarker: null };
+    if (kakaoReady || !hasRealTrack) return { slopeSegments: [], kmMarkers: [], peakMarker: null };
     const segs = [];
     const markers = [];
     let cumDist = 0;
@@ -1306,18 +1670,18 @@ function InteractiveMapViewport({
     }
 
     return { slopeSegments: segs, kmMarkers: markers, peakMarker: peak };
-  }, [svgPoints, hasRealTrack]);
+  }, [kakaoReady, svgPoints, hasRealTrack]);
 
-  const polylineStr = hasRealTrack ? svgPoints.map((pt) => `${pt.x.toFixed(1)},${pt.y.toFixed(1)}`).join(' ') : '';
-  const startPt = hasRealTrack ? svgPoints[0] : null;
-  const endPt = hasRealTrack ? svgPoints[svgPoints.length - 1] : null;
+  const polylineStr = !kakaoReady && hasRealTrack ? svgPoints.map((pt) => `${pt.x.toFixed(1)},${pt.y.toFixed(1)}`).join(' ') : '';
+  const startPt = !kakaoReady && hasRealTrack ? svgPoints[0] : null;
+  const endPt = !kakaoReady && hasRealTrack ? svgPoints[svgPoints.length - 1] : null;
   const highlightPt =
-    hasRealTrack && typeof highlightIndex === 'number' && svgPoints[highlightIndex] ? svgPoints[highlightIndex] : null;
+    !kakaoReady && hasRealTrack && typeof highlightIndex === 'number' && svgPoints[highlightIndex] ? svgPoints[highlightIndex] : null;
 
   const getTouchDistance = (t1, t2) => Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
 
   const handlePointerDown = (e) => {
-    if (compact) return;
+    if (kakaoReady || compact) return;
     if (e.touches && e.touches.length === 2) {
       dragStateRef.current.dragging = false;
       dragStateRef.current.moved = true;
@@ -1342,6 +1706,7 @@ function InteractiveMapViewport({
   };
 
   const handlePointerMove = (e) => {
+    if (kakaoReady) return;
     if (e.touches && e.touches.length === 2 && pinchStateRef.current.active) {
       const curDist = getTouchDistance(e.touches[0], e.touches[1]);
       if (pinchStateRef.current.startDist > 0) {
@@ -1367,6 +1732,7 @@ function InteractiveMapViewport({
   };
 
   const handlePointerUp = (e) => {
+    if (kakaoReady) return;
     if (pinchStateRef.current.active) {
       if (!e.touches || e.touches.length < 2) {
         const finalScale = pinchStateRef.current.liveScale;
@@ -1398,7 +1764,7 @@ function InteractiveMapViewport({
       onTouchStart={handlePointerDown}
       onTouchMove={handlePointerMove}
       onTouchEnd={handlePointerUp}
-      className={`relative w-full overflow-hidden select-none touch-none ${
+      className={`relative w-full overflow-hidden select-none ${kakaoReady ? '' : 'touch-none'} ${
         isFullscreen
           ? 'h-full bg-slate-950'
           : `${squareAspect ? 'aspect-square' : ''} rounded-xl border cursor-grab active:cursor-grabbing ${
@@ -1407,97 +1773,102 @@ function InteractiveMapViewport({
       }`}
       style={isFullscreen || squareAspect ? undefined : { height }}
     >
-      <div
-        className="absolute pointer-events-none"
-        style={{
-          width: viewW,
-          height: viewH,
-          left: '50%',
-          top: '50%',
-          transform: `translate(calc(-50% + ${panOffset.x}px), calc(-50% + ${panOffset.y}px)) scale(${livePinchScale})`,
-          transition: isSmoothTransition ? 'transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)' : 'none',
-          willChange: 'transform',
-        }}
-      >
-        {tiles.map((t) => (
-          <React.Fragment key={t.key}>
-            <img
-              src={t.url}
-              alt=""
-              onError={(e) => {
-                if (e.currentTarget.src !== t.fallbackUrl) e.currentTarget.src = t.fallbackUrl;
-                else e.currentTarget.style.display = 'none';
-              }}
-              style={{ position: 'absolute', left: t.left, top: t.top, width: 256, height: 256, maxWidth: 'none' }}
-            />
-            {t.hybridUrl && (
-              <img src={t.hybridUrl} alt="" onError={(e) => { e.currentTarget.style.display = 'none'; }} style={{ position: 'absolute', left: t.left, top: t.top, width: 256, height: 256, maxWidth: 'none' }} />
-            )}
-          </React.Fragment>
-        ))}
-
-        <svg
-          width={viewW}
-          height={viewH}
-          viewBox={`0 0 ${viewW} ${viewH}`}
-          className="absolute inset-0 z-10 pointer-events-none overflow-visible"
+      {kakaoReady ? (
+        <div ref={kakaoContainerRef} className="w-full h-full" />
+      ) : (
+        <div
+          className="absolute pointer-events-none"
+          style={{
+            width: viewW,
+            height: viewH,
+            left: '50%',
+            top: '50%',
+            transform: `translate(calc(-50% + ${panOffset.x}px), calc(-50% + ${panOffset.y}px)) scale(${livePinchScale})`,
+            transition: isSmoothTransition ? 'transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)' : 'none',
+            willChange: 'transform',
+          }}
         >
-          {hasRealTrack && (
-            <>
-              <polyline fill="none" stroke={mapMode === 'satellite' || effectiveMapDark ? '#0F172A' : '#FFFFFF'} strokeWidth={isFullscreen ? '8.5' : '7.5'} strokeLinecap="round" strokeLinejoin="round" strokeOpacity="0.92" points={polylineStr} />
-              {slopeSegments.map((seg, idx) => (
-                <line key={idx} x1={seg.x1} y1={seg.y1} x2={seg.x2} y2={seg.y2} stroke={seg.color} strokeWidth={isFullscreen ? '5.2' : '4.5'} strokeLinecap="round" />
-              ))}
+          {tiles.map((t) => (
+            <React.Fragment key={t.key}>
+              <img
+                src={t.url}
+                alt=""
+                onError={(e) => {
+                  if (e.currentTarget.src !== t.fallbackUrl) e.currentTarget.src = t.fallbackUrl;
+                  else e.currentTarget.style.display = 'none';
+                }}
+                style={{ position: 'absolute', left: t.left, top: t.top, width: 256, height: 256, maxWidth: 'none' }}
+              />
+              {t.hybridUrl && (
+                <img src={t.hybridUrl} alt="" onError={(e) => { e.currentTarget.style.display = 'none'; }} style={{ position: 'absolute', left: t.left, top: t.top, width: 256, height: 256, maxWidth: 'none' }} />
+              )}
+            </React.Fragment>
+          ))}
 
-              {!compact &&
-                kmMarkers.map((mk) => (
-                  <g key={`km-${mk.km}`}>
-                    <rect x={mk.x - 13} y={mk.y - 8} width="26" height="16" rx="8" fill="#0F172A" stroke="#FFFFFF" strokeWidth="1.4" />
-                    <text x={mk.x} y={mk.y + 3} textAnchor="middle" fontSize="8.5" fontWeight="800" fill="#FFFFFF">
-                      {mk.km}k
-                    </text>
-                  </g>
+          <svg
+            width={viewW}
+            height={viewH}
+            viewBox={`0 0 ${viewW} ${viewH}`}
+            className="absolute inset-0 z-10 pointer-events-none overflow-visible"
+          >
+            {hasRealTrack && (
+              <>
+                <polyline fill="none" stroke={mapMode === 'satellite' || effectiveMapDark ? '#0F172A' : '#FFFFFF'} strokeWidth={isFullscreen ? '8.5' : '7.5'} strokeLinecap="round" strokeLinejoin="round" strokeOpacity="0.92" points={polylineStr} />
+                {slopeSegments.map((seg, idx) => (
+                  <line key={idx} x1={seg.x1} y1={seg.y1} x2={seg.x2} y2={seg.y2} stroke={seg.color} strokeWidth={isFullscreen ? '5.2' : '4.5'} strokeLinecap="round" />
                 ))}
 
-              {!compact && peakMarker && peakMarker.ele > 0 && (
-                <g>
-                  <circle cx={peakMarker.x} cy={peakMarker.y} r="8.5" fill="#F97316" stroke="#FFFFFF" strokeWidth="1.8" />
-                  <text x={peakMarker.x} y={peakMarker.y + 3} textAnchor="middle" fontSize="8.5" fontWeight="900" fill="#FFFFFF">
-                    ▲
-                  </text>
-                </g>
-              )}
+                {!compact &&
+                  kmMarkers.map((mk) => (
+                    <g key={`km-${mk.km}`}>
+                      <rect x={mk.x - 13} y={mk.y - 8} width="26" height="16" rx="8" fill="#0F172A" stroke="#FFFFFF" strokeWidth="1.4" />
+                      <text x={mk.x} y={mk.y + 3} textAnchor="middle" fontSize="8.5" fontWeight="800" fill="#FFFFFF">
+                        {mk.km}k
+                      </text>
+                    </g>
+                  ))}
 
-              {startPt && <g><circle cx={startPt.x} cy={startPt.y} r="6.5" fill="#FFFFFF" /><circle cx={startPt.x} cy={startPt.y} r="4.5" fill="#10B981" /></g>}
-              {endPt && <g><circle cx={endPt.x} cy={endPt.y} r="7.5" fill="#FFFFFF" /><circle cx={endPt.x} cy={endPt.y} r="5" fill="#EF4444" /></g>}
-              {highlightPt && (
-                <g>
-                  <circle cx={highlightPt.x} cy={highlightPt.y} r="11" fill="#3B82F6" fillOpacity="0.28" />
-                  <circle cx={highlightPt.x} cy={highlightPt.y} r="6.5" fill="#FFFFFF" />
-                  <circle cx={highlightPt.x} cy={highlightPt.y} r="4.5" fill="#2563EB" />
-                </g>
-              )}
-            </>
-          )}
+                {!compact && peakMarker && peakMarker.ele > 0 && (
+                  <g>
+                    <circle cx={peakMarker.x} cy={peakMarker.y} r="8.5" fill="#F97316" stroke="#FFFFFF" strokeWidth="1.8" />
+                    <text x={peakMarker.x} y={peakMarker.y + 3} textAnchor="middle" fontSize="8.5" fontWeight="900" fill="#FFFFFF">
+                      ▲
+                    </text>
+                  </g>
+                )}
 
-          {userCurrentSvgPt && (
-            <g>
-              <circle cx={userCurrentSvgPt.x} cy={userCurrentSvgPt.y} r="14" fill="#3B82F6" fillOpacity="0.26" />
-              <circle cx={userCurrentSvgPt.x} cy={userCurrentSvgPt.y} r="7.5" fill="#FFFFFF" />
-              <circle cx={userCurrentSvgPt.x} cy={userCurrentSvgPt.y} r="5.2" fill="#2563EB" />
-            </g>
-          )}
-        </svg>
-      </div>
+                {startPt && <g><circle cx={startPt.x} cy={startPt.y} r="6.5" fill="#FFFFFF" /><circle cx={startPt.x} cy={startPt.y} r="4.5" fill="#10B981" /></g>}
+                {endPt && <g><circle cx={endPt.x} cy={endPt.y} r="7.5" fill="#FFFFFF" /><circle cx={endPt.x} cy={endPt.y} r="5" fill="#EF4444" /></g>}
+                {highlightPt && (
+                  <g>
+                    <circle cx={highlightPt.x} cy={highlightPt.y} r="11" fill="#3B82F6" fillOpacity="0.28" />
+                    <circle cx={highlightPt.x} cy={highlightPt.y} r="6.5" fill="#FFFFFF" />
+                    <circle cx={highlightPt.x} cy={highlightPt.y} r="4.5" fill="#2563EB" />
+                  </g>
+                )}
+              </>
+            )}
+
+            {userCurrentSvgPt && (
+              <g>
+                <circle cx={userCurrentSvgPt.x} cy={userCurrentSvgPt.y} r="14" fill="#3B82F6" fillOpacity="0.26" />
+                <circle cx={userCurrentSvgPt.x} cy={userCurrentSvgPt.y} r="7.5" fill="#FFFFFF" />
+                <circle cx={userCurrentSvgPt.x} cy={userCurrentSvgPt.y} r="5.2" fill="#2563EB" />
+              </g>
+            )}
+          </svg>
+        </div>
+      )}
 
       {!compact && (
         <div
           onMouseDown={(e) => e.stopPropagation()}
           onTouchStart={(e) => e.stopPropagation()}
-          className="absolute top-2.5 left-2.5 z-20 flex items-center gap-1.5"
+          style={isFullscreen ? { top: 'max(0.75rem, calc(0.5rem + env(safe-area-inset-top)))' } : undefined}
+          className={`absolute ${isFullscreen ? '' : 'top-2.5'} left-2.5 z-20 flex items-center gap-1.5`}
         >
           {isFullscreen ? (
-            <button type="button" onClick={onCloseFullscreen} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900/90 text-white text-xs font-extrabold shadow-md border border-slate-700 hover:bg-slate-800 transition">
+            <button type="button" onClick={onCloseFullscreen} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900/90 text-white text-xs font-extrabold shadow-md border border-slate-700 hover:bg-slate-800 transition">
               <Minimize2 className="w-3.5 h-3.5 text-orange-400" />
               닫기
             </button>
@@ -1513,7 +1884,8 @@ function InteractiveMapViewport({
       <div
         onMouseDown={(e) => e.stopPropagation()}
         onTouchStart={(e) => e.stopPropagation()}
-        className="absolute top-2.5 right-2.5 z-20 flex rounded-lg overflow-hidden shadow-sm border border-slate-300/80 bg-white/95 backdrop-blur-xs"
+        style={isFullscreen ? { top: 'max(0.75rem, calc(0.5rem + env(safe-area-inset-top)))' } : undefined}
+        className={`absolute ${isFullscreen ? '' : 'top-2.5'} right-2.5 z-20 flex rounded-lg overflow-hidden shadow-sm border border-slate-300/80 bg-white/95 backdrop-blur-xs`}
       >
         <button type="button" onClick={() => setMapMode('base')} className={`px-2.5 py-1 text-[10px] font-extrabold transition ${mapMode === 'base' ? 'bg-orange-500 text-white' : 'text-slate-700 hover:bg-slate-100'}`}>일반</button>
         <button type="button" onClick={() => setMapMode('satellite')} className={`px-2.5 py-1 text-[10px] font-extrabold transition ${mapMode === 'satellite' ? 'bg-orange-500 text-white' : 'text-slate-700 hover:bg-slate-100'}`}>위성</button>
@@ -1531,14 +1903,17 @@ function InteractiveMapViewport({
           <button type="button" onClick={() => { onManualZoom?.(); triggerSmoothStep(); setZoom((z) => Math.max(10, z - 1)); }} aria-label="지도 축소" className="p-2 text-slate-700 hover:bg-slate-100 active:bg-slate-200 transition">
             <ZoomOut className="w-4 h-4" />
           </button>
-          <button type="button" onClick={() => { triggerSmoothStep(); onResetView(); }} aria-label="내 위치·경로 중심으로 이동" className="p-2 text-orange-600 hover:bg-orange-50 active:bg-orange-100 transition">
+          <button type="button" onClick={() => { triggerSmoothStep(); kakaoReady ? handleKakaoCenterReset() : onResetView(); }} aria-label="내 위치·경로 중심으로 이동" className="p-2 text-orange-600 hover:bg-orange-50 active:bg-orange-100 transition">
             <LocateFixed className="w-4 h-4" />
           </button>
         </div>
       )}
 
       {!compact && (
-        <div className="absolute bottom-2.5 left-2.5 right-2.5 z-20 flex items-center justify-between text-[10px] font-bold px-2.5 py-1.5 rounded-lg bg-slate-900/85 backdrop-blur-xs text-slate-100 shadow-xs border border-slate-700/70 pointer-events-none">
+        <div
+          style={isFullscreen ? { bottom: 'max(0.75rem, calc(0.5rem + env(safe-area-inset-bottom)))' } : undefined}
+          className={`absolute ${isFullscreen ? '' : 'bottom-2.5'} left-2.5 right-2.5 z-20 flex items-center justify-between text-[10px] font-bold px-2.5 py-1.5 rounded-lg bg-slate-900/85 backdrop-blur-xs text-slate-100 shadow-xs border border-slate-700/70 pointer-events-none`}
+        >
           {hasRealTrack ? (
             <span className="flex items-center gap-1.5 flex-wrap">
               <span className="w-2 h-2 rounded-full bg-rose-500 inline-block" /> 오르막
@@ -1676,7 +2051,13 @@ function GpsRouteMapCanvas({
       />
 
       {isFullscreen && (
-        <div className="fixed inset-0 z-50 bg-slate-950 flex flex-col">
+        <div
+          style={{
+            paddingTop: 'env(safe-area-inset-top)',
+            paddingBottom: 'env(safe-area-inset-bottom)',
+          }}
+          className="fixed inset-0 z-50 bg-slate-950 flex flex-col"
+        >
           <InteractiveMapViewport
             points={points}
             hasRealTrack={hasRealTrack}
