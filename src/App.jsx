@@ -502,6 +502,24 @@ function getNativeBackgroundGeoBridge() {
   );
 }
 
+async function fetchTerrainElevationMeters(lat, lng) {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3000);
+    const res = await fetch(
+      `https://api.open-meteo.com/v1/elevation?latitude=${lat}&longitude=${lng}`,
+      { signal: controller.signal }
+    );
+    clearTimeout(timer);
+    if (!res.ok) return null;
+    const data = await res.json();
+    const val = Array.isArray(data?.elevation) ? data.elevation[0] : data?.elevation;
+    return typeof val === 'number' && !Number.isNaN(val) ? Math.round(val) : null;
+  } catch {
+    return null;
+  }
+}
+
 async function startNativeBackgroundGpsWatch(onLocationPoint, onStatus) {
   const bridge = getNativeBackgroundGeoBridge();
   if (!bridge) return null;
@@ -521,16 +539,13 @@ async function startNativeBackgroundGpsWatch(onLocationPoint, onStatus) {
             if (onStatus) onStatus('백그라운드 위치 권한 또는 GPS 신호를 확인해 주세요.');
             return;
           }
-          const rawLat = position?.coords?.latitude ?? position?.latitude;
-          const rawLng = position?.coords?.longitude ?? position?.longitude;
-          const rawEle = position?.coords?.altitude ?? position?.altitude;
-          const rawTs = position?.timestamp ?? position?.time ?? Date.now();
-          if (typeof rawLat === 'number' && typeof rawLng === 'number') {
+          if (position && position.coords) {
+            const rawAlt = position.coords.altitude;
             onLocationPoint({
-              lat: rawLat,
-              lng: rawLng,
-              ele: typeof rawEle === 'number' && !Number.isNaN(rawEle) && rawEle !== 0 ? Math.round(rawEle) : null,
-              ts: rawTs,
+              lat: position.coords.latitude,
+              lng: position.coords.longitude,
+              ele: typeof rawAlt === 'number' && rawAlt !== 0 ? Math.round(rawAlt) : null,
+              ts: position.timestamp || Date.now(),
             });
           }
         }
@@ -555,10 +570,11 @@ async function startNativeBackgroundGpsWatch(onLocationPoint, onStatus) {
       const handler = (ev) => {
         const coords = ev?.detail?.coords || ev?.coords;
         if (coords && typeof coords.latitude === 'number' && typeof coords.longitude === 'number') {
+          const rawAlt = coords.altitude;
           onLocationPoint({
             lat: coords.latitude,
             lng: coords.longitude,
-            ele: typeof coords.altitude === 'number' && coords.altitude !== 0 ? Math.round(coords.altitude) : null,
+            ele: typeof rawAlt === 'number' && rawAlt !== 0 ? Math.round(rawAlt) : null,
             ts: Date.now(),
           });
         }
@@ -933,8 +949,57 @@ function getCurrentHHMM() {
 function addMinutesToHHMM(hhmm, addMins) {
   if (!hhmm || !hhmm.includes(':')) return getCurrentHHMM();
   const [h, m] = hhmm.split(':').map(Number);
-  const total = (h * 60 + m + (Number(addMins) || 0)) % (24 * 60);
+  const total = (((h * 60 + m + (Number(addMins) || 0)) % (24 * 60)) + 24 * 60) % (24 * 60);
   return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+}
+
+function diffMinutesBetweenHHMM(startHHMM, endHHMM) {
+  if (!startHHMM || !endHHMM || !startHHMM.includes(':') || !endHHMM.includes(':')) return null;
+  const [sh, sm] = startHHMM.split(':').map(Number);
+  const [eh, em] = endHHMM.split(':').map(Number);
+  if ([sh, sm, eh, em].some((n) => Number.isNaN(n))) return null;
+  let diff = eh * 60 + em - (sh * 60 + sm);
+  if (diff <= 0) diff += 24 * 60;
+  return Math.max(1, diff);
+}
+
+function getWeightedCompanionRecommendations(sportId, allWorkouts, selectedCompanions = []) {
+  const isOutdoorGps = ['hiking', 'running', 'cycling'].includes(sportId);
+  const matching = [...allWorkouts]
+    .filter((w) => {
+      if (isOutdoorGps) return ['hiking', 'running', 'cycling'].includes(w.sport);
+      return w.sport === sportId;
+    })
+    .filter((w) => Array.isArray(w.companions) && w.companions.length > 0)
+    .sort((a, b) => (b.date || '').localeCompare(a.date || '') || String(b.id).localeCompare(String(a.id)));
+
+  if (matching.length === 0) return [];
+
+  const latestCompanions = new Set(
+    (matching[0].companions || []).map((c) => (c || '').trim()).filter(Boolean)
+  );
+  const scoreMap = new Map();
+
+  matching.forEach((w) => {
+    (w.companions || []).forEach((rawName) => {
+      const name = (rawName || '').trim();
+      if (!name) return;
+      const prev = scoreMap.get(name) || { name, count: 0, score: 0, isRecent: false };
+      prev.count += 1;
+      prev.score += 2;
+      if (latestCompanions.has(name) && !prev.isRecent) {
+        prev.score += 5;
+        prev.isRecent = true;
+      }
+      scoreMap.set(name, prev);
+    });
+  });
+
+  const selectedSet = new Set((selectedCompanions || []).map((c) => (c || '').trim()));
+  return Array.from(scoreMap.values())
+    .filter((item) => !selectedSet.has(item.name))
+    .sort((a, b) => b.score - a.score || b.count - a.count)
+    .slice(0, 6);
 }
 
 function formatDateKorean(dateStr) {
@@ -1677,6 +1742,7 @@ function InteractiveMapViewport({
   zoom,
   setZoom,
   onManualZoom,
+  userOverrodeZoom = false,
   panOffset,
   setPanOffset,
   onResetView,
@@ -1712,58 +1778,12 @@ function InteractiveMapViewport({
   const kakaoManualZoomRef = useRef(onManualZoom);
   const kakaoSetZoomRef = useRef(setZoom);
   const kakaoSuppressZoomEventRef = useRef(false);
-  const kakaoUserAdjustedRef = useRef(false);
 
   useEffect(() => {
     kakaoOpenFullscreenRef.current = onOpenFullscreen;
     kakaoManualZoomRef.current = onManualZoom;
     kakaoSetZoomRef.current = setZoom;
   }, [onOpenFullscreen, onManualZoom, setZoom]);
-
-  useEffect(() => {
-    if (!hasRealTrack) {
-      kakaoUserAdjustedRef.current = false;
-    }
-  }, [hasRealTrack]);
-
-  // 실시간 트래킹 중 경로 중앙 자동 정렬 & 크게 보기 진입 시 즉시 중앙 재정렬
-  useEffect(() => {
-    const map = kakaoMapRef.current;
-    if (!useKakaoEngine || !map || !window.kakao?.maps) return;
-    const kakao = window.kakao;
-    try {
-      map.relayout();
-      if (kakaoUserAdjustedRef.current && !isFullscreen) return;
-
-      if (hasRealTrack && points.length > 1) {
-        const bounds = new kakao.maps.LatLngBounds();
-        points.forEach((p) => bounds.extend(new kakao.maps.LatLng(p.lat, p.lng)));
-        if (userCurrentPos && typeof userCurrentPos.lat === 'number' && typeof userCurrentPos.lng === 'number') {
-          bounds.extend(new kakao.maps.LatLng(userCurrentPos.lat, userCurrentPos.lng));
-        }
-        kakaoSuppressZoomEventRef.current = true;
-        map.setBounds(bounds, 36, 36, 36, 36);
-        const fittedLvl = map.getLevel();
-        kakaoSetZoomRef.current?.(Math.max(10, Math.min(18, 19 - fittedLvl)));
-        setTimeout(() => {
-          kakaoSuppressZoomEventRef.current = false;
-        }, 90);
-      } else if (userCurrentPos && typeof userCurrentPos.lat === 'number' && typeof userCurrentPos.lng === 'number') {
-        map.setCenter(new kakao.maps.LatLng(userCurrentPos.lat, userCurrentPos.lng));
-      } else {
-        map.setCenter(new kakao.maps.LatLng(centerLat, centerLng));
-      }
-    } catch {}
-  }, [
-    useKakaoEngine,
-    points.length,
-    hasRealTrack,
-    userCurrentPos?.lat,
-    userCurrentPos?.lng,
-    centerLat,
-    centerLng,
-    isFullscreen,
-  ]);
 
   useEffect(() => {
     const checkDateReset = () => {
@@ -1827,15 +1847,10 @@ function InteractiveMapViewport({
       if (kakaoSuppressZoomEventRef.current) return;
       const lvl = map.getLevel();
       const mappedZoom = Math.max(10, Math.min(18, 19 - lvl));
-      kakaoUserAdjustedRef.current = true;
       kakaoManualZoomRef.current?.();
       kakaoSetZoomRef.current?.(mappedZoom);
     };
-    const handleDragStart = () => {
-      kakaoUserAdjustedRef.current = true;
-    };
     kakao.maps.event.addListener(map, 'zoom_changed', handleZoomChanged);
-    kakao.maps.event.addListener(map, 'dragstart', handleDragStart);
 
     let clickHandler = null;
     if (!compact && !isFullscreen) {
@@ -1867,30 +1882,24 @@ function InteractiveMapViewport({
         if (hasRealTrack && points.length > 1) {
           const bounds = new kakao.maps.LatLngBounds();
           points.forEach((p) => bounds.extend(new kakao.maps.LatLng(p.lat, p.lng)));
-          if (userCurrentPos && typeof userCurrentPos.lat === 'number' && typeof userCurrentPos.lng === 'number') {
-            bounds.extend(new kakao.maps.LatLng(userCurrentPos.lat, userCurrentPos.lng));
-          }
           kakaoSuppressZoomEventRef.current = true;
-          map.setBounds(bounds, 36, 36, 36, 36);
+          map.setBounds(bounds, 40, 40, 40, 40);
           const fittedLvl = map.getLevel();
           kakaoSetZoomRef.current?.(Math.max(10, Math.min(18, 19 - fittedLvl)));
           setTimeout(() => {
             kakaoSuppressZoomEventRef.current = false;
           }, 80);
-        } else if (userCurrentPos && typeof userCurrentPos.lat === 'number' && typeof userCurrentPos.lng === 'number') {
-          map.setCenter(new kakao.maps.LatLng(userCurrentPos.lat, userCurrentPos.lng));
         } else {
           map.setCenter(new kakao.maps.LatLng(centerLat, centerLng));
         }
       } catch {}
-    }, 60);
+    }, 80);
 
     return () => {
       clearTimeout(tileWatchTimer);
       clearTimeout(relayoutTimer);
       try {
         kakao.maps.event.removeListener(map, 'zoom_changed', handleZoomChanged);
-        kakao.maps.event.removeListener(map, 'dragstart', handleDragStart);
         if (clickHandler) kakao.maps.event.removeListener(map, 'click', clickHandler);
       } catch {}
       kakaoOverlaysRef.current.forEach((ov) => {
@@ -2031,6 +2040,20 @@ function InteractiveMapViewport({
       });
       endOv.setMap(map);
       created.push(endOv);
+
+      if (!userOverrodeZoom) {
+        try {
+          const bounds = new kakao.maps.LatLngBounds();
+          points.forEach((p) => bounds.extend(new kakao.maps.LatLng(p.lat, p.lng)));
+          kakaoSuppressZoomEventRef.current = true;
+          map.setBounds(bounds, 40, 40, 40, 40);
+          const fittedLvl = map.getLevel();
+          kakaoSetZoomRef.current?.(Math.max(10, Math.min(18, 19 - fittedLvl)));
+          setTimeout(() => {
+            kakaoSuppressZoomEventRef.current = false;
+          }, 80);
+        } catch {}
+      }
     }
 
     if (userCurrentPos && typeof userCurrentPos.lat === 'number' && typeof userCurrentPos.lng === 'number') {
@@ -2042,13 +2065,13 @@ function InteractiveMapViewport({
       curOv.setMap(map);
       created.push(curOv);
 
-      if (!hasRealTrack) {
+      if (!hasRealTrack && !userOverrodeZoom) {
         map.setCenter(new kakao.maps.LatLng(userCurrentPos.lat, userCurrentPos.lng));
       }
     }
 
     kakaoOverlaysRef.current = created;
-  }, [useKakaoEngine, points, hasRealTrack, userCurrentPos, mapMode, isFullscreen, compact, accentColor]);
+  }, [useKakaoEngine, points, hasRealTrack, userCurrentPos, mapMode, isFullscreen, compact, accentColor, userOverrodeZoom]);
 
   useEffect(() => {
     const map = kakaoMapRef.current;
@@ -2070,26 +2093,19 @@ function InteractiveMapViewport({
   }, [useKakaoEngine, points, hasRealTrack, highlightIndex]);
 
   const handleKakaoCenterReset = () => {
-    kakaoUserAdjustedRef.current = false;
     const map = kakaoMapRef.current;
     if (map && window.kakao?.maps) {
       const kakao = window.kakao;
-      map.relayout();
       if (hasRealTrack && points.length > 1) {
         const bounds = new kakao.maps.LatLngBounds();
         points.forEach((p) => bounds.extend(new kakao.maps.LatLng(p.lat, p.lng)));
-        if (userCurrentPos && typeof userCurrentPos.lat === 'number' && typeof userCurrentPos.lng === 'number') {
-          bounds.extend(new kakao.maps.LatLng(userCurrentPos.lat, userCurrentPos.lng));
-        }
         kakaoSuppressZoomEventRef.current = true;
-        map.setBounds(bounds, 36, 36, 36, 36);
+        map.setBounds(bounds, 40, 40, 40, 40);
         const fittedLvl = map.getLevel();
         kakaoSetZoomRef.current?.(Math.max(10, Math.min(18, 19 - fittedLvl)));
         setTimeout(() => {
           kakaoSuppressZoomEventRef.current = false;
         }, 80);
-      } else if (userCurrentPos && typeof userCurrentPos.lat === 'number' && typeof userCurrentPos.lng === 'number') {
-        map.setCenter(new kakao.maps.LatLng(userCurrentPos.lat, userCurrentPos.lng));
       } else {
         map.setCenter(new kakao.maps.LatLng(centerLat, centerLng));
       }
@@ -2573,6 +2589,7 @@ function GpsRouteMapCanvas({
   };
 
   const handleOpenFullscreen = () => {
+    setUserOverrodeZoom(false);
     setFullscreenZoom(fullscreenFitZoom);
     setPanOffset({ x: 0, y: 0 });
     setIsFullscreen(true);
@@ -2589,6 +2606,7 @@ function GpsRouteMapCanvas({
         zoom={zoom}
         setZoom={setZoom}
         onManualZoom={() => setUserOverrodeZoom(true)}
+        userOverrodeZoom={userOverrodeZoom}
         panOffset={panOffset}
         setPanOffset={setPanOffset}
         onResetView={handleResetView}
@@ -2619,6 +2637,7 @@ function GpsRouteMapCanvas({
             zoom={fullscreenZoom}
             setZoom={setFullscreenZoom}
             onManualZoom={() => setUserOverrodeZoom(true)}
+            userOverrodeZoom={userOverrodeZoom}
             panOffset={panOffset}
             setPanOffset={setPanOffset}
             onResetView={handleResetView}
@@ -2709,25 +2728,6 @@ function buildHikingSeries(track, elevationGain = 150, duration = 60, distance =
   const maxSeriesTime = Math.max(1, series[series.length - 1]?.elapsedMin || totalMins);
 
   return series.map((pt, i) => {
-    let speedKmh = 0;
-    let slopePct = 0;
-    let isGap = false;
-    if (i === 0) {
-      const next = series[1] || pt;
-      const dtH = Math.max(1 / 60, (next.elapsedMin - pt.elapsedMin) / 60);
-      const dd = Math.max(0, next.cumDist - pt.cumDist);
-      speedKmh = Number(Math.min(45, dd / dtH).toFixed(1));
-      slopePct = dd > 0.005 ? Math.round(((next.ele - pt.ele) / (dd * 1000)) * 100) : 0;
-    } else {
-      const prev = series[i - 1];
-      const dtMin = Math.max(0, pt.elapsedMin - prev.elapsedMin);
-      const dtH = Math.max(1 / 60, dtMin / 60);
-      const dd = Math.max(0, pt.cumDist - prev.cumDist);
-      isGap = hasValidTs && dtMin > 2.0 && dd > 0.03;
-      speedKmh = Number(Math.min(45, dd / dtH).toFixed(1));
-      slopePct = dd > 0.005 ? Math.round(((pt.ele - prev.ele) / (dd * 1000)) * 100) : 0;
-    }
-
     let bpm = fallbackAvgHr;
     if (hrSeries) {
       if (typeof pt.ts === 'number') {
@@ -2762,7 +2762,25 @@ function buildHikingSeries(track, elevationGain = 150, duration = 60, distance =
       }
     }
 
-    return { ...pt, speedKmh, slopePct, bpm, cumSteps, isGap };
+    let speedKmh = 0;
+    let slopePct = 0;
+    if (i === 0) {
+      const next = series[1] || pt;
+      const dtH = Math.max(1 / 60, (next.elapsedMin - pt.elapsedMin) / 60);
+      const dd = Math.max(0, next.cumDist - pt.cumDist);
+      speedKmh = Number(Math.min(45, dd / dtH).toFixed(1));
+      slopePct = dd > 0.005 ? Math.round(((next.ele - pt.ele) / (dd * 1000)) * 100) : 0;
+      return { ...pt, speedKmh, slopePct, bpm, cumSteps, isGap: false };
+    } else {
+      const prev = series[i - 1];
+      const dtMin = Math.max(0, pt.elapsedMin - prev.elapsedMin);
+      const dtH = Math.max(1 / 60, dtMin / 60);
+      const dd = Math.max(0, pt.cumDist - prev.cumDist);
+      const isGap = hasValidTs && dtMin > 2.0 && dd > 0.03;
+      speedKmh = Number(Math.min(45, dd / dtH).toFixed(1));
+      slopePct = dd > 0.005 ? Math.round(((pt.ele - prev.ele) / (dd * 1000)) * 100) : 0;
+      return { ...pt, speedKmh, slopePct, bpm, cumSteps, isGap };
+    }
   });
 }
 
@@ -3946,10 +3964,12 @@ export default function App() {
   };
 
   const handleGoHomeCalendar = () => {
-    setShowAuthModal(false);
-    setAccountConfirmAction(null);
-    setIsAvatarPickerOpen(false);
-    setActiveTab('calendar');
+    attemptLeaveEditMode(() => {
+      setShowAuthModal(false);
+      setAccountConfirmAction(null);
+      setIsAvatarPickerOpen(false);
+      setActiveTab('calendar');
+    });
   };
 
   const handleOpenStatsForLifetimeSport = (spId) => {
@@ -3998,6 +4018,8 @@ export default function App() {
   );
   const [fitnessMemo, setFitnessMemo] = useState(() => savedSession?.fitnessMemo || '');
   const [editFitnessDuration, setEditFitnessDuration] = useState(() => savedSession?.editFitnessDuration || '45');
+  const [editFitnessStartTime, setEditFitnessStartTime] = useState(() => savedSession?.editFitnessStartTime || '');
+  const [editFitnessEndTime, setEditFitnessEndTime] = useState(() => savedSession?.editFitnessEndTime || '');
   const [isAddExerciseOpen, setIsAddExerciseOpen] = useState(false);
   const [exercisePartFilter, setExercisePartFilter] = useState('전체');
   const [exerciseSearch, setExerciseSearch] = useState('');
@@ -4103,6 +4125,12 @@ export default function App() {
   const [hikingCompanions, setHikingCompanions] = useState(() => (Array.isArray(savedSession?.hikingCompanions) ? savedSession.hikingCompanions : []));
   const [hikingCompanionInput, setHikingCompanionInput] = useState('');
   const [hikingMemo, setHikingMemo] = useState(() => savedSession?.hikingMemo || '');
+  const [outdoorStartTimeInput, setOutdoorStartTimeInput] = useState(() => savedSession?.outdoorStartTimeInput || '');
+  const [outdoorEndTimeInput, setOutdoorEndTimeInput] = useState(() => savedSession?.outdoorEndTimeInput || '');
+  const [isOutdoorTimeMenuOpen, setIsOutdoorTimeMenuOpen] = useState(false);
+  const [isOutdoorTimeExpanded, setIsOutdoorTimeExpanded] = useState(() =>
+    Boolean(savedSession?.outdoorStartTimeInput || savedSession?.outdoorEndTimeInput)
+  );
   const [nearbyHikingPlaces, setNearbyHikingPlaces] = useState([]);
   const [isDetectingNearbyHiking, setIsDetectingNearbyHiking] = useState(false);
   const [currentUserGeoPos, setCurrentUserGeoPos] = useState(null);
@@ -4132,6 +4160,12 @@ export default function App() {
   const [swimLaps, setSwimLaps] = useState(() => savedSession?.swimLaps || '20');
   const [swimDistance, setSwimDistance] = useState(() => savedSession?.swimDistance || '500');
   const [swimDuration, setSwimDuration] = useState(() => savedSession?.swimDuration || '45');
+  const [swimStartTimeInput, setSwimStartTimeInput] = useState(() => savedSession?.swimStartTimeInput || '');
+  const [swimEndTimeInput, setSwimEndTimeInput] = useState(() => savedSession?.swimEndTimeInput || '');
+  const [isSwimTimeMenuOpen, setIsSwimTimeMenuOpen] = useState(false);
+  const [isSwimTimeExpanded, setIsSwimTimeExpanded] = useState(() =>
+    Boolean(savedSession?.swimStartTimeInput || savedSession?.swimEndTimeInput)
+  );
   const [swimStrokes, setSwimStrokes] = useState(() =>
     Array.isArray(savedSession?.swimStrokes) && savedSession.swimStrokes.length > 0
       ? savedSession.swimStrokes
@@ -4141,6 +4175,8 @@ export default function App() {
 
   const [weatherTimeSlot, setWeatherTimeSlot] = useState('morning');
   const [outdoorWeather, setOutdoorWeather] = useState({ condition: '맑음', temp: 12, wind: 2.1, icon: 'sun', timeLabel: '오전' });
+  const [pendingLeaveAction, setPendingLeaveAction] = useState(null);
+  const editSnapshotRef = useRef(null);
 
   const [statsSport, setStatsSport] = useState('all');
   const [statsPeriod, setStatsPeriod] = useState('thisMonth');
@@ -4273,6 +4309,8 @@ export default function App() {
         fitnessExercises,
         fitnessMemo,
         editFitnessDuration,
+        editFitnessStartTime,
+        editFitnessEndTime,
         workoutStartTime,
         workoutStartEpochMs,
         workoutAccumulatedSec,
@@ -4294,6 +4332,8 @@ export default function App() {
         hikingDuration,
         hikingDistance,
         hikingElevation,
+        outdoorStartTimeInput,
+        outdoorEndTimeInput,
         hikingCompanions,
         hikingMemo,
         isGpsTracking,
@@ -4307,6 +4347,8 @@ export default function App() {
         swimLaps,
         swimDistance,
         swimDuration,
+        swimStartTimeInput,
+        swimEndTimeInput,
         swimStrokes,
         swimMemo,
       };
@@ -4314,13 +4356,15 @@ export default function App() {
     } catch {}
   }, [
     activeTab, selectedDate, editingWorkoutId, logSport, activeRoutineId, routineName,
-    fitnessExercises, fitnessMemo, editFitnessDuration, workoutStartTime, workoutStartEpochMs,
+    fitnessExercises, fitnessMemo, editFitnessDuration, editFitnessStartTime, editFitnessEndTime,
+    workoutStartTime, workoutStartEpochMs,
     workoutAccumulatedSec, isRestRunning, restEndEpochMs, golfType, golfVenue, golfOutCourse,
     golfInCourse, golfDuration, golfBallsCount, golfScore, isHoleInputExpanded, golfHoleScores,
     golfHolePars, golfCompanions, golfMemo, hikingCourse, hikingDuration, hikingDistance,
-    hikingElevation, hikingCompanions, hikingMemo, isGpsTracking, isGpsPaused, gpsTrack,
+    hikingElevation, outdoorStartTimeInput, outdoorEndTimeInput, hikingCompanions, hikingMemo,
+    isGpsTracking, isGpsPaused, gpsTrack,
     gpsStartEpochMs, gpsAccumulatedSec, gpsStartTime, swimVenue, swimPoolLength, swimLaps,
-    swimDistance, swimDuration, swimStrokes, swimMemo,
+    swimDistance, swimDuration, swimStartTimeInput, swimEndTimeInput, swimStrokes, swimMemo,
   ]);
 
   useEffect(() => {
@@ -4416,28 +4460,46 @@ export default function App() {
     };
     syncGpsClock();
 
-    let cancelled = false;
-    let nativeCleanup = null;
-    let lastEleLookupMs = 0;
+    const lastTerrainLookupRef = { ts: 0 };
 
-    const appendTrackPoint = (newPt) => {
-      if (!newPt || typeof newPt.lat !== 'number' || typeof newPt.lng !== 'number') return;
-      const pointTs = newPt.ts || Date.now();
-      const hasRawEle = typeof newPt.ele === 'number' && !Number.isNaN(newPt.ele) && newPt.ele !== 0;
-
+    const appendTrackPoint = (rawPt) => {
+      const incomingEle = typeof rawPt.ele === 'number' && rawPt.ele !== 0 ? Math.round(rawPt.ele) : null;
+      setCurrentUserGeoPos((prevPos) => ({
+        lat: rawPt.lat,
+        lng: rawPt.lng,
+        ele: incomingEle ?? prevPos?.ele ?? 100,
+      }));
       setGpsTrack((prev) => {
-        const prevEle = prev.length > 0 && typeof prev[prev.length - 1].ele === 'number' ? prev[prev.length - 1].ele : 100;
-        const resolvedEle = hasRawEle ? newPt.ele : prevEle;
-        const normalizedPt = { ...newPt, ts: pointTs, ele: resolvedEle };
-        setCurrentUserGeoPos(normalizedPt);
+        const prevEle = prev.length > 0 ? prev[prev.length - 1].ele : null;
+        const resolvedEle = incomingEle ?? prevEle ?? 100;
+        const newPt = {
+          lat: rawPt.lat,
+          lng: rawPt.lng,
+          ele: resolvedEle,
+          ts: rawPt.ts || Date.now(),
+        };
 
-        if (prev.length === 0) return [normalizedPt];
+        if (incomingEle === null && Date.now() - lastTerrainLookupRef.ts > 20000) {
+          lastTerrainLookupRef.ts = Date.now();
+          fetchTerrainElevationMeters(rawPt.lat, rawPt.lng).then((demEle) => {
+            if (typeof demEle === 'number') {
+              setGpsTrack((cur) => {
+                if (cur.length === 0) return cur;
+                const copy = [...cur];
+                copy[copy.length - 1] = { ...copy[copy.length - 1], ele: demEle };
+                return copy;
+              });
+            }
+          });
+        }
+
+        if (prev.length === 0) return [newPt];
         const last = prev[prev.length - 1];
-        const movedKm = haversineKm(last, normalizedPt);
-        const timeDeltaMs = pointTs - (last.ts || 0);
+        const movedKm = haversineKm(last, newPt);
+        const timeDeltaMs = (newPt.ts || Date.now()) - (last.ts || 0);
         if (movedKm < 0.003 && timeDeltaMs < 15000) return prev;
         if (movedKm < 0.002) return prev;
-        const next = [...prev, normalizedPt];
+        const next = [...prev, newPt];
         let totalKm = 0;
         let totalGain = 0;
         for (let i = 1; i < next.length; i++) {
@@ -4453,43 +4515,17 @@ export default function App() {
         }
         return next;
       });
-
-      if (!hasRawEle && pointTs - lastEleLookupMs > 12000) {
-        lastEleLookupMs = pointTs;
-        fetch(`https://api.open-meteo.com/v1/elevation?latitude=${newPt.lat}&longitude=${newPt.lng}`)
-          .then((r) => (r.ok ? r.json() : null))
-          .then((d) => {
-            if (cancelled) return;
-            const demEle = Array.isArray(d?.elevation) ? Math.round(Number(d.elevation[0])) : null;
-            if (typeof demEle === 'number' && !Number.isNaN(demEle)) {
-              setGpsTrack((prev) => {
-                if (prev.length === 0) return prev;
-                const updated = prev.map((pt) => (pt.ts === pointTs ? { ...pt, ele: demEle } : pt));
-                let totalGain = 0;
-                for (let i = 1; i < updated.length; i++) {
-                  const diffEle = (updated[i].ele || 0) - (updated[i - 1].ele || 0);
-                  if (diffEle > 0) totalGain += diffEle;
-                }
-                if (totalGain > 0) {
-                  const displayEle = distUnit === 'mi' ? Math.round(totalGain * 3.28084) : Math.round(totalGain);
-                  setHikingElevation(String(displayEle));
-                }
-                return updated;
-              });
-            }
-          })
-          .catch(() => {});
-      }
     };
 
     const snapCurrentPositionNow = () => {
       if (!navigator.geolocation) return;
       navigator.geolocation.getCurrentPosition(
         (pos) => {
+          const rawAlt = pos.coords.altitude;
           appendTrackPoint({
             lat: pos.coords.latitude,
             lng: pos.coords.longitude,
-            ele: typeof pos.coords.altitude === 'number' && pos.coords.altitude !== 0 ? Math.round(pos.coords.altitude) : null,
+            ele: typeof rawAlt === 'number' && rawAlt !== 0 ? Math.round(rawAlt) : null,
             ts: Date.now(),
           });
         },
@@ -4506,6 +4542,9 @@ export default function App() {
     };
     document.addEventListener('visibilitychange', handleGpsVis);
     const secTimer = setInterval(syncGpsClock, 1000);
+
+    let cancelled = false;
+    let nativeCleanup = null;
 
     const setupTrackingSource = async () => {
       snapCurrentPositionNow();
@@ -4528,10 +4567,11 @@ export default function App() {
         setGpsStatusText('실제 GPS 위성 신호 수신 중...');
         geoWatchIdRef.current = navigator.geolocation.watchPosition(
           (pos) => {
+            const rawAlt = pos.coords.altitude;
             appendTrackPoint({
               lat: pos.coords.latitude,
               lng: pos.coords.longitude,
-              ele: typeof pos.coords.altitude === 'number' && pos.coords.altitude !== 0 ? Math.round(pos.coords.altitude) : null,
+              ele: typeof rawAlt === 'number' && rawAlt !== 0 ? Math.round(rawAlt) : null,
               ts: Date.now(),
             });
           },
@@ -4666,6 +4706,85 @@ export default function App() {
   );
 
   const currentHoleSummary = useMemo(() => summarizeHoleScores(golfHoleScores, golfHolePars), [golfHoleScores, golfHolePars]);
+
+  const golfCompanionRecommendations = useMemo(
+    () => getWeightedCompanionRecommendations('golf', workouts, golfCompanions),
+    [workouts, golfCompanions]
+  );
+
+  const outdoorCompanionRecommendations = useMemo(
+    () => getWeightedCompanionRecommendations(logSport, workouts, hikingCompanions),
+    [logSport, workouts, hikingCompanions]
+  );
+
+  const buildEditSnapshotString = (overrideSport = logSport) => {
+    if (overrideSport === 'fitness') {
+      return JSON.stringify({
+        date: selectedDate,
+        routineName,
+        duration: editFitnessDuration,
+        startTime: editFitnessStartTime,
+        endTime: editFitnessEndTime,
+        exercises: fitnessExercises,
+        memo: fitnessMemo,
+      });
+    }
+    if (overrideSport === 'golf') {
+      return JSON.stringify({
+        date: selectedDate,
+        golfType,
+        venue: golfVenue,
+        outCourse: golfOutCourse,
+        inCourse: golfInCourse,
+        duration: golfDuration,
+        ballsCount: golfBallsCount,
+        score: golfScore,
+        holeScores: golfHoleScores,
+        holePars: golfHolePars,
+        companions: golfCompanions,
+        memo: golfMemo,
+      });
+    }
+    if (['hiking', 'running', 'cycling'].includes(overrideSport)) {
+      return JSON.stringify({
+        date: selectedDate,
+        course: hikingCourse,
+        duration: hikingDuration,
+        distance: hikingDistance,
+        elevation: hikingElevation,
+        startTime: outdoorStartTimeInput,
+        endTime: outdoorEndTimeInput,
+        companions: hikingCompanions,
+        memo: hikingMemo,
+      });
+    }
+    return JSON.stringify({
+      date: selectedDate,
+      venue: swimVenue,
+      poolLength: swimPoolLength,
+      laps: swimLaps,
+      distance: swimDistance,
+      duration: swimDuration,
+      startTime: swimStartTimeInput,
+      endTime: swimEndTimeInput,
+      strokes: swimStrokes,
+      memo: swimMemo,
+    });
+  };
+
+  const hasUnsavedEditChanges = () => {
+    if (!editingWorkoutId) return false;
+    if (!editSnapshotRef.current) return true;
+    return buildEditSnapshotString(logSport) !== editSnapshotRef.current;
+  };
+
+  const attemptLeaveEditMode = (proceedFn) => {
+    if (!editingWorkoutId || !hasUnsavedEditChanges()) {
+      proceedFn();
+      return;
+    }
+    setPendingLeaveAction(() => proceedFn);
+  };
 
   const liveHikingPaceStats = useMemo(() => {
     const inputDistVal = Number(hikingDistance) || 0;
@@ -5025,9 +5144,20 @@ export default function App() {
   }, [currentMonth, workouts, enabledSports]);
 
   const selectedDayWorkouts = useMemo(() => {
+    const getCreatedOrder = (w) => {
+      const m = String(w.id || '').match(/^w-(\d+)/);
+      return m ? Number(m[1]) : 0;
+    };
     return workouts
       .filter((w) => w.date === selectedDate && enabledSports.includes(w.sport))
-      .sort((a, b) => enabledSports.indexOf(a.sport) - enabledSports.indexOf(b.sport));
+      .sort((a, b) => {
+        const timeA = a.endTime || a.startTime || '';
+        const timeB = b.endTime || b.startTime || '';
+        if (timeA && timeB && timeA !== timeB) return timeB.localeCompare(timeA);
+        const orderDiff = getCreatedOrder(b) - getCreatedOrder(a);
+        if (orderDiff !== 0) return orderDiff;
+        return String(b.id).localeCompare(String(a.id));
+      });
   }, [workouts, selectedDate, enabledSports]);
 
   const handleApplyRoutine = (routine) => {
@@ -5284,9 +5414,8 @@ export default function App() {
 
   const formatSeconds = (sec) => `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
 
-  const resetFreshInputStates = (targetDateStr = selectedDate) => {
+  const resetFitnessInputState = (targetDateStr = selectedDate) => {
     fitnessScrollYRef.current = 0;
-    setEditingWorkoutId(null);
     setWorkoutStartTime(null);
     setWorkoutStartEpochMs(null);
     setWorkoutAccumulatedSec(0);
@@ -5324,7 +5453,11 @@ export default function App() {
     }
     setFitnessMemo('');
     setEditFitnessDuration('45');
+    setEditFitnessStartTime('');
+    setEditFitnessEndTime('');
+  };
 
+  const resetGolfInputState = () => {
     const rangeDefaults = getInitialRangeDefaults();
     setGolfVenue('');
     setGolfOutCourse('');
@@ -5343,7 +5476,9 @@ export default function App() {
     setGolfCompanions([]);
     setCompanionInput('');
     setGolfMemo('');
+  };
 
+  const resetOutdoorInputState = () => {
     setIsGpsTracking(false);
     setIsGpsPaused(false);
     setGpsTrack([]);
@@ -5356,23 +5491,71 @@ export default function App() {
     setHikingDuration('60');
     setHikingDistance(distUnit === 'mi' ? '3.1' : '5.0');
     setHikingElevation(distUnit === 'mi' ? '490' : '150');
+    setOutdoorStartTimeInput('');
+    setOutdoorEndTimeInput('');
+    setIsOutdoorTimeMenuOpen(false);
+    setIsOutdoorTimeExpanded(false);
     setHikingCompanions([]);
     setHikingCompanionInput('');
     setHikingMemo('');
+  };
 
+  const resetSwimInputState = () => {
     setSwimVenue('');
     setSwimPoolLength(25);
     setSwimLaps('20');
     setSwimDistance('500');
     setSwimDuration('45');
+    setSwimStartTimeInput('');
+    setSwimEndTimeInput('');
+    setIsSwimTimeMenuOpen(false);
+    setIsSwimTimeExpanded(false);
     setSwimStrokes(['자유수영']);
     setSwimMemo('');
   };
 
+  const resetSportInputState = (sportId, targetDateStr = selectedDate) => {
+    setEditingWorkoutId(null);
+    editSnapshotRef.current = null;
+    if (sportId === 'fitness') {
+      resetFitnessInputState(targetDateStr);
+    } else if (sportId === 'golf') {
+      resetGolfInputState();
+    } else if (['hiking', 'running', 'cycling'].includes(sportId)) {
+      resetOutdoorInputState();
+    } else if (sportId === 'swimming') {
+      resetSwimInputState();
+    }
+  };
+
+  const resetFreshInputStates = (targetDateStr = selectedDate) => {
+    setEditingWorkoutId(null);
+    editSnapshotRef.current = null;
+    resetFitnessInputState(targetDateStr);
+    resetGolfInputState();
+    resetOutdoorInputState();
+    resetSwimInputState();
+  };
+
+  const isFitnessSessionInProgress = () =>
+    Boolean(workoutStartTime) ||
+    workoutElapsedSec > 0 ||
+    fitnessExercises.some((ex) => (ex.sets || []).some((s) => s.completed));
+
   const handleStartNewLogForDate = (dateStr) => {
-    setSelectedDate(dateStr);
-    resetFreshInputStates(dateStr);
-    setActiveTab('log');
+    attemptLeaveEditMode(() => {
+      setSelectedDate(dateStr);
+      if (isFitnessSessionInProgress()) {
+        setEditingWorkoutId(null);
+        editSnapshotRef.current = null;
+        resetGolfInputState();
+        resetOutdoorInputState();
+        resetSwimInputState();
+      } else {
+        resetFreshInputStates(dateStr);
+      }
+      setActiveTab('log');
+    });
   };
 
   const handleEditWorkout = (workout) => {
@@ -5380,67 +5563,170 @@ export default function App() {
     setSelectedDate(workout.date);
     setLogSport(workout.sport);
     if (workout.sport === 'fitness') {
-      setRoutineName(workout.routineName || '자유 루틴');
+      const nextRtName = workout.routineName || '자유 루틴';
+      const nextExs = (workout.exercises || []).map((ex) => ({ ...ex, sets: (ex.sets || []).map((s) => ({ ...s })) }));
+      const nextMemo = workout.memo || '';
+      const nextDur = String(workout.duration || 45);
+      const nextStart = workout.startTime || '';
+      const nextEnd = workout.endTime || '';
+      setRoutineName(nextRtName);
       const matchedRt = routines.find((r) => r.name === workout.routineName);
       setActiveRoutineId(matchedRt ? matchedRt.id : null);
-      setFitnessExercises((workout.exercises || []).map((ex) => ({ ...ex, sets: (ex.sets || []).map((s) => ({ ...s })) })));
-      setFitnessMemo(workout.memo || '');
-      setEditFitnessDuration(String(workout.duration || 45));
+      setFitnessExercises(nextExs);
+      setFitnessMemo(nextMemo);
+      setEditFitnessDuration(nextDur);
+      setEditFitnessStartTime(nextStart);
+      setEditFitnessEndTime(nextEnd);
+      editSnapshotRef.current = JSON.stringify({
+        date: workout.date,
+        routineName: nextRtName,
+        duration: nextDur,
+        startTime: nextStart,
+        endTime: nextEnd,
+        exercises: nextExs,
+        memo: nextMemo,
+      });
     } else if (workout.sport === 'golf') {
-      setGolfType(workout.golfType || 'field');
-      setGolfVenue(workout.venue || '');
-      setGolfOutCourse(workout.outCourse || '');
-      setGolfInCourse(workout.inCourse || '');
-      setIsCourseInputExpanded(Boolean(workout.outCourse || workout.inCourse));
+      const gType = workout.golfType || 'field';
+      const gVen = workout.venue || '';
+      const gOut = workout.outCourse || '';
+      const gIn = workout.inCourse || '';
+      const gDur = workout.duration ? String(workout.duration) : '60';
+      const gBalls = workout.ballsCount ? String(workout.ballsCount) : '150';
+      const gSc = workout.score ? String(workout.score) : '';
+      const gPars = Array.isArray(workout.holePars) && workout.holePars.length === 18
+        ? workout.holePars.map((p, idx) => ([3, 4, 5].includes(Number(p)) ? Number(p) : DEFAULT_PAR_18[idx]))
+        : [...DEFAULT_PAR_18];
+      const hasHoles = Array.isArray(workout.holeScores) && workout.holeScores.length === 18 && workout.holeScores.some((v) => Number(v) > 0);
+      const gHoles = hasHoles
+        ? workout.holeScores.map((v) => (Number(v) > 0 ? String(v) : ''))
+        : Array(18).fill('');
+      const gComps = Array.isArray(workout.companions) ? workout.companions : [];
+      const gMem = workout.memo || '';
+
+      setGolfType(gType);
+      setGolfVenue(gVen);
+      setGolfOutCourse(gOut);
+      setGolfInCourse(gIn);
+      setIsCourseInputExpanded(Boolean(gOut || gIn));
       setIsVenueMenuOpen(false);
-      setGolfDuration(workout.duration ? String(workout.duration) : '60');
-      setGolfBallsCount(workout.ballsCount ? String(workout.ballsCount) : '150');
-      setGolfScore(workout.score ? String(workout.score) : '');
+      setGolfDuration(gDur);
+      setGolfBallsCount(gBalls);
+      setGolfScore(gSc);
       setScannedPlayers([]);
-      if (Array.isArray(workout.holePars) && workout.holePars.length === 18) {
-        setGolfHolePars(workout.holePars.map((p, idx) => ([3, 4, 5].includes(Number(p)) ? Number(p) : DEFAULT_PAR_18[idx])));
-      } else {
-        setGolfHolePars([...DEFAULT_PAR_18]);
-      }
-      if (Array.isArray(workout.holeScores) && workout.holeScores.length === 18 && workout.holeScores.some((v) => Number(v) > 0)) {
-        setGolfHoleScores(workout.holeScores.map((v) => (Number(v) > 0 ? String(v) : '')));
-        setIsHoleInputExpanded(true);
-      } else {
-        setGolfHoleScores(Array(18).fill(''));
-        setIsHoleInputExpanded(false);
-      }
+      setGolfHolePars(gPars);
+      setGolfHoleScores(gHoles);
+      setIsHoleInputExpanded(hasHoles);
       setIsScoreMenuOpen(false);
-      setGolfCompanions(Array.isArray(workout.companions) ? workout.companions : []);
+      setGolfCompanions(gComps);
       setCompanionInput('');
-      setGolfMemo(workout.memo || '');
+      setGolfMemo(gMem);
+      editSnapshotRef.current = JSON.stringify({
+        date: workout.date,
+        golfType: gType,
+        venue: gVen,
+        outCourse: gOut,
+        inCourse: gIn,
+        duration: gDur,
+        ballsCount: gBalls,
+        score: gSc,
+        holeScores: gHoles,
+        holePars: gPars,
+        companions: gComps,
+        memo: gMem,
+      });
     } else if (['hiking', 'running', 'cycling'].includes(workout.sport)) {
-      setHikingCourse(workout.course || '');
-      setHikingDuration(workout.duration ? String(workout.duration) : '60');
+      const hCourse = workout.course || '';
+      const hDur = workout.duration ? String(workout.duration) : '60';
       const rawD = Number(workout.distance) || 0;
       const rawE = Number(workout.elevationGain) || 0;
-      setHikingDistance(distUnit === 'mi' ? String(Number((rawD * 0.621371).toFixed(2))) : String(rawD || 5.0));
-      setHikingElevation(distUnit === 'mi' ? String(Math.round(rawE * 3.28084)) : String(rawE || 150));
-      setHikingCompanions(Array.isArray(workout.companions) ? workout.companions : []);
+      const hDist = distUnit === 'mi' ? String(Number((rawD * 0.621371).toFixed(2))) : String(rawD || 5.0);
+      const hEle = distUnit === 'mi' ? String(Math.round(rawE * 3.28084)) : String(rawE || 150);
+      const hComps = Array.isArray(workout.companions) ? workout.companions : [];
+      const hStart = workout.startTime || '';
+      const hEnd = workout.endTime || '';
+      const hMem = workout.memo || '';
+
+      setHikingCourse(hCourse);
+      setHikingDuration(hDur);
+      setHikingDistance(hDist);
+      setHikingElevation(hEle);
+      setHikingCompanions(hComps);
       setHikingCompanionInput('');
       setGpsStartTime(workout.startTime || null);
+      setOutdoorStartTimeInput(hStart);
+      setOutdoorEndTimeInput(hEnd);
+      setIsOutdoorTimeMenuOpen(false);
+      setIsOutdoorTimeExpanded(Boolean(hStart || hEnd));
       setGpsTrack(workout.gpsTrack || []);
-      setHikingMemo(workout.memo || '');
+      setHikingMemo(hMem);
+      editSnapshotRef.current = JSON.stringify({
+        date: workout.date,
+        course: hCourse,
+        duration: hDur,
+        distance: hDist,
+        elevation: hEle,
+        startTime: hStart,
+        endTime: hEnd,
+        companions: hComps,
+        memo: hMem,
+      });
     } else if (workout.sport === 'swimming') {
-      setSwimVenue(workout.venue || '');
-      setSwimPoolLength(workout.poolLength !== undefined ? Number(workout.poolLength) : 25);
-      setSwimLaps(workout.laps ? String(workout.laps) : '20');
-      setSwimDistance(workout.swimDistance ? String(workout.swimDistance) : '500');
-      setSwimDuration(workout.duration ? String(workout.duration) : '45');
-      setSwimStrokes(Array.isArray(workout.strokes) && workout.strokes.length > 0 ? workout.strokes : ['자유수영']);
-      setSwimMemo(workout.memo || '');
+      const sVen = workout.venue || '';
+      const sPool = workout.poolLength !== undefined ? Number(workout.poolLength) : 25;
+      const sLaps = workout.laps ? String(workout.laps) : '20';
+      const sDist = workout.swimDistance ? String(workout.swimDistance) : '500';
+      const sDur = workout.duration ? String(workout.duration) : '45';
+      const sStart = workout.startTime || '';
+      const sEnd = workout.endTime || '';
+      const sStrokes = Array.isArray(workout.strokes) && workout.strokes.length > 0 ? workout.strokes : ['자유수영'];
+      const sMem = workout.memo || '';
+
+      setSwimVenue(sVen);
+      setSwimPoolLength(sPool);
+      setSwimLaps(sLaps);
+      setSwimDistance(sDist);
+      setSwimDuration(sDur);
+      setSwimStartTimeInput(sStart);
+      setSwimEndTimeInput(sEnd);
+      setIsSwimTimeMenuOpen(false);
+      setIsSwimTimeExpanded(Boolean(sStart || sEnd));
+      setSwimStrokes(sStrokes);
+      setSwimMemo(sMem);
+      editSnapshotRef.current = JSON.stringify({
+        date: workout.date,
+        venue: sVen,
+        poolLength: sPool,
+        laps: sLaps,
+        distance: sDist,
+        duration: sDur,
+        startTime: sStart,
+        endTime: sEnd,
+        strokes: sStrokes,
+        memo: sMem,
+      });
     }
     setActiveTab('log');
+  };
+
+  const handleCancelEditing = () => {
+    attemptLeaveEditMode(() => {
+      const targetSport = logSport;
+      if (targetSport === 'fitness' && isFitnessSessionInProgress()) {
+        setEditingWorkoutId(null);
+        editSnapshotRef.current = null;
+      } else {
+        resetSportInputState(targetSport, selectedDate);
+      }
+      setActiveTab('calendar');
+      showToast('수정을 취소했습니다.');
+    });
   };
 
   const handleDeleteWorkout = async (id) => {
     setWorkouts((prev) => prev.filter((w) => w.id !== id));
     if (editingWorkoutId === id) {
-      resetFreshInputStates(selectedDate);
+      resetSportInputState(logSport, selectedDate);
     }
     if (firebaseUser) { try { await deleteDoc(doc(db, 'artifacts', appId, 'users', firebaseUser.uid, 'workouts', id)); } catch {} }
     showToast('운동 기록이 삭제되었습니다.');
@@ -5454,21 +5740,25 @@ export default function App() {
     let queryDuration = 45;
 
     if (logSport === 'fitness') {
-      const startStr = workoutStartTime || getCurrentHHMM();
-      const endStr = getCurrentHHMM();
       const calcMins = Math.max(1, Math.round(workoutElapsedSec / 60));
       const finalDuration = editingWorkoutId
         ? Math.max(1, Number(editFitnessDuration) || existingWorkout?.duration || 1)
         : calcMins;
-      queryStartTime = existingWorkout?.startTime || startStr;
+      const startStr = editingWorkoutId
+        ? (editFitnessStartTime.trim() || existingWorkout?.startTime || getCurrentHHMM())
+        : (workoutStartTime || getCurrentHHMM());
+      const endStr = editingWorkoutId
+        ? (editFitnessEndTime.trim() || (editFitnessStartTime.trim() ? addMinutesToHHMM(editFitnessStartTime.trim(), finalDuration) : existingWorkout?.endTime || getCurrentHHMM()))
+        : getCurrentHHMM();
+      queryStartTime = startStr;
       queryDuration = finalDuration;
       payload = {
         id: recordId,
         date: selectedDate,
         sport: 'fitness',
         routineName: routineName || '자유 루틴',
-        startTime: queryStartTime,
-        endTime: existingWorkout?.endTime || endStr,
+        startTime: startStr,
+        endTime: endStr,
         duration: finalDuration,
         exercises: fitnessExercises,
         memo: fitnessMemo.trim(),
@@ -5513,8 +5803,10 @@ export default function App() {
       };
     } else if (['hiking', 'running', 'cycling'].includes(logSport)) {
       const hDurationMins = Number(hikingDuration) || 0;
-      const hStartStr = gpsStartTime || existingWorkout?.startTime || getCurrentHHMM();
-      const hEndStr = addMinutesToHHMM(hStartStr, hDurationMins);
+      const manualStart = outdoorStartTimeInput.trim();
+      const manualEnd = outdoorEndTimeInput.trim();
+      const hStartStr = manualStart || gpsStartTime || existingWorkout?.startTime || getCurrentHHMM();
+      const hEndStr = manualEnd || addMinutesToHHMM(hStartStr, hDurationMins);
       const pendingHikingComp = hikingCompanionInput.trim();
       const finalHikingCompanions = pendingHikingComp && !hikingCompanions.includes(pendingHikingComp) ? [...hikingCompanions, pendingHikingComp] : hikingCompanions;
       queryStartTime = hStartStr;
@@ -5541,6 +5833,9 @@ export default function App() {
       };
     } else if (logSport === 'swimming') {
       const sDur = Number(swimDuration) || 45;
+      const sStart = swimStartTimeInput.trim();
+      const sEnd = swimEndTimeInput.trim() || (sStart ? addMinutesToHHMM(sStart, sDur) : '');
+      queryStartTime = sStart || existingWorkout?.startTime || null;
       queryDuration = Math.max(10, sDur);
       payload = {
         id: recordId,
@@ -5551,6 +5846,8 @@ export default function App() {
         laps: Number(swimLaps) || 0,
         swimDistance: Number(swimDistance) || 0,
         duration: sDur,
+        ...(sStart ? { startTime: sStart } : {}),
+        ...(sEnd ? { endTime: sEnd } : {}),
         strokes: swimStrokes.length > 0 ? swimStrokes : ['자유수영'],
         memo: swimMemo.trim(),
       };
@@ -5576,10 +5873,11 @@ export default function App() {
         payload.watchMetrics = syncedWatchMetrics;
       }
 
+      const savedSport = logSport;
       setWorkouts((prev) => editingWorkoutId ? prev.map((w) => (w.id === editingWorkoutId ? payload : w)) : [payload, ...prev]);
       if (firebaseUser) { try { await setDoc(doc(db, 'artifacts', appId, 'users', firebaseUser.uid, 'workouts', recordId), payload); } catch {} }
       const wasEditing = Boolean(editingWorkoutId);
-      resetFreshInputStates(selectedDate);
+      resetSportInputState(savedSport, selectedDate);
       setActiveTab('calendar');
       if (syncedWatchMetrics) {
         showToast('운동 기록과 스마트 워치 데이터가 함께 저장되었습니다!');
@@ -6384,7 +6682,7 @@ export default function App() {
             </div>
           )}
 
-          {/* ② 두 번째: 나의 누적 운동 요약 카드 (상위 3종목 기본 표시 + 전체 확장 + 클릭 시 통계 전체기간) */}
+          {/* ② 두 번째: 나의 누적 운동 요약 카드 */}
           <div className={`w-full rounded-3xl border p-5 shadow-xs space-y-3 ${cardCls}`}>
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
@@ -6911,7 +7209,7 @@ export default function App() {
 
   return (
     <div className={`min-h-screen flex flex-col max-w-xl mx-auto shadow-sm border-x transition-colors ${darkMode ? 'bg-slate-950 text-slate-100 border-slate-800' : 'bg-slate-50 text-slate-900 border-slate-200/70'}`}>
-      {/* 상단 상태바 안전 영역(다크 네이비 배경으로 흰 시계/배터리 아이콘 선명 확보) + 브랜드 헤더 */}
+      {/* 상단 상태바 안전 영역 + 브랜드 헤더 */}
       <div className="sticky top-0 z-30">
         <div style={{ height: 'env(safe-area-inset-top)' }} className="bg-slate-900 w-full" />
         <header className={`backdrop-blur-md border-b px-4 pt-3 pb-2.5 transition-colors ${darkMode ? 'bg-slate-900/95 border-slate-800' : 'bg-white/95 border-slate-100'}`}>
@@ -7229,10 +7527,10 @@ export default function App() {
                         )}
 
                         <div className="flex flex-wrap items-center gap-3 text-xs text-slate-400 font-medium">
-                          {['fitness', 'hiking', 'running', 'cycling'].includes(workout.sport) && workout.startTime && workout.endTime && (
+                          {['fitness', 'hiking', 'running', 'cycling', 'swimming'].includes(workout.sport) && workout.startTime && workout.endTime && (
                             <span className="inline-flex items-center gap-1"><Clock className="w-3.5 h-3.5" />{workout.startTime} ~ {workout.endTime} ({workout.duration}분)</span>
                           )}
-                          {['hiking', 'running', 'cycling'].includes(workout.sport) && !workout.startTime && <span className="inline-flex items-center gap-1"><Clock className="w-3.5 h-3.5" />소요 {workout.duration}분</span>}
+                          {['hiking', 'running', 'cycling', 'swimming'].includes(workout.sport) && !(workout.startTime && workout.endTime) && <span className="inline-flex items-center gap-1"><Clock className="w-3.5 h-3.5" />소요 {workout.duration}분</span>}
                           {((workout.sport === 'golf' && workout.golfType === 'field') || ['hiking', 'running', 'cycling'].includes(workout.sport)) && workout.weather && (
                             <span className="inline-flex items-center gap-1">
                               <Sun className="w-3.5 h-3.5 text-amber-500" />
@@ -7346,7 +7644,21 @@ export default function App() {
                     const m = SPORT_META[sp];
                     const active = logSport === sp;
                     return (
-                      <button key={sp} type="button" onClick={() => handleSelectSportTab(sp)} className={`py-2.5 rounded-xl border text-xs font-extrabold flex items-center justify-center gap-1.5 transition ${active ? m.activeBg : darkMode ? 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'}`}>
+                      <button
+                        key={sp}
+                        type="button"
+                        onClick={() => {
+                          if (sp === logSport) return;
+                          attemptLeaveEditMode(() => {
+                            if (editingWorkoutId) {
+                              setEditingWorkoutId(null);
+                              editSnapshotRef.current = null;
+                            }
+                            handleSelectSportTab(sp);
+                          });
+                        }}
+                        className={`py-2.5 rounded-xl border text-xs font-extrabold flex items-center justify-center gap-1.5 transition ${active ? m.activeBg : darkMode ? 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'}`}
+                      >
                         {renderSportIcon(sp, 'w-3.5 h-3.5')}
                         {getSportLabel(sp)}
                       </button>
@@ -7360,34 +7672,99 @@ export default function App() {
             {logSport === 'fitness' && (
               <div className="space-y-4">
                 {editingWorkoutId && (
-                  <div className={`rounded-2xl border p-4 shadow-xs flex items-center justify-between gap-3 ${cardCls}`}>
-                    <div>
-                      <span className="text-xs font-extrabold text-blue-500">저장된 기록 수정 중</span>
-                      <p className="text-[11px] text-slate-400 mt-0.5">총 운동 시간(분)을 직접 변경할 수 있습니다</p>
+                  <div className={`rounded-2xl border p-4 shadow-xs space-y-3 ${cardCls}`}>
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <span className="text-xs font-extrabold text-blue-500">저장된 기록 수정 중</span>
+                        <p className="text-[11px] text-slate-400 mt-0.5">총 운동 시간과 시작·종료 시각을 조정할 수 있습니다</p>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <input
+                          type="number"
+                          min="1"
+                          value={editFitnessDuration}
+                          onChange={(e) => {
+                            const nextDurStr = e.target.value;
+                            setEditFitnessDuration(nextDurStr);
+                            const durNum = Number(nextDurStr) || 0;
+                            if (durNum > 0 && editFitnessStartTime && editFitnessStartTime.includes(':')) {
+                              setEditFitnessEndTime(addMinutesToHHMM(editFitnessStartTime, durNum));
+                            }
+                          }}
+                          className={`w-16 text-center rounded-xl border py-1.5 text-sm font-extrabold ${inputCls}`}
+                        />
+                        <span className="text-xs font-bold text-slate-400">분</span>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => setEditFitnessDuration((prev) => String(Math.max(1, (Number(prev) || 1) - 5)))}
-                        className={`px-2 py-1.5 rounded-lg border text-xs font-extrabold ${subSurfaceCls}`}
-                      >
-                        -5분
-                      </button>
-                      <input
-                        type="number"
-                        min="1"
-                        value={editFitnessDuration}
-                        onChange={(e) => setEditFitnessDuration(e.target.value)}
-                        className={`w-16 text-center rounded-xl border py-1.5 text-sm font-extrabold ${inputCls}`}
-                      />
-                      <span className="text-xs font-bold text-slate-400">분</span>
-                      <button
-                        type="button"
-                        onClick={() => setEditFitnessDuration((prev) => String((Number(prev) || 0) + 5))}
-                        className={`px-2 py-1.5 rounded-lg border text-xs font-extrabold ${subSurfaceCls}`}
-                      >
-                        +5분
-                      </button>
+
+                    <div className="grid grid-cols-4 gap-1.5">
+                      {[
+                        { label: '-5분', delta: -5 },
+                        { label: '-1분', delta: -1 },
+                        { label: '+1분', delta: 1 },
+                        { label: '+5분', delta: 5 },
+                      ].map((btn) => (
+                        <button
+                          key={btn.label}
+                          type="button"
+                          onClick={() => {
+                            const nextDur = Math.max(1, (Number(editFitnessDuration) || 1) + btn.delta);
+                            setEditFitnessDuration(String(nextDur));
+                            if (editFitnessStartTime && editFitnessStartTime.includes(':')) {
+                              setEditFitnessEndTime(addMinutesToHHMM(editFitnessStartTime, nextDur));
+                            }
+                          }}
+                          className={`py-2 px-2 rounded-xl border text-xs font-extrabold whitespace-nowrap transition ${
+                            btn.delta < 0
+                              ? darkMode
+                                ? 'bg-slate-800 border-slate-700 text-rose-300 hover:bg-slate-700'
+                                : 'bg-rose-50/70 border-rose-200/80 text-rose-600 hover:bg-rose-100'
+                              : darkMode
+                              ? 'bg-slate-800 border-slate-700 text-blue-300 hover:bg-slate-700'
+                              : 'bg-blue-50/70 border-blue-200/80 text-blue-600 hover:bg-blue-100'
+                          }`}
+                        >
+                          {btn.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className={`grid grid-cols-2 gap-2 pt-2 border-t ${darkMode ? 'border-slate-800' : 'border-slate-100'}`}>
+                      <div>
+                        <label className="block text-[10px] font-bold text-slate-400 mb-1">시작 시간</label>
+                        <input
+                          type="time"
+                          value={editFitnessStartTime}
+                          onChange={(e) => {
+                            const nextStart = e.target.value;
+                            setEditFitnessStartTime(nextStart);
+                            const durNum = Number(editFitnessDuration) || 0;
+                            if (nextStart && editFitnessEndTime) {
+                              const diff = diffMinutesBetweenHHMM(nextStart, editFitnessEndTime);
+                              if (diff) setEditFitnessDuration(String(diff));
+                            } else if (nextStart && durNum > 0) {
+                              setEditFitnessEndTime(addMinutesToHHMM(nextStart, durNum));
+                            }
+                          }}
+                          className={`w-full rounded-xl border px-2.5 py-1.5 text-xs font-extrabold ${inputCls}`}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold text-slate-400 mb-1">종료 시간</label>
+                        <input
+                          type="time"
+                          value={editFitnessEndTime}
+                          onChange={(e) => {
+                            const nextEnd = e.target.value;
+                            setEditFitnessEndTime(nextEnd);
+                            if (editFitnessStartTime && nextEnd) {
+                              const diff = diffMinutesBetweenHHMM(editFitnessStartTime, nextEnd);
+                              if (diff) setEditFitnessDuration(String(diff));
+                            }
+                          }}
+                          className={`w-full rounded-xl border px-2.5 py-1.5 text-xs font-extrabold ${inputCls}`}
+                        />
+                      </div>
                     </div>
                   </div>
                 )}
@@ -7960,6 +8337,31 @@ export default function App() {
                         <input type="text" value={companionInput} onChange={(e) => setCompanionInput(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); const val = companionInput.trim(); if (val && !golfCompanions.includes(val)) setGolfCompanions([...golfCompanions, val]); setCompanionInput(''); } }} placeholder="이름 입력 후 추가" className={`flex-1 rounded-xl border px-3 py-2 text-xs font-bold focus:outline-none focus:border-emerald-500 ${inputCls}`} />
                         <button type="button" onClick={() => { const val = companionInput.trim(); if (val && !golfCompanions.includes(val)) setGolfCompanions([...golfCompanions, val]); setCompanionInput(''); }} className="px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-extrabold">추가</button>
                       </div>
+                      {golfCompanionRecommendations.length > 0 && (
+                        <div className="mt-2 space-y-1">
+                          <div className="text-[10px] font-bold text-slate-400">추천 동반자 (직전·자주 함께한 순)</div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {golfCompanionRecommendations.map((rec) => (
+                              <button
+                                key={rec.name}
+                                type="button"
+                                onClick={() => setGolfCompanions([...golfCompanions, rec.name])}
+                                className={`inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-full border transition ${
+                                  darkMode
+                                    ? 'bg-slate-800 border-slate-700 text-emerald-300 hover:border-emerald-600'
+                                    : 'bg-emerald-50/60 border-emerald-200 text-emerald-700 hover:bg-emerald-100'
+                                }`}
+                              >
+                                <Plus className="w-3 h-3" />
+                                <span>{rec.name}</span>
+                                <span className="text-[9px] opacity-75">
+                                  {rec.isRecent ? '직전' : `${rec.count}회`}
+                                </span>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
                       {golfCompanions.length > 0 && (
                         <div className="flex flex-wrap gap-1.5 mt-2">
                           {golfCompanions.map((c, idx) => (
@@ -8216,11 +8618,150 @@ export default function App() {
                       </label>
                       <input type="number" value={hikingElevation} onChange={(e) => setHikingElevation(e.target.value)} className={`w-full rounded-xl border px-3 py-2 text-xs font-extrabold ${inputCls}`} />
                     </div>
-                    <div>
+                    <div className="relative">
                       <label className={`block text-[11px] font-extrabold mb-1 ${darkMode ? 'text-slate-300' : 'text-slate-700'}`}>소요 시간 (분)</label>
-                      <input type="number" value={hikingDuration} onChange={(e) => setHikingDuration(e.target.value)} className={`w-full rounded-xl border px-3 py-2 text-xs font-extrabold ${inputCls}`} />
+                      <div className="relative flex items-center">
+                        <input
+                          type="number"
+                          value={hikingDuration}
+                          onChange={(e) => {
+                            const nextDurStr = e.target.value;
+                            setHikingDuration(nextDurStr);
+                            const durNum = Number(nextDurStr) || 0;
+                            if (durNum > 0 && outdoorStartTimeInput && outdoorStartTimeInput.includes(':')) {
+                              setOutdoorEndTimeInput(addMinutesToHHMM(outdoorStartTimeInput, durNum));
+                            }
+                          }}
+                          className={`w-full rounded-xl border pl-3 pr-8 py-2 text-xs font-extrabold ${inputCls}`}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setIsOutdoorTimeMenuOpen((prev) => !prev)}
+                          aria-label="시작·종료 시간 입력 옵션"
+                          style={isOutdoorTimeExpanded || isOutdoorTimeMenuOpen ? { color: activeLogSportMeta.hexColor } : undefined}
+                          className="absolute right-1 p-1 rounded-lg text-slate-400 hover:bg-slate-500/10 transition"
+                        >
+                          <MoreVertical className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+
+                      {isOutdoorTimeMenuOpen && (
+                        <div className={`absolute right-0 mt-1 w-40 rounded-xl border shadow-xl py-1 z-30 ${cardCls}`}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsOutdoorTimeExpanded((prev) => !prev);
+                              setIsOutdoorTimeMenuOpen(false);
+                            }}
+                            className={`w-full px-3 py-2 text-left text-xs font-extrabold flex items-center justify-between transition ${
+                              darkMode ? 'hover:bg-slate-800 text-slate-200' : 'hover:bg-slate-50 text-slate-700'
+                            }`}
+                          >
+                            <span>{isOutdoorTimeExpanded ? '시작·종료 시간 닫기' : '시작·종료 시간'}</span>
+                            {isOutdoorTimeExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                          </button>
+                        </div>
+                      )}
                     </div>
                   </div>
+
+                  {isOutdoorTimeExpanded && (
+                    <div className={`rounded-xl border p-3 space-y-2.5 ${subSurfaceCls}`}>
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-extrabold">시작 · 종료 시간 연동</span>
+                        <div className="flex items-center gap-1 flex-wrap justify-end">
+                          {[
+                            {
+                              label: '방금 전',
+                              apply: () => {
+                                const dur = Math.max(1, Number(hikingDuration) || 60);
+                                const nowStr = getCurrentHHMM();
+                                const startStr = addMinutesToHHMM(nowStr, -dur);
+                                setOutdoorStartTimeInput(startStr);
+                                setOutdoorEndTimeInput(nowStr);
+                              },
+                            },
+                            {
+                              label: '지금 시작',
+                              apply: () => {
+                                const dur = Math.max(1, Number(hikingDuration) || 60);
+                                const nowStr = getCurrentHHMM();
+                                setOutdoorStartTimeInput(nowStr);
+                                setOutdoorEndTimeInput(addMinutesToHHMM(nowStr, dur));
+                              },
+                            },
+                            {
+                              label: '오전 09:00',
+                              apply: () => {
+                                const dur = Math.max(1, Number(hikingDuration) || 60);
+                                setOutdoorStartTimeInput('09:00');
+                                setOutdoorEndTimeInput(addMinutesToHHMM('09:00', dur));
+                              },
+                            },
+                            {
+                              label: '오후 02:00',
+                              apply: () => {
+                                const dur = Math.max(1, Number(hikingDuration) || 60);
+                                setOutdoorStartTimeInput('14:00');
+                                setOutdoorEndTimeInput(addMinutesToHHMM('14:00', dur));
+                              },
+                            },
+                          ].map((preset) => (
+                            <button
+                              key={preset.label}
+                              type="button"
+                              onClick={preset.apply}
+                              className={`px-2 py-0.5 rounded-md border text-[10px] font-extrabold transition ${
+                                darkMode
+                                  ? 'bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-800'
+                                  : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-100'
+                              }`}
+                            >
+                              {preset.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <label className="block text-[10px] font-bold text-slate-400 mb-1">시작 시간</label>
+                          <input
+                            type="time"
+                            value={outdoorStartTimeInput}
+                            onChange={(e) => {
+                              const nextStart = e.target.value;
+                              setOutdoorStartTimeInput(nextStart);
+                              const durNum = Number(hikingDuration) || 0;
+                              if (nextStart && outdoorEndTimeInput) {
+                                const diff = diffMinutesBetweenHHMM(nextStart, outdoorEndTimeInput);
+                                if (diff) setHikingDuration(String(diff));
+                              } else if (nextStart && durNum > 0) {
+                                setOutdoorEndTimeInput(addMinutesToHHMM(nextStart, durNum));
+                              }
+                            }}
+                            className={`w-full rounded-xl border px-2.5 py-1.5 text-xs font-extrabold ${inputCls}`}
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-bold text-slate-400 mb-1">종료 시간</label>
+                          <input
+                            type="time"
+                            value={outdoorEndTimeInput}
+                            onChange={(e) => {
+                              const nextEnd = e.target.value;
+                              setOutdoorEndTimeInput(nextEnd);
+                              if (outdoorStartTimeInput && nextEnd) {
+                                const diff = diffMinutesBetweenHHMM(outdoorStartTimeInput, nextEnd);
+                                if (diff) setHikingDuration(String(diff));
+                              }
+                            }}
+                            className={`w-full rounded-xl border px-2.5 py-1.5 text-xs font-extrabold ${inputCls}`}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  )}
 
                   <div>
                     <label className={`block text-xs font-extrabold mb-1.5 ${darkMode ? 'text-slate-200' : 'text-slate-700'}`}>함께한 동반자</label>
@@ -8228,6 +8769,30 @@ export default function App() {
                       <input type="text" value={hikingCompanionInput} onChange={(e) => setHikingCompanionInput(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); const val = hikingCompanionInput.trim(); if (val && !hikingCompanions.includes(val)) setHikingCompanions([...hikingCompanions, val]); setHikingCompanionInput(''); } }} placeholder="이름 입력 후 추가" className={`flex-1 rounded-xl border px-3 py-2 text-xs font-bold ${inputCls}`} />
                       <button type="button" style={{ backgroundColor: activeLogSportMeta.hexColor }} onClick={() => { const val = hikingCompanionInput.trim(); if (val && !hikingCompanions.includes(val)) setHikingCompanions([...hikingCompanions, val]); setHikingCompanionInput(''); }} className="px-3.5 py-2 rounded-xl text-white text-xs font-extrabold">추가</button>
                     </div>
+                    {outdoorCompanionRecommendations.length > 0 && (
+                      <div className="mt-2 space-y-1">
+                        <div className="text-[10px] font-bold text-slate-400">추천 동반자 (직전·자주 함께한 순)</div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {outdoorCompanionRecommendations.map((rec) => (
+                            <button
+                              key={rec.name}
+                              type="button"
+                              onClick={() => setHikingCompanions([...hikingCompanions, rec.name])}
+                              style={{ borderColor: `${activeLogSportMeta.hexColor}55`, color: activeLogSportMeta.hexColor }}
+                              className={`inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-full border transition ${
+                                darkMode ? 'bg-slate-800 hover:bg-slate-700' : 'bg-slate-50 hover:bg-slate-100'
+                              }`}
+                            >
+                              <Plus className="w-3 h-3" />
+                              <span>{rec.name}</span>
+                              <span className="text-[9px] opacity-75">
+                                {rec.isRecent ? '직전' : `${rec.count}회`}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                     {hikingCompanions.length > 0 && (
                       <div className="flex flex-wrap gap-1.5 mt-2">
                         {hikingCompanions.map((c, idx) => (
@@ -8344,17 +8909,151 @@ export default function App() {
                       className={`w-full rounded-xl border px-3 py-2 text-xs font-extrabold border-cyan-500/50 ${inputCls}`}
                     />
                   </div>
-                  <div>
+                  <div className="relative">
                     <label className={`block text-[11px] font-extrabold mb-1 ${darkMode ? 'text-slate-300' : 'text-slate-700'}`}>운동 시간 (분)</label>
-                    <input
-                      type="number"
-                      value={swimDuration}
-                      onChange={(e) => setSwimDuration(e.target.value)}
-                      placeholder="45"
-                      className={`w-full rounded-xl border px-3 py-2 text-xs font-extrabold ${inputCls}`}
-                    />
+                    <div className="relative flex items-center">
+                      <input
+                        type="number"
+                        value={swimDuration}
+                        onChange={(e) => {
+                          const nextDurStr = e.target.value;
+                          setSwimDuration(nextDurStr);
+                          const durNum = Number(nextDurStr) || 0;
+                          if (durNum > 0 && swimStartTimeInput && swimStartTimeInput.includes(':')) {
+                            setSwimEndTimeInput(addMinutesToHHMM(swimStartTimeInput, durNum));
+                          }
+                        }}
+                        placeholder="45"
+                        className={`w-full rounded-xl border pl-3 pr-8 py-2 text-xs font-extrabold ${inputCls}`}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setIsSwimTimeMenuOpen((prev) => !prev)}
+                        aria-label="수영 시작·종료 시간 옵션"
+                        className={`absolute right-1 p-1 rounded-lg transition ${
+                          isSwimTimeExpanded || isSwimTimeMenuOpen ? 'text-cyan-500' : 'text-slate-400 hover:bg-slate-500/10'
+                        }`}
+                      >
+                        <MoreVertical className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+
+                    {isSwimTimeMenuOpen && (
+                      <div className={`absolute right-0 mt-1 w-40 rounded-xl border shadow-xl py-1 z-30 ${cardCls}`}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsSwimTimeExpanded((prev) => !prev);
+                            setIsSwimTimeMenuOpen(false);
+                          }}
+                          className={`w-full px-3 py-2 text-left text-xs font-extrabold flex items-center justify-between transition ${
+                            darkMode ? 'hover:bg-slate-800 text-slate-200' : 'hover:bg-slate-50 text-slate-700'
+                          }`}
+                        >
+                          <span>{isSwimTimeExpanded ? '시작·종료 시간 닫기' : '시작·종료 시간'}</span>
+                          {isSwimTimeExpanded ? <ChevronUp className="w-3.5 h-3.5 text-cyan-500" /> : <ChevronDown className="w-3.5 h-3.5 text-cyan-500" />}
+                        </button>
+                      </div>
+                    )}
                   </div>
                 </div>
+
+                {isSwimTimeExpanded && (
+                  <div className={`rounded-xl border p-3 space-y-2.5 ${subSurfaceCls}`}>
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-extrabold text-cyan-500">시작 · 종료 시간 연동</span>
+                      <div className="flex items-center gap-1 flex-wrap justify-end">
+                        {[
+                          {
+                            label: '방금 전',
+                            apply: () => {
+                              const dur = Math.max(1, Number(swimDuration) || 45);
+                              const nowStr = getCurrentHHMM();
+                              setSwimStartTimeInput(addMinutesToHHMM(nowStr, -dur));
+                              setSwimEndTimeInput(nowStr);
+                            },
+                          },
+                          {
+                            label: '지금 시작',
+                            apply: () => {
+                              const dur = Math.max(1, Number(swimDuration) || 45);
+                              const nowStr = getCurrentHHMM();
+                              setSwimStartTimeInput(nowStr);
+                              setSwimEndTimeInput(addMinutesToHHMM(nowStr, dur));
+                            },
+                          },
+                          {
+                            label: '오전 07:00',
+                            apply: () => {
+                              const dur = Math.max(1, Number(swimDuration) || 45);
+                              setSwimStartTimeInput('07:00');
+                              setSwimEndTimeInput(addMinutesToHHMM('07:00', dur));
+                            },
+                          },
+                          {
+                            label: '저녁 07:00',
+                            apply: () => {
+                              const dur = Math.max(1, Number(swimDuration) || 45);
+                              setSwimStartTimeInput('19:00');
+                              setSwimEndTimeInput(addMinutesToHHMM('19:00', dur));
+                            },
+                          },
+                        ].map((preset) => (
+                          <button
+                            key={preset.label}
+                            type="button"
+                            onClick={preset.apply}
+                            className={`px-2 py-0.5 rounded-md border text-[10px] font-extrabold transition ${
+                              darkMode
+                                ? 'bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-800'
+                                : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-100'
+                            }`}
+                          >
+                            {preset.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="block text-[10px] font-bold text-slate-400 mb-1">시작 시간</label>
+                        <input
+                          type="time"
+                          value={swimStartTimeInput}
+                          onChange={(e) => {
+                            const nextStart = e.target.value;
+                            setSwimStartTimeInput(nextStart);
+                            const durNum = Number(swimDuration) || 0;
+                            if (nextStart && swimEndTimeInput) {
+                              const diff = diffMinutesBetweenHHMM(nextStart, swimEndTimeInput);
+                              if (diff) setSwimDuration(String(diff));
+                            } else if (nextStart && durNum > 0) {
+                              setSwimEndTimeInput(addMinutesToHHMM(nextStart, durNum));
+                            }
+                          }}
+                          className={`w-full rounded-xl border px-2.5 py-1.5 text-xs font-extrabold ${inputCls}`}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold text-slate-400 mb-1">종료 시간</label>
+                        <input
+                          type="time"
+                          value={swimEndTimeInput}
+                          onChange={(e) => {
+                            const nextEnd = e.target.value;
+                            setSwimEndTimeInput(nextEnd);
+                            if (swimStartTimeInput && nextEnd) {
+                              const diff = diffMinutesBetweenHHMM(swimStartTimeInput, nextEnd);
+                              if (diff) setSwimDuration(String(diff));
+                            }
+                          }}
+                          className={`w-full rounded-xl border px-2.5 py-1.5 text-xs font-extrabold ${inputCls}`}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
 
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
@@ -8409,6 +9108,18 @@ export default function App() {
                 ? t.updateWorkout
                 : t.saveWorkout}
             </button>
+
+            {editingWorkoutId && (
+              <div className="text-center pt-0.5">
+                <button
+                  type="button"
+                  onClick={handleCancelEditing}
+                  className="text-[11px] font-semibold text-slate-400 hover:text-slate-300 underline underline-offset-4 transition"
+                >
+                  수정 취소
+                </button>
+              </div>
+            )}
           </div>
         )}
 
@@ -9311,6 +10022,42 @@ export default function App() {
         </div>
       )}
 
+      {/* 수정 중 이탈 확인 모달 */}
+      {pendingLeaveAction && (
+        <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className={`w-full max-w-xs rounded-2xl p-5 shadow-xl space-y-4 border ${cardCls}`}>
+            <div className="space-y-1.5">
+              <h3 className="text-sm font-extrabold">수정 중인 기록이 있습니다</h3>
+              <p className="text-xs text-slate-400 leading-relaxed">
+                저장하지 않고 이동하면 수정한 내용이 사라집니다. 계속 이동할까요?
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setPendingLeaveAction(null)}
+                className={`py-2.5 rounded-xl text-xs font-bold ${darkMode ? 'bg-slate-800 text-slate-300' : 'bg-slate-100 text-slate-600'}`}
+              >
+                계속 수정
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const action = pendingLeaveAction;
+                  setPendingLeaveAction(null);
+                  setEditingWorkoutId(null);
+                  editSnapshotRef.current = null;
+                  action();
+                }}
+                className="py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold"
+              >
+                저장 안 하고 이동
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* 하단 탭 내비게이션 */}
       <nav
         style={{ paddingBottom: 'max(0.65rem, env(safe-area-inset-bottom))' }}
@@ -9324,7 +10071,15 @@ export default function App() {
           const Icon = tab.icon;
           const active = activeTab === tab.id;
           return (
-            <button key={tab.id} type="button" onClick={() => setActiveTab(tab.id)} className={`flex flex-col items-center gap-1 py-1 px-4 rounded-xl transition ${active ? 'text-blue-500 font-extrabold' : 'text-slate-400 font-semibold hover:text-slate-300'}`}>
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => {
+                if (tab.id === activeTab) return;
+                attemptLeaveEditMode(() => setActiveTab(tab.id));
+              }}
+              className={`flex flex-col items-center gap-1 py-1 px-4 rounded-xl transition ${active ? 'text-blue-500 font-extrabold' : 'text-slate-400 font-semibold hover:text-slate-300'}`}
+            >
               <Icon className={`w-5 h-5 ${active ? 'stroke-[2.5]' : ''}`} />
               <span className="text-[11px]">{tab.label}</span>
             </button>
