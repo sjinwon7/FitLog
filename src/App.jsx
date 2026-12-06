@@ -81,21 +81,35 @@ import {
 const KAKAO_MAP_JS_KEY = '30e91b1a63452081fcba4bf429009cf3';
 const KMA_SERVICE_KEY = '68d094f703cc65a18736cb6c536d544be0518cc26183079c3f9365a523338e8f';
 
+// --- 기본 Firebase 프로젝트 설정 (fitlog-9fb21) ---
+const DEFAULT_FIREBASE_CONFIG = {
+  apiKey: 'AIzaSyB4UtvS2QOU8QzXkunNjWS2oy0lH2fbCtY',
+  authDomain: 'fitlog-9fb21.firebaseapp.com',
+  projectId: 'fitlog-9fb21',
+  storageBucket: 'fitlog-9fb21.firebasestorage.app',
+  messagingSenderId: '609124363783',
+  appId: '1:609124363783:web:a1a5e7e474fda0fdfec4a2',
+  measurementId: 'G-1DXRBHK0H3'
+};
+
 // --- 환경 변수 / 전역 설정 안전 파싱 ---
 const getFirebaseConfig = () => {
   try {
     if (typeof window !== 'undefined' && window.__firebase_config) {
-      return typeof window.__firebase_config === 'string'
-        ? JSON.parse(window.__firebase_config)
-        : window.__firebase_config;
+      const parsed =
+        typeof window.__firebase_config === 'string'
+          ? JSON.parse(window.__firebase_config)
+          : window.__firebase_config;
+      if (parsed && parsed.apiKey) return parsed;
     }
     if (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_FIREBASE_CONFIG) {
-      return JSON.parse(import.meta.env.VITE_FIREBASE_CONFIG);
+      const parsedEnv = JSON.parse(import.meta.env.VITE_FIREBASE_CONFIG);
+      if (parsedEnv && parsedEnv.apiKey) return parsedEnv;
     }
   } catch (e) {
     console.warn('Firebase config parse warning:', e);
   }
-  return null;
+  return DEFAULT_FIREBASE_CONFIG;
 };
 
 const getAppId = () => {
