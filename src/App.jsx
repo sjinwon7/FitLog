@@ -974,6 +974,111 @@ function formatHHMMKorean(hhmm) {
   return `${period} ${String(h12).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 }
 
+function getActiveTimePickerAccent(timePickerTarget, logSport) {
+  if (!timePickerTarget) return SPORT_META[logSport]?.hexColor || '#2563EB';
+  if (timePickerTarget.scope === 'fitnessEdit') return SPORT_META.fitness.hexColor;
+  if (timePickerTarget.scope === 'swim') return SPORT_META.swimming.hexColor;
+  return SPORT_META[logSport]?.hexColor || SPORT_META.hiking.hexColor;
+}
+
+function VerticalWheelColumn({ items, selectedValue, onSelect, accentHex, formatItem, darkMode = false }) {
+  const containerRef = useRef(null);
+  const itemRefs = useRef([]);
+  const isUserScrollingRef = useRef(false);
+  const scrollTimeoutRef = useRef(null);
+
+  const selectedIndex = useMemo(() => {
+    const idx = items.findIndex((it) => it === selectedValue);
+    return idx >= 0 ? idx : 0;
+  }, [items, selectedValue]);
+
+  useEffect(() => {
+    const el = itemRefs.current[selectedIndex];
+    if (el && !isUserScrollingRef.current) {
+      el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }
+  }, [selectedIndex]);
+
+  const handleScroll = () => {
+    const box = containerRef.current;
+    if (!box) return;
+    isUserScrollingRef.current = true;
+    if (scrollTimeoutRef.current) clearTimeout(scrollTimeoutRef.current);
+
+    scrollTimeoutRef.current = setTimeout(() => {
+      const boxRect = box.getBoundingClientRect();
+      const centerY = boxRect.top + boxRect.height / 2;
+      let bestIdx = selectedIndex;
+      let bestDist = Infinity;
+
+      itemRefs.current.forEach((node, idx) => {
+        if (!node) return;
+        const r = node.getBoundingClientRect();
+        const itemCenter = r.top + r.height / 2;
+        const dist = Math.abs(centerY - itemCenter);
+        if (dist < bestDist) {
+          bestDist = dist;
+          bestIdx = idx;
+        }
+      });
+
+      const chosen = items[bestIdx];
+      if (chosen !== undefined && chosen !== selectedValue) {
+        onSelect(chosen);
+      }
+      const targetNode = itemRefs.current[bestIdx];
+      if (targetNode) {
+        targetNode.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      }
+      setTimeout(() => {
+        isUserScrollingRef.current = false;
+      }, 120);
+    }, 90);
+  };
+
+  return (
+    <div className="relative h-36 overflow-hidden rounded-xl">
+      <div
+        style={{ borderColor: `${accentHex}55`, backgroundColor: `${accentHex}14` }}
+        className="pointer-events-none absolute inset-x-1 top-1/2 -translate-y-1/2 h-9 rounded-xl border z-10"
+      />
+      <div
+        ref={containerRef}
+        onScroll={handleScroll}
+        className="h-full overflow-y-auto snap-y snap-mandatory py-12 no-scrollbar"
+      >
+        {items.map((item, idx) => {
+          const isActive = item === selectedValue;
+          return (
+            <button
+              key={`${String(item)}-${idx}`}
+              ref={(el) => {
+                itemRefs.current[idx] = el;
+              }}
+              type="button"
+              onClick={() => {
+                isUserScrollingRef.current = false;
+                onSelect(item);
+                itemRefs.current[idx]?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+              }}
+              style={isActive ? { color: accentHex } : undefined}
+              className={`w-full h-9 snap-center flex items-center justify-center text-sm tabular-nums transition ${
+                isActive
+                  ? 'font-extrabold scale-105'
+                  : darkMode
+                  ? 'font-semibold text-slate-500 hover:text-slate-300'
+                  : 'font-semibold text-slate-400 hover:text-slate-700'
+              }`}
+            >
+              {formatItem ? formatItem(item) : item}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 function getWeightedCompanionRecommendations(sportId, allWorkouts, selectedCompanions = []) {
   const isOutdoorGps = ['hiking', 'running', 'cycling'].includes(sportId);
   const matching = [...allWorkouts]
@@ -4065,6 +4170,11 @@ export default function App() {
   const [numpadTarget, setNumpadTarget] = useState(null);
   const [timePickerTarget, setTimePickerTarget] = useState(null); // { scope: 'fitnessEdit'|'outdoor'|'swim', field: 'start'|'end', label: string }
   const [timeTextDrafts, setTimeTextDrafts] = useState({});
+  const [timeInteractionLog, setTimeInteractionLog] = useState({
+    fitnessEdit: { startEdited: false, endEdited: false },
+    outdoor: { startEdited: false, endEdited: false },
+    swim: { startEdited: false, endEdited: false },
+  });
 
   // 헬스 타이머
   const [workoutStartTime, setWorkoutStartTime] = useState(() => savedSession?.workoutStartTime || null);
@@ -5424,6 +5534,97 @@ export default function App() {
     return raw && raw.includes(':') ? raw : getCurrentHHMM();
   };
 
+  const applyTimeChangeWithPriority = (scope, field, nextHHMM) => {
+    if (scope === 'fitnessEdit') {
+      const nextStart = field === 'start' ? nextHHMM : editFitnessStartTime;
+      const nextEnd = field === 'end' ? nextHHMM : editFitnessEndTime;
+      const prevFlags = timeInteractionLog.fitnessEdit;
+      const startEdited = field === 'start' ? true : prevFlags.startEdited;
+      const endEdited = field === 'end' ? true : prevFlags.endEdited;
+      const durNum = Math.max(1, Number(editFitnessDuration) || 45);
+
+      if (field === 'start') {
+        setEditFitnessStartTime(nextStart);
+        if (nextStart && nextEnd && startEdited && endEdited) {
+          const diff = diffMinutesBetweenHHMM(nextStart, nextEnd);
+          if (diff) setEditFitnessDuration(String(diff));
+        } else if (nextStart) {
+          setEditFitnessEndTime(addMinutesToHHMM(nextStart, durNum));
+        }
+      } else {
+        setEditFitnessEndTime(nextEnd);
+        if (nextStart && nextEnd && startEdited && endEdited) {
+          const diff = diffMinutesBetweenHHMM(nextStart, nextEnd);
+          if (diff) setEditFitnessDuration(String(diff));
+        } else if (nextEnd) {
+          setEditFitnessStartTime(addMinutesToHHMM(nextEnd, -durNum));
+        }
+      }
+      setTimeInteractionLog((prev) => ({
+        ...prev,
+        fitnessEdit: { startEdited, endEdited },
+      }));
+    } else if (scope === 'outdoor') {
+      const nextStart = field === 'start' ? nextHHMM : outdoorStartTimeInput;
+      const nextEnd = field === 'end' ? nextHHMM : outdoorEndTimeInput;
+      const prevFlags = timeInteractionLog.outdoor;
+      const startEdited = field === 'start' ? true : prevFlags.startEdited;
+      const endEdited = field === 'end' ? true : prevFlags.endEdited;
+      const durNum = Math.max(1, Number(hikingDuration) || 60);
+
+      if (field === 'start') {
+        setOutdoorStartTimeInput(nextStart);
+        if (nextStart && nextEnd && startEdited && endEdited) {
+          const diff = diffMinutesBetweenHHMM(nextStart, nextEnd);
+          if (diff) setHikingDuration(String(diff));
+        } else if (nextStart) {
+          setOutdoorEndTimeInput(addMinutesToHHMM(nextStart, durNum));
+        }
+      } else {
+        setOutdoorEndTimeInput(nextEnd);
+        if (nextStart && nextEnd && startEdited && endEdited) {
+          const diff = diffMinutesBetweenHHMM(nextStart, nextEnd);
+          if (diff) setHikingDuration(String(diff));
+        } else if (nextEnd) {
+          setOutdoorStartTimeInput(addMinutesToHHMM(nextEnd, -durNum));
+        }
+      }
+      setTimeInteractionLog((prev) => ({
+        ...prev,
+        outdoor: { startEdited, endEdited },
+      }));
+    } else if (scope === 'swim') {
+      const nextStart = field === 'start' ? nextHHMM : swimStartTimeInput;
+      const nextEnd = field === 'end' ? nextHHMM : swimEndTimeInput;
+      const prevFlags = timeInteractionLog.swim;
+      const startEdited = field === 'start' ? true : prevFlags.startEdited;
+      const endEdited = field === 'end' ? true : prevFlags.endEdited;
+      const durNum = Math.max(1, Number(swimDuration) || 45);
+
+      if (field === 'start') {
+        setSwimStartTimeInput(nextStart);
+        if (nextStart && nextEnd && startEdited && endEdited) {
+          const diff = diffMinutesBetweenHHMM(nextStart, nextEnd);
+          if (diff) setSwimDuration(String(diff));
+        } else if (nextStart) {
+          setSwimEndTimeInput(addMinutesToHHMM(nextStart, durNum));
+        }
+      } else {
+        setSwimEndTimeInput(nextEnd);
+        if (nextStart && nextEnd && startEdited && endEdited) {
+          const diff = diffMinutesBetweenHHMM(nextStart, nextEnd);
+          if (diff) setSwimDuration(String(diff));
+        } else if (nextEnd) {
+          setSwimStartTimeInput(addMinutesToHHMM(nextEnd, -durNum));
+        }
+      }
+      setTimeInteractionLog((prev) => ({
+        ...prev,
+        swim: { startEdited, endEdited },
+      }));
+    }
+  };
+
   const applyTimePickerSelection = (nextHHMM) => {
     if (!timePickerTarget) return;
     const { scope, field } = timePickerTarget;
@@ -5432,58 +5633,7 @@ export default function App() {
       delete copy[`${scope}-${field}`];
       return copy;
     });
-    if (scope === 'fitnessEdit') {
-      if (field === 'start') {
-        setEditFitnessStartTime(nextHHMM);
-        const durNum = Number(editFitnessDuration) || 0;
-        if (nextHHMM && editFitnessEndTime) {
-          const diff = diffMinutesBetweenHHMM(nextHHMM, editFitnessEndTime);
-          if (diff) setEditFitnessDuration(String(diff));
-        } else if (nextHHMM && durNum > 0) {
-          setEditFitnessEndTime(addMinutesToHHMM(nextHHMM, durNum));
-        }
-      } else {
-        setEditFitnessEndTime(nextHHMM);
-        if (editFitnessStartTime && nextHHMM) {
-          const diff = diffMinutesBetweenHHMM(editFitnessStartTime, nextHHMM);
-          if (diff) setEditFitnessDuration(String(diff));
-        }
-      }
-    } else if (scope === 'outdoor') {
-      if (field === 'start') {
-        setOutdoorStartTimeInput(nextHHMM);
-        const durNum = Number(hikingDuration) || 0;
-        if (nextHHMM && outdoorEndTimeInput) {
-          const diff = diffMinutesBetweenHHMM(nextHHMM, outdoorEndTimeInput);
-          if (diff) setHikingDuration(String(diff));
-        } else if (nextHHMM && durNum > 0) {
-          setOutdoorEndTimeInput(addMinutesToHHMM(nextHHMM, durNum));
-        }
-      } else {
-        setOutdoorEndTimeInput(nextHHMM);
-        if (outdoorStartTimeInput && nextHHMM) {
-          const diff = diffMinutesBetweenHHMM(outdoorStartTimeInput, nextHHMM);
-          if (diff) setHikingDuration(String(diff));
-        }
-      }
-    } else if (scope === 'swim') {
-      if (field === 'start') {
-        setSwimStartTimeInput(nextHHMM);
-        const durNum = Number(swimDuration) || 0;
-        if (nextHHMM && swimEndTimeInput) {
-          const diff = diffMinutesBetweenHHMM(nextHHMM, swimEndTimeInput);
-          if (diff) setSwimDuration(String(diff));
-        } else if (nextHHMM && durNum > 0) {
-          setSwimEndTimeInput(addMinutesToHHMM(nextHHMM, durNum));
-        }
-      } else {
-        setSwimEndTimeInput(nextHHMM);
-        if (swimStartTimeInput && nextHHMM) {
-          const diff = diffMinutesBetweenHHMM(swimStartTimeInput, nextHHMM);
-          if (diff) setSwimDuration(String(diff));
-        }
-      }
-    }
+    applyTimeChangeWithPriority(scope, field, nextHHMM);
   };
 
   const normalizeTypedTimeToHHMM = (rawInput) => {
@@ -5503,58 +5653,7 @@ export default function App() {
   };
 
   const applyDirectTimeValue = (scope, field, nextHHMM) => {
-    if (scope === 'fitnessEdit') {
-      if (field === 'start') {
-        setEditFitnessStartTime(nextHHMM);
-        const durNum = Number(editFitnessDuration) || 0;
-        if (nextHHMM && editFitnessEndTime) {
-          const diff = diffMinutesBetweenHHMM(nextHHMM, editFitnessEndTime);
-          if (diff) setEditFitnessDuration(String(diff));
-        } else if (nextHHMM && durNum > 0) {
-          setEditFitnessEndTime(addMinutesToHHMM(nextHHMM, durNum));
-        }
-      } else {
-        setEditFitnessEndTime(nextHHMM);
-        if (editFitnessStartTime && nextHHMM) {
-          const diff = diffMinutesBetweenHHMM(editFitnessStartTime, nextHHMM);
-          if (diff) setEditFitnessDuration(String(diff));
-        }
-      }
-    } else if (scope === 'outdoor') {
-      if (field === 'start') {
-        setOutdoorStartTimeInput(nextHHMM);
-        const durNum = Number(hikingDuration) || 0;
-        if (nextHHMM && outdoorEndTimeInput) {
-          const diff = diffMinutesBetweenHHMM(nextHHMM, outdoorEndTimeInput);
-          if (diff) setHikingDuration(String(diff));
-        } else if (nextHHMM && durNum > 0) {
-          setOutdoorEndTimeInput(addMinutesToHHMM(nextHHMM, durNum));
-        }
-      } else {
-        setOutdoorEndTimeInput(nextHHMM);
-        if (outdoorStartTimeInput && nextHHMM) {
-          const diff = diffMinutesBetweenHHMM(outdoorStartTimeInput, nextHHMM);
-          if (diff) setHikingDuration(String(diff));
-        }
-      }
-    } else if (scope === 'swim') {
-      if (field === 'start') {
-        setSwimStartTimeInput(nextHHMM);
-        const durNum = Number(swimDuration) || 0;
-        if (nextHHMM && swimEndTimeInput) {
-          const diff = diffMinutesBetweenHHMM(nextHHMM, swimEndTimeInput);
-          if (diff) setSwimDuration(String(diff));
-        } else if (nextHHMM && durNum > 0) {
-          setSwimEndTimeInput(addMinutesToHHMM(nextHHMM, durNum));
-        }
-      } else {
-        setSwimEndTimeInput(nextHHMM);
-        if (swimStartTimeInput && nextHHMM) {
-          const diff = diffMinutesBetweenHHMM(swimStartTimeInput, nextHHMM);
-          if (diff) setSwimDuration(String(diff));
-        }
-      }
-    }
+    applyTimeChangeWithPriority(scope, field, nextHHMM);
   };
 
   const renderDirectTimeInputBox = (scope, field, currentHHMM, pickerLabel, accentHex = '#2563EB') => {
@@ -5853,6 +5952,10 @@ export default function App() {
       setEditFitnessDuration(nextDur);
       setEditFitnessStartTime(nextStart);
       setEditFitnessEndTime(nextEnd);
+      setTimeInteractionLog((prev) => ({
+        ...prev,
+        fitnessEdit: { startEdited: false, endEdited: false },
+      }));
       editSnapshotRef.current = JSON.stringify({
         date: workout.date,
         routineName: nextRtName,
@@ -5934,6 +6037,10 @@ export default function App() {
       setOutdoorEndTimeInput(hEnd);
       setIsOutdoorTimeMenuOpen(false);
       setIsOutdoorTimeExpanded(Boolean(hStart || hEnd));
+      setTimeInteractionLog((prev) => ({
+        ...prev,
+        outdoor: { startEdited: false, endEdited: false },
+      }));
       setGpsTrack(workout.gpsTrack || []);
       setHikingMemo(hMem);
       editSnapshotRef.current = JSON.stringify({
@@ -5967,6 +6074,10 @@ export default function App() {
       setSwimEndTimeInput(sEnd);
       setIsSwimTimeMenuOpen(false);
       setIsSwimTimeExpanded(Boolean(sStart || sEnd));
+      setTimeInteractionLog((prev) => ({
+        ...prev,
+        swim: { startEdited: false, endEdited: false },
+      }));
       setSwimStrokes(sStrokes);
       setSwimMemo(sMem);
       editSnapshotRef.current = JSON.stringify({
@@ -7597,354 +7708,366 @@ export default function App() {
       >
         {/* TAB 1: 캘린더 */}
         {activeTab === 'calendar' && (
-          <div className="space-y-4">
-            <div className={`rounded-3xl border p-4 shadow-xs space-y-3 ${cardCls}`}>
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-1.5">
-                  <button type="button" onClick={handlePrevMonth} className={`p-1.5 rounded-xl border ${subSurfaceCls}`}><ChevronLeft className="w-4 h-4" /></button>
-                  <span className="text-base font-extrabold px-2">{currentMonth.year}년 {currentMonth.month}월</span>
-                  <button type="button" onClick={handleNextMonth} className={`p-1.5 rounded-xl border ${subSurfaceCls}`}><ChevronRight className="w-4 h-4" /></button>
+          <>
+            <section className={`rounded-2xl border p-4 shadow-xs ${cardCls}`}>
+              <div className="flex items-center justify-between mb-3">
+                <button type="button" onClick={handlePrevMonth} className={`p-2 rounded-xl transition ${darkMode ? 'hover:bg-slate-800 text-slate-300' : 'hover:bg-slate-100 text-slate-600'}`}><ChevronLeft className="w-5 h-5" /></button>
+                <div className="flex items-center gap-2">
+                  <h2 className={`text-base font-extrabold ${darkMode ? 'text-white' : 'text-slate-800'}`}>{currentMonth.year}년 {currentMonth.month}월</h2>
+                  <button type="button" onClick={() => { const [y, m] = TODAY_STR.split('-').map(Number); setCurrentMonth({ year: y, month: m }); setSelectedDate(TODAY_STR); }} className={`text-[11px] font-bold px-2 py-0.5 rounded-md ${darkMode ? 'bg-slate-800 text-slate-300 hover:bg-slate-700' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>{t.today}</button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const [ty, tm] = TODAY_STR.split('-').map(Number);
-                    setSelectedDate(TODAY_STR);
-                    setCurrentMonth({ year: ty, month: tm });
-                  }}
-                  className={`px-3 py-1.5 rounded-xl border text-xs font-extrabold transition ${subSurfaceCls} hover:border-blue-500`}
-                >
-                  {t.today}
-                </button>
+                <button type="button" onClick={handleNextMonth} className={`p-2 rounded-xl transition ${darkMode ? 'hover:bg-slate-800 text-slate-300' : 'hover:bg-slate-100 text-slate-600'}`}><ChevronRight className="w-5 h-5" /></button>
               </div>
 
-              <div className="grid grid-cols-7 text-center text-[11px] font-extrabold text-slate-400 py-1">
-                {['일', '월', '화', '수', '목', '금', '토'].map((d, idx) => (
-                  <span key={d} className={idx === 0 ? 'text-rose-400' : idx === 6 ? 'text-blue-400' : ''}>{d}</span>
-                ))}
+              <div className="grid grid-cols-7 text-center text-[11px] font-bold text-slate-400 pb-2">
+                <span className="text-rose-400">일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span className="text-blue-400">토</span>
               </div>
 
-              <div className="grid grid-cols-7 gap-1">
+              <div className="grid grid-cols-7 gap-y-1">
                 {calendarDays.map((cell, idx) => {
-                  if (!cell) return <div key={`empty-${idx}`} className="h-11" />;
+                  if (!cell) return <div key={`empty-${idx}`} className="h-12" />;
                   const isSelected = cell.dateStr === selectedDate;
                   const isToday = cell.dateStr === TODAY_STR;
+                  const sportsOnDay = enabledSports.filter((sp) => cell.workouts.some((w) => w.sport === sp));
                   return (
                     <button
                       key={cell.dateStr}
                       type="button"
                       onClick={() => setSelectedDate(cell.dateStr)}
-                      className={`h-11 rounded-xl flex flex-col items-center justify-center relative transition ${
+                      className={`h-12 rounded-xl flex flex-col items-center justify-center relative transition ${
                         isSelected
                           ? 'bg-blue-600 text-white font-extrabold shadow-xs'
                           : isToday
                           ? darkMode
-                            ? 'bg-slate-800 text-blue-400 font-extrabold ring-1 ring-blue-500/50'
-                            : 'bg-blue-50 text-blue-600 font-extrabold ring-1 ring-blue-200'
+                            ? 'bg-blue-950/70 text-blue-300 ring-1 ring-blue-500/80 font-extrabold'
+                            : 'bg-blue-50 text-blue-700 ring-1 ring-blue-400 font-extrabold'
                           : darkMode
-                          ? 'hover:bg-slate-800/80 text-slate-200 font-bold'
-                          : 'hover:bg-slate-100 text-slate-700 font-bold'
+                          ? 'hover:bg-slate-800 text-slate-300 font-medium'
+                          : 'hover:bg-slate-50 text-slate-700 font-medium'
                       }`}
                     >
                       <span className="text-xs">{cell.day}</span>
-                      {cell.workouts.length > 0 && (
-                        <div className="flex items-center gap-0.5 mt-1">
-                          {cell.workouts.slice(0, 4).map((w, wi) => (
-                            <span
-                              key={wi}
-                              className={`w-1.5 h-1.5 rounded-full ${
-                                isSelected ? 'bg-white' : (SPORT_META[w.sport]?.dotColor || 'bg-blue-500')
-                              }`}
-                            />
-                          ))}
-                        </div>
-                      )}
+                      <div className="flex items-center gap-1 mt-1 h-1.5 flex-wrap justify-center px-1">
+                        {sportsOnDay.map((sp) => (
+                          <span
+                            key={sp}
+                            className={`w-1.5 h-1.5 rounded-full ${
+                              isSelected && sp === 'fitness' ? 'bg-white' : SPORT_META[sp]?.dotColor || 'bg-slate-400'
+                            }`}
+                          />
+                        ))}
+                      </div>
                     </button>
                   );
                 })}
               </div>
-            </div>
 
-            <div className="flex items-center justify-between px-0.5">
-              <h3 className="text-sm font-extrabold">{formatDateKorean(selectedDate)}</h3>
-              <button
-                type="button"
-                onClick={() => handleStartNewLogForDate(selectedDate)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold shadow-xs transition"
-              >
-                <Plus className="w-3.5 h-3.5" /> {t.logBtn}
-              </button>
-            </div>
-
-            {selectedDayWorkouts.length === 0 ? (
-              <div className={`rounded-3xl border border-dashed p-8 text-center space-y-2.5 ${cardCls}`}>
-                <p className="text-xs font-bold text-slate-400">{t.noRecordTitle}</p>
-                <button
-                  type="button"
-                  onClick={() => handleStartNewLogForDate(selectedDate)}
-                  className="inline-flex items-center gap-1 text-xs font-extrabold text-blue-500 hover:underline"
-                >
-                  <PlusCircle className="w-3.5 h-3.5" /> 이 날짜에 운동 기록하기
-                </button>
+              <div className={`mt-3 pt-2.5 border-t flex items-center justify-center gap-3 flex-wrap text-[11px] font-semibold ${darkMode ? 'border-slate-800 text-slate-400' : 'border-slate-100 text-slate-500'}`}>
+                {enabledSports.map((spId) => (
+                  <span key={spId} className="flex items-center gap-1">
+                    <span className={`w-2 h-2 rounded-full ${SPORT_META[spId].dotColor}`} /> {getSportLabel(spId)}
+                  </span>
+                ))}
               </div>
-            ) : (
-              <div className="space-y-3">
-                {selectedDayWorkouts.map((w) => {
-                  const meta = SPORT_META[w.sport] || SPORT_META.fitness;
-                  const isExpanded = Boolean(expandedWorkoutIds[w.id]);
-                  const isOutdoorGps = ['hiking', 'running', 'cycling'].includes(w.sport);
+            </section>
 
-                  return (
-                    <div key={w.id} className={`rounded-3xl border p-4 shadow-xs space-y-3 ${cardCls}`}>
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="space-y-1 min-w-0">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-md border ${darkMode ? meta.badgeDark : meta.badgeBg}`}>
-                              {getSportLabel(w.sport)}
-                            </span>
-                            {(w.startTime || w.endTime) && (
-                              <span className="text-[11px] font-bold text-slate-400">
-                                {w.startTime || ''}{w.endTime ? ` ~ ${w.endTime}` : ''}
-                              </span>
-                            )}
-                          </div>
-                          <h4 className="text-base font-extrabold truncate">
-                            {w.sport === 'fitness'
-                              ? w.routineName || '헬스 트레이닝'
-                              : w.sport === 'golf' || w.sport === 'swimming'
-                              ? w.venue
-                              : w.course}
-                          </h4>
-                        </div>
+            <section className="space-y-3">
+              <div className="flex items-center justify-between px-0.5">
+                <div>
+                  <h3 className={`text-base font-extrabold ${darkMode ? 'text-white' : 'text-slate-900'}`}>{formatDateKorean(selectedDate)}</h3>
+                  <p className="text-xs text-slate-400 font-medium">{selectedDayWorkouts.length > 0 ? `총 ${selectedDayWorkouts.length}건의 운동 기록이 있습니다` : '기록된 운동이 없습니다'}</p>
+                </div>
+                <button type="button" onClick={() => handleStartNewLogForDate(selectedDate)} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs transition"><Plus className="w-4 h-4" />{t.logBtn}</button>
+              </div>
 
-                        <div className="flex items-center gap-1 shrink-0">
-                          <button type="button" onClick={() => setShareTargetWorkout(w)} aria-label="공유" className="p-1.5 rounded-lg text-slate-400 hover:text-blue-500 hover:bg-slate-500/10"><Share2 className="w-4 h-4" /></button>
-                          <button type="button" onClick={() => handleEditWorkout(w)} aria-label="수정" className="p-1.5 rounded-lg text-slate-400 hover:text-emerald-500 hover:bg-slate-500/10"><Edit3 className="w-4 h-4" /></button>
-                          <button type="button" onClick={() => handleDeleteWorkout(w.id)} aria-label="삭제" className="p-1.5 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-slate-500/10"><Trash2 className="w-4 h-4" /></button>
-                        </div>
-                      </div>
+              {selectedDayWorkouts.length === 0 ? (
+                <div className={`rounded-2xl border border-dashed p-8 text-center space-y-2 ${darkMode ? 'bg-slate-900/70 border-slate-800' : 'bg-white border-slate-200'}`}>
+                  <p className={`text-sm font-bold ${darkMode ? 'text-slate-300' : 'text-slate-600'}`}>{t.noRecordTitle}</p>
+                  <p className="text-xs text-slate-400">
+                    상단의 &apos;{t.logBtn}&apos; 버튼을 눌러 {enabledSports.map((id) => getSportLabel(id)).join(', ')} 기록을 남겨보세요.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {selectedDayWorkouts.map((workout) => {
+                    const meta = SPORT_META[workout.sport] || SPORT_META.fitness;
+                    const isExpanded = !!expandedWorkoutIds[workout.id];
+                    const holeSum = workout.sport === 'golf' ? summarizeHoleScores(workout.holeScores, workout.holePars) : null;
+                    const hikingGhost = workout.sport === 'hiking' ? getHikingGhostComparison(workout.course, workouts, workout.id, workout.date) : null;
+                    const golfGhost = workout.sport === 'golf' ? getGolfVenueGhostComparison(workout.venue, workout.golfType, workouts, workout.id, workout.date) : null;
 
-                      {w.sport === 'fitness' && (
-                        <>
-                          <div className="flex items-center gap-3 text-xs font-bold text-slate-400 flex-wrap">
-                            <span>운동 시간 <strong className={darkMode ? 'text-slate-100' : 'text-slate-800'}>{w.duration || 0}분</strong></span>
-                            <span>총 볼륨 <strong className="text-blue-500">{fmtWeight(calcFitnessTotalVolume(w), weightUnit)}</strong></span>
-                            {getFitnessBodyPartsSummary(w) && <span>부위: {getFitnessBodyPartsSummary(w)}</span>}
-                          </div>
-                          <WatchMetricsStrip watchMetrics={w.watchMetrics} sport="fitness" darkMode={darkMode} />
-                          <button
-                            type="button"
-                            onClick={() => setExpandedWorkoutIds((prev) => ({ ...prev, [w.id]: !prev[w.id] }))}
-                            className="text-[11px] font-extrabold text-blue-500 flex items-center gap-1"
-                          >
-                            {isExpanded ? <>종목 상세 접기 <ChevronUp className="w-3.5 h-3.5" /></> : <>종목 상세 보기 ({(w.exercises || []).length}종목) <ChevronDown className="w-3.5 h-3.5" /></>}
-                          </button>
-                          {isExpanded && (
-                            <div className={`rounded-2xl border p-3 space-y-2 text-xs ${subSurfaceCls}`}>
-                              {(w.exercises || []).map((ex, idx) => (
-                                <div key={idx} className="flex items-center justify-between">
-                                  <span className="font-bold"><span className="text-blue-500 mr-1">[{ex.part}]</span>{ex.name}</span>
-                                  <span className="text-slate-400 font-extrabold">
-                                    {ex.type === 'weight'
-                                      ? `${(ex.sets || []).filter((s) => s.completed).length}/${(ex.sets || []).length}세트`
-                                      : `${(ex.sets || []).reduce((a, s) => a + (Number(s.minutes) || 0), 0)}분`}
-                                  </span>
-                                </div>
-                              ))}
+                    return (
+                      <div key={workout.id} className={`rounded-2xl border p-4 shadow-xs space-y-3 ${cardCls}`}>
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="space-y-1">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className={`text-[11px] font-extrabold px-2 py-0.5 rounded-md border ${darkMode ? meta.badgeDark : meta.badgeBg}`}>{getSportLabel(workout.sport)}</span>
+                              {workout.sport === 'fitness' && <span className="text-xs font-bold text-slate-400">{workout.routineName}{getFitnessBodyPartsSummary(workout) ? ` (${getFitnessBodyPartsSummary(workout)})` : ''}</span>}
+                              {workout.sport === 'golf' && <span className="text-xs font-bold text-slate-400">{workout.golfType === 'field' ? '필드 라운드' : workout.golfType === 'screen' ? '스크린 골프' : '연습장'}</span>}
+                              {workout.sport === 'swimming' && Array.isArray(workout.strokes) && (
+                                <span className="text-xs font-bold text-cyan-500">{workout.strokes.join(' · ')}</span>
+                              )}
                             </div>
-                          )}
-                        </>
-                      )}
 
-                      {w.sport === 'golf' && (
-                        <>
-                          <div className="flex items-center gap-3 text-xs font-bold text-slate-400 flex-wrap">
-                            {w.golfType === 'range' ? (
-                              <>
-                                <span>연습 시간 <strong className={darkMode ? 'text-slate-100' : 'text-slate-800'}>{w.duration || 0}분</strong></span>
-                                <span>연습 볼 <strong className="text-emerald-500">{w.ballsCount || 0}구</strong></span>
-                              </>
-                            ) : (
-                              <>
-                                <span>스코어 <strong className="text-emerald-500 text-sm">{w.score}타</strong> ({formatScoreRelativeToPar(w.score, 72)})</span>
-                                {Array.isArray(w.companions) && w.companions.length > 0 && (
-                                  <span className="inline-flex items-center gap-1"><Users className="w-3.5 h-3.5" /> {w.companions.join(', ')}</span>
+                            {workout.sport === 'fitness' && <h4 className={`text-base font-extrabold ${darkMode ? 'text-white' : 'text-slate-900'}`}>총 {workout.duration || 0}분 · 볼륨 {fmtWeight(calcFitnessTotalVolume(workout), weightUnit)}</h4>}
+
+                            {workout.sport === 'golf' && (
+                              <div>
+                                <h4 className={`text-base font-extrabold ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+                                  {workout.venue} ·{' '}
+                                  {workout.golfType === 'field' || workout.golfType === 'screen' ? (
+                                    <>
+                                      {workout.score}타{' '}
+                                      <span className="text-xs font-extrabold text-emerald-500">
+                                        ({formatScoreRelativeToPar(workout.score, holeSum?.playedParSum || 72)})
+                                      </span>
+                                    </>
+                                  ) : (
+                                    `${workout.duration || 0}분 / ${workout.ballsCount || 0}구`
+                                  )}
+                                  {holeSum && <span className="text-xs font-bold text-slate-400 ml-1.5">· 전반 {holeSum.outSum} / 후반 {holeSum.inSum}</span>}
+                                </h4>
+                                {(workout.outCourse || workout.inCourse) && (
+                                  <p className="text-[11px] font-bold text-emerald-500 mt-0.5">
+                                    코스: {[workout.outCourse && `전반 ${workout.outCourse}`, workout.inCourse && `후반 ${workout.inCourse}`].filter(Boolean).join(' · ')}
+                                  </p>
                                 )}
-                              </>
+                              </div>
+                            )}
+
+                            {workout.sport === 'hiking' && (
+                              <h4 className={`text-base font-extrabold ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+                                {workout.course} · {fmtDist(workout.distance || 0, distUnit)} · 최고 고도 {fmtEle(getHikingPeakElevation(workout), distUnit)}
+                              </h4>
+                            )}
+
+                            {workout.sport === 'running' && (
+                              <h4 className={`text-base font-extrabold ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+                                {workout.course} · {fmtDist(workout.distance || 0, distUnit)} · 페이스 {formatPacePerKm(workout.duration || 0, workout.distance || 0, distUnit)}
+                              </h4>
+                            )}
+
+                            {workout.sport === 'cycling' && (
+                              <h4 className={`text-base font-extrabold ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+                                {workout.course} · {fmtDist(workout.distance || 0, distUnit)} · 평균 {fmtSpeed((Number(workout.distance) || 0) / Math.max(1 / 60, (Number(workout.duration) || 1) / 60), distUnit)}
+                              </h4>
+                            )}
+
+                            {workout.sport === 'swimming' && (
+                              <h4 className={`text-base font-extrabold ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+                                {workout.venue || '수영장'} · {(workout.swimDistance || 0).toLocaleString()}m ({workout.poolLength || 25}m × {workout.laps || 0}랩) · {workout.duration || 0}분
+                              </h4>
                             )}
                           </div>
-                          <WatchMetricsStrip watchMetrics={w.watchMetrics} sport="golf" darkMode={darkMode} />
-                          {Array.isArray(w.holeScores) && w.holeScores.some((v) => Number(v) > 0) && (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => setExpandedWorkoutIds((prev) => ({ ...prev, [w.id]: !prev[w.id] }))}
-                                className="text-[11px] font-extrabold text-emerald-500 flex items-center gap-1"
-                              >
-                                {isExpanded ? <>18홀 스코어카드 접기 <ChevronUp className="w-3.5 h-3.5" /></> : <>18홀 스코어카드 보기 <ChevronDown className="w-3.5 h-3.5" /></>}
-                              </button>
-                              {isExpanded && (
+
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button type="button" onClick={() => setShareTargetWorkout(workout)} className={`p-1.5 rounded-lg transition ${darkMode ? 'text-slate-400 hover:text-emerald-400 hover:bg-slate-800' : 'text-slate-400 hover:text-emerald-600 hover:bg-emerald-50'}`}><Share2 className="w-4 h-4" /></button>
+                            <button type="button" onClick={() => handleEditWorkout(workout)} className={`p-1.5 rounded-lg transition ${darkMode ? 'text-slate-400 hover:text-blue-400 hover:bg-slate-800' : 'text-slate-400 hover:text-blue-600 hover:bg-blue-50'}`}><Edit3 className="w-4 h-4" /></button>
+                            <button type="button" onClick={() => handleDeleteWorkout(workout.id)} className={`p-1.5 rounded-lg transition ${darkMode ? 'text-slate-400 hover:text-rose-400 hover:bg-slate-800' : 'text-slate-400 hover:text-rose-500 hover:bg-rose-50'}`}><Trash2 className="w-4 h-4" /></button>
+                          </div>
+                        </div>
+
+                        <WatchMetricsStrip watchMetrics={workout.watchMetrics} sport={workout.sport} darkMode={darkMode} />
+
+                        {workout.sport === 'hiking' && hikingGhost && (
+                          <div className={`rounded-xl px-3 py-2 border text-[11px] font-bold flex items-center justify-between ${darkMode ? 'bg-orange-950/30 border-orange-800/70 text-orange-200' : 'bg-orange-50/70 border-orange-200/80 text-orange-900'}`}>
+                            <span>
+                              이전 방문({formatShortDate(hikingGhost.lastDate)}) 대비{' '}
+                              {Number(workout.duration) - hikingGhost.lastDuration === 0
+                                ? '동일 소요 시간'
+                                : Number(workout.duration) < hikingGhost.lastDuration
+                                ? `${hikingGhost.lastDuration - Number(workout.duration)}분 단축`
+                                : `${Number(workout.duration) - hikingGhost.lastDuration}분 더 소요`}
+                            </span>
+                            <span className="text-orange-500">코스 최고 {hikingGhost.bestDuration}분</span>
+                          </div>
+                        )}
+
+                        {workout.sport === 'golf' && golfGhost && (
+                          <div className={`rounded-xl px-3 py-2 border text-[11px] font-bold flex items-center justify-between ${darkMode ? 'bg-emerald-950/30 border-emerald-800/70 text-emerald-200' : 'bg-emerald-50/70 border-emerald-200/80 text-emerald-900'}`}>
+                            <span>
+                              직전({formatShortDate(golfGhost.lastDate)} · {golfGhost.lastScore}타) 대비{' '}
+                              {Number(workout.score) === golfGhost.lastScore
+                                ? '동타'
+                                : Number(workout.score) < golfGhost.lastScore
+                                ? `${golfGhost.lastScore - Number(workout.score)}타 향상`
+                                : `+${Number(workout.score) - golfGhost.lastScore}타`}
+                            </span>
+                            <span className="text-emerald-500">구장 베스트 {golfGhost.bestScore}타</span>
+                          </div>
+                        )}
+
+                        {workout.sport === 'golf' && holeSum && (
+                          <div className="pt-0.5">
+                            <button
+                              type="button"
+                              onClick={() => setExpandedWorkoutIds((prev) => ({ ...prev, [workout.id]: !prev[workout.id] }))}
+                              className="inline-flex items-center gap-1 text-xs font-bold text-emerald-500 hover:text-emerald-400"
+                            >
+                              {isExpanded ? <>18홀 스코어카드 접기 <ChevronUp className="w-3.5 h-3.5" /></> : <>18홀 스코어카드 보기 (버디 {holeSum.birdieOrBetter} · 파 {holeSum.parCount}) <ChevronDown className="w-3.5 h-3.5" /></>}
+                            </button>
+                            {isExpanded && (
+                              <div className="mt-2">
                                 <FriendsStyleScorecard
-                                  holeScores={w.holeScores}
-                                  holePars={w.holePars}
-                                  outCourse={w.outCourse}
-                                  inCourse={w.inCourse}
+                                  holeScores={workout.holeScores}
+                                  holePars={workout.holePars}
+                                  outCourse={workout.outCourse || ''}
+                                  inCourse={workout.inCourse || ''}
                                   darkMode={darkMode}
                                 />
-                              )}
-                            </>
-                          )}
-                        </>
-                      )}
-
-                      {isOutdoorGps && (
-                        <>
-                          <div className="grid grid-cols-3 gap-2 text-center">
-                            <div className={`rounded-xl p-2 border ${subSurfaceCls}`}>
-                              <div className="text-[10px] text-slate-400 font-bold">이동 거리</div>
-                              <div style={{ color: meta.hexColor }} className="text-xs font-extrabold mt-0.5">{fmtDist(w.distance || 0, distUnit)}</div>
-                            </div>
-                            <div className={`rounded-xl p-2 border ${subSurfaceCls}`}>
-                              <div className="text-[10px] text-slate-400 font-bold">
-                                {w.sport === 'running' ? '평균 페이스' : w.sport === 'cycling' ? '평균 속도' : '최고 고도'}
                               </div>
-                              <div className="text-xs font-extrabold mt-0.5">
-                                {w.sport === 'running'
-                                  ? formatPacePerKm(w.duration || 0, w.distance || 0, distUnit)
-                                  : w.sport === 'cycling'
-                                  ? fmtSpeed((Number(w.distance) || 0) / Math.max(1 / 60, (Number(w.duration) || 1) / 60), distUnit)
-                                  : fmtEle(getHikingPeakElevation(w), distUnit)}
+                            )}
+                          </div>
+                        )}
+
+                        {['hiking', 'running', 'cycling'].includes(workout.sport) && (
+                          <div className="space-y-2.5">
+                            <GpsRouteMapCanvas track={workout.gpsTrack} height={150} darkMode={darkMode} forceLightMap accentColor={meta.hexColor} />
+                            <HikingElevationChart
+                              track={workout.gpsTrack}
+                              elevationGain={workout.elevationGain}
+                              darkCard={darkMode}
+                              accentColor={meta.hexColor}
+                              onOpenDetail={() => setElevationDetailTarget(workout)}
+                            />
+                          </div>
+                        )}
+
+                        <div className="flex flex-wrap items-center gap-3 text-xs text-slate-400 font-medium">
+                          {['fitness', 'hiking', 'running', 'cycling', 'swimming'].includes(workout.sport) && workout.startTime && workout.endTime && (
+                            <span className="inline-flex items-center gap-1"><Clock className="w-3.5 h-3.5" />{workout.startTime} ~ {workout.endTime} ({workout.duration}분)</span>
+                          )}
+                          {['hiking', 'running', 'cycling', 'swimming'].includes(workout.sport) && !(workout.startTime && workout.endTime) && <span className="inline-flex items-center gap-1"><Clock className="w-3.5 h-3.5" />소요 {workout.duration}분</span>}
+                          {((workout.sport === 'golf' && workout.golfType === 'field') || ['hiking', 'running', 'cycling'].includes(workout.sport)) && workout.weather && (
+                            <span className="inline-flex items-center gap-1">
+                              <Sun className="w-3.5 h-3.5 text-amber-500" />
+                              {workout.weather.timeLabel ? `[${workout.weather.timeLabel}] ` : ''}
+                              {workout.weather.condition} {workout.weather.temp}°C · 바람 {fmtWind(workout.weather.wind, distUnit)}
+                            </span>
+                          )}
+                        </div>
+
+                        {((workout.sport === 'golf' && (workout.golfType === 'field' || workout.golfType === 'screen')) || ['hiking', 'running', 'cycling'].includes(workout.sport)) && Array.isArray(workout.companions) && workout.companions.length > 0 && (
+                          <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+                            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-400"><Users className="w-3.5 h-3.5" />동반자:</span>
+                            {workout.companions.map((person, pIdx) => (
+                              <span key={pIdx} className={`text-[11px] font-bold px-2 py-0.5 rounded-full border ${darkMode ? meta.badgeDark : meta.badgeBg}`}>{person}</span>
+                            ))}
+                          </div>
+                        )}
+
+                        {workout.sport === 'fitness' && workout.exercises && (
+                          <div className="pt-1">
+                            <button type="button" onClick={() => setExpandedWorkoutIds((prev) => ({ ...prev, [workout.id]: !prev[workout.id] }))} className="inline-flex items-center gap-1 text-xs font-bold text-blue-500 hover:text-blue-400">
+                              {isExpanded ? <>세부 세트 접기 <ChevronUp className="w-3.5 h-3.5" /></> : <>세부 세트 보기 ({workout.exercises.length}종목) <ChevronDown className="w-3.5 h-3.5" /></>}
+                            </button>
+                            {isExpanded && (
+                              <div className={`mt-2.5 space-y-2 rounded-xl p-3 border ${subSurfaceCls}`}>
+                                {workout.exercises.map((ex, i) => (
+                                  <div key={i} className="text-xs">
+                                    <div className={`font-bold ${darkMode ? 'text-slate-100' : 'text-slate-800'}`}>{ex.name} <span className="text-[11px] font-medium text-slate-400">({ex.part})</span></div>
+                                    <div className="flex flex-wrap gap-1.5 mt-1">
+                                      {ex.sets.map((s, si) => (
+                                        <span key={si} className={`px-2 py-0.5 rounded border text-[11px] font-semibold ${darkMode ? 'bg-slate-900 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-600'}`}>
+                                          {ex.type === 'weight' ? `${si + 1}세트: ${fmtWeight(s.weight, weightUnit)} × ${s.reps}회` : `${s.minutes}분`}
+                                        </span>
+                                      ))}
+                                    </div>
+                                  </div>
+                                ))}
                               </div>
-                            </div>
-                            <div className={`rounded-xl p-2 border ${subSurfaceCls}`}>
-                              <div className="text-[10px] text-slate-400 font-bold">소요 시간</div>
-                              <div className="text-xs font-extrabold mt-0.5">{w.duration || 0}분</div>
-                            </div>
+                            )}
                           </div>
-                          {Array.isArray(w.companions) && w.companions.length > 0 && (
-                            <div className="text-[11px] font-bold text-slate-400 flex items-center gap-1">
-                              <Users className="w-3.5 h-3.5" /> 동반자: {w.companions.join(', ')}
-                            </div>
-                          )}
-                          <WatchMetricsStrip watchMetrics={w.watchMetrics} sport={w.sport} darkMode={darkMode} />
-                          {Array.isArray(w.gpsTrack) && w.gpsTrack.length > 1 && (
-                            <GpsRouteMapCanvas track={w.gpsTrack} height={140} darkMode={darkMode} accentColor={meta.hexColor} />
-                          )}
-                          <HikingElevationChart
-                            track={w.gpsTrack}
-                            elevationGain={w.elevationGain}
-                            darkCard={darkMode}
-                            accentColor={meta.hexColor}
-                            onOpenDetail={() => setElevationDetailTarget(w)}
-                          />
-                        </>
-                      )}
+                        )}
 
-                      {w.sport === 'swimming' && (
-                        <>
-                          <div className="flex items-center gap-3 text-xs font-bold text-slate-400 flex-wrap">
-                            <span>총 거리 <strong className="text-cyan-500">{(w.swimDistance || 0).toLocaleString()}m</strong></span>
-                            <span>{w.poolLength || 25}m × {w.laps || 0}랩</span>
-                            <span>시간 <strong className={darkMode ? 'text-slate-100' : 'text-slate-800'}>{w.duration || 0}분</strong></span>
-                          </div>
-                          <div className="text-[11px] font-bold text-cyan-500">
-                            영법: {(Array.isArray(w.strokes) && w.strokes.length > 0 ? w.strokes : ['자유수영']).join(' · ')}
-                          </div>
-                          <WatchMetricsStrip watchMetrics={w.watchMetrics} sport="swimming" darkMode={darkMode} />
-                        </>
-                      )}
-
-                      {w.memo && (
-                        <p className={`text-xs rounded-xl px-3 py-2 border ${subSurfaceCls}`}>{w.memo}</p>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
+                        {workout.memo && <p className={`text-xs rounded-xl px-3 py-2 border leading-relaxed ${darkMode ? 'text-slate-300 bg-slate-800/80 border-slate-700/80' : 'text-slate-600 bg-slate-50/90 border-slate-100'}`}>{workout.memo}</p>}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          </>
         )}
 
         {/* TAB 2: 기록하기 */}
         {activeTab === 'log' && (
           <div className="space-y-4">
-            {/* 날짜 및 종목 선택 카드 */}
-            <div className={`rounded-2xl border p-4 shadow-xs space-y-3 ${cardCls}`}>
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-extrabold">{t.workoutDate}</span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const [y, m] = selectedDate.split('-').map(Number);
-                    setLogPickerMonth({ year: y, month: m });
-                    setIsLogDatePickerOpen((prev) => !prev);
-                  }}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-extrabold transition ${subSurfaceCls} hover:border-blue-500`}
-                >
-                  <CalendarIcon className="w-3.5 h-3.5 text-blue-500" />
-                  {formatDateKorean(selectedDate)}
-                </button>
+            <div className={`rounded-2xl border p-3.5 shadow-xs space-y-3 ${cardCls}`}>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className={`text-xs font-extrabold shrink-0 ${darkMode ? 'text-slate-200' : 'text-slate-700'}`}>{t.workoutDate}</span>
+                  {enabledSports.length === 1 && (
+                    <span className={`text-[11px] font-extrabold px-2 py-0.5 rounded-md border ${darkMode ? SPORT_META[enabledSports[0]].badgeDark : SPORT_META[enabledSports[0]].badgeBg}`}>
+                      {getSportLabel(enabledSports[0])}
+                    </span>
+                  )}
+                </div>
+                <div className="relative">
+                  <button type="button" onClick={() => { const [y, m] = selectedDate.split('-').map(Number); setLogPickerMonth({ year: y, month: m }); setIsLogDatePickerOpen((prev) => !prev); }} className={`inline-flex items-center gap-2 text-xs font-extrabold border rounded-xl px-3 py-1.5 transition ${subSurfaceCls}`}>
+                    <CalendarIcon style={{ color: activeLogSportMeta.hexColor }} className="w-3.5 h-3.5" />
+                    <span>{formatDateKorean(selectedDate)}</span>
+                  </button>
+
+                  {isLogDatePickerOpen && (
+                    <div className={`absolute right-0 mt-2 w-72 rounded-2xl border shadow-xl p-3.5 z-40 ${cardCls}`}>
+                      <div className="flex items-center justify-between mb-2">
+                        <button type="button" onClick={() => setLogPickerMonth((prev) => prev.month === 1 ? { year: prev.year - 1, month: 12 } : { year: prev.year, month: prev.month - 1 })} className="p-1 rounded-lg hover:bg-slate-800/40 text-slate-400"><ChevronLeft className="w-4 h-4" /></button>
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-xs font-extrabold">{logPickerMonth.year}년 {logPickerMonth.month}월</span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const [ty, tm] = TODAY_STR.split('-').map(Number);
+                              setLogPickerMonth({ year: ty, month: tm });
+                              setSelectedDate(TODAY_STR);
+                              setIsLogDatePickerOpen(false);
+                            }}
+                            className={`text-[10px] font-extrabold px-1.5 py-0.5 rounded-md ${darkMode ? 'bg-slate-800 text-slate-300 hover:bg-slate-700' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
+                          >
+                            {t.today}
+                          </button>
+                        </div>
+                        <button type="button" onClick={() => setLogPickerMonth((prev) => prev.month === 12 ? { year: prev.year + 1, month: 1 } : { year: prev.year, month: prev.month + 1 })} className="p-1 rounded-lg hover:bg-slate-800/40 text-slate-400"><ChevronRight className="w-4 h-4" /></button>
+                      </div>
+                      <div className="grid grid-cols-7 text-center text-[10px] font-bold text-slate-400 pb-1">
+                        <span className="text-rose-400">일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span className="text-blue-400">토</span>
+                      </div>
+                      <div className="grid grid-cols-7 gap-1">
+                        {logPickerDays.map((cell, i) => {
+                          if (!cell) return <div key={`lp-${i}`} className="h-7" />;
+                          const isSel = cell.dateStr === selectedDate;
+                          return <button key={cell.dateStr} type="button" onClick={() => { setSelectedDate(cell.dateStr); setIsLogDatePickerOpen(false); }} style={isSel ? { backgroundColor: activeLogSportMeta.hexColor } : undefined} className={`h-7 rounded-lg text-[11px] font-bold transition ${isSel ? 'text-white' : darkMode ? 'hover:bg-slate-800 text-slate-300' : 'hover:bg-slate-100 text-slate-700'}`}>{cell.day}</button>;
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
               </div>
 
-              {isLogDatePickerOpen && (
-                <div className={`rounded-2xl border p-3 space-y-2 ${subSurfaceCls}`}>
-                  <div className="flex items-center justify-between">
-                    <button
-                      type="button"
-                      onClick={() => setLogPickerMonth((p) => (p.month === 1 ? { year: p.year - 1, month: 12 } : { year: p.year, month: p.month - 1 }))}
-                      className="p-1 text-slate-400"
-                    >
-                      <ChevronLeft className="w-4 h-4" />
-                    </button>
-                    <span className="text-xs font-extrabold">{logPickerMonth.year}년 {logPickerMonth.month}월</span>
-                    <button
-                      type="button"
-                      onClick={() => setLogPickerMonth((p) => (p.month === 12 ? { year: p.year + 1, month: 1 } : { year: p.year, month: p.month + 1 }))}
-                      className="p-1 text-slate-400"
-                    >
-                      <ChevronRight className="w-4 h-4" />
-                    </button>
-                  </div>
-                  <div className="grid grid-cols-7 gap-1 text-center">
-                    {logPickerDays.map((c, idx) =>
-                      c ? (
-                        <button
-                          key={c.dateStr}
-                          type="button"
-                          onClick={() => {
-                            setSelectedDate(c.dateStr);
-                            setIsLogDatePickerOpen(false);
-                          }}
-                          className={`py-1.5 rounded-lg text-[11px] font-extrabold ${
-                            c.dateStr === selectedDate ? 'bg-blue-600 text-white' : 'hover:bg-slate-500/15'
-                          }`}
-                        >
-                          {c.day}
-                        </button>
-                      ) : (
-                        <span key={`lp-${idx}`} />
-                      )
-                    )}
-                  </div>
-                </div>
-              )}
-
-              {!editingWorkoutId && enabledSports.length > 1 && (
-                <div className="grid grid-cols-3 gap-2">
-                  {enabledSports.map((spId) => {
-                    const meta = SPORT_META[spId];
-                    const active = logSport === spId;
+              {enabledSports.length > 1 && (
+                <div className={`grid gap-2 ${enabledSports.length <= 3 ? `grid-cols-${enabledSports.length}` : 'grid-cols-3'}`}>
+                  {enabledSports.map((sp) => {
+                    const m = SPORT_META[sp];
+                    const active = logSport === sp;
                     return (
                       <button
-                        key={spId}
+                        key={sp}
                         type="button"
-                        onClick={() => handleSelectSportTab(spId)}
-                        className={`py-2.5 px-2 rounded-xl border text-xs font-extrabold flex items-center justify-center gap-1.5 transition ${
-                          active ? meta.activeBg : subSurfaceCls
-                        }`}
+                        onClick={() => {
+                          if (sp === logSport) return;
+                          attemptLeaveEditMode(() => {
+                            if (editingWorkoutId) {
+                              setEditingWorkoutId(null);
+                              editSnapshotRef.current = null;
+                            }
+                            handleSelectSportTab(sp);
+                          });
+                        }}
+                        className={`py-2.5 rounded-xl border text-xs font-extrabold flex items-center justify-center gap-1.5 transition ${active ? m.activeBg : darkMode ? 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'}`}
                       >
-                        {renderSportIcon(spId, 'w-3.5 h-3.5')}
-                        <span>{getSportLabel(spId)}</span>
+                        {renderSportIcon(sp, 'w-3.5 h-3.5')}
+                        {getSportLabel(sp)}
                       </button>
                     );
                   })}
@@ -10040,6 +10163,10 @@ export default function App() {
         const isPM = rawH >= 12;
         const h12 = rawH % 12 === 0 ? 12 : rawH % 12;
         const minuteVal = Number.isNaN(rawM) ? 0 : rawM;
+        const pickerAccent = getActiveTimePickerAccent(timePickerTarget, logSport);
+
+        const hour12List = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+        const minuteList = Array.from({ length: 60 }, (_, idx) => idx);
 
         const updateParts = (nextIsPM, nextH12, nextMin) => {
           const base24 = nextH12 === 12 ? (nextIsPM ? 12 : 0) : nextIsPM ? nextH12 + 12 : nextH12;
@@ -10059,7 +10186,7 @@ export default function App() {
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <div className="text-[11px] font-bold text-slate-400">{timePickerTarget.label}</div>
-                  <div className="text-xl font-extrabold text-blue-500 tracking-tight mt-0.5 tabular-nums">
+                  <div style={{ color: pickerAccent }} className="text-xl font-extrabold tracking-tight mt-0.5 tabular-nums">
                     {formatHHMMKorean(curHHMM)} <span className="text-xs font-bold text-slate-400">({curHHMM})</span>
                   </div>
                 </div>
@@ -10067,99 +10194,57 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => applyTimePickerSelection(getCurrentHHMM())}
-                    className={`px-3 py-2 rounded-xl border text-xs font-extrabold ${subSurfaceCls} hover:border-blue-500`}
+                    className={`px-3 py-2 rounded-xl border text-xs font-extrabold ${subSurfaceCls}`}
                   >
                     현재 시각
                   </button>
                   <button
                     type="button"
                     onClick={() => setTimePickerTarget(null)}
-                    className="px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-extrabold shadow-xs"
+                    style={{ backgroundColor: pickerAccent }}
+                    className="px-4 py-2 rounded-xl text-white text-xs font-extrabold shadow-xs"
                   >
                     완료
                   </button>
                 </div>
               </div>
 
-              <div className={`grid grid-cols-2 p-1 rounded-xl border ${subSurfaceCls}`}>
-                {[
-                  { label: '오전', pm: false },
-                  { label: '오후', pm: true },
-                ].map((opt) => (
-                  <button
-                    key={opt.label}
-                    type="button"
-                    onClick={() => updateParts(opt.pm, h12, minuteVal)}
-                    className={`py-2 rounded-lg text-xs font-extrabold transition ${
-                      isPM === opt.pm ? 'bg-blue-600 text-white' : 'text-slate-400'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div className={`rounded-2xl border p-3 flex flex-col items-center justify-between gap-2 ${subSurfaceCls}`}>
-                  <span className="text-[11px] font-bold text-slate-400">시 (HOUR)</span>
-                  <div className="flex items-center gap-3">
-                    <button
-                      type="button"
-                      onClick={() => updateParts(isPM, h12 === 1 ? 12 : h12 - 1, minuteVal)}
-                      className={`w-9 h-9 rounded-xl border text-base font-extrabold flex items-center justify-center ${cardCls}`}
-                    >
-                      -
-                    </button>
-                    <span className="text-xl font-extrabold tabular-nums w-12 text-center">{h12}시</span>
-                    <button
-                      type="button"
-                      onClick={() => updateParts(isPM, h12 === 12 ? 1 : h12 + 1, minuteVal)}
-                      className={`w-9 h-9 rounded-xl border text-base font-extrabold flex items-center justify-center ${cardCls}`}
-                    >
-                      +
-                    </button>
-                  </div>
+              <div className="grid grid-cols-3 gap-2">
+                <div className={`rounded-2xl border p-2 ${subSurfaceCls}`}>
+                  <div className="text-[10px] font-bold text-slate-400 text-center pb-1">구분</div>
+                  <VerticalWheelColumn
+                    items={['AM', 'PM']}
+                    selectedValue={isPM ? 'PM' : 'AM'}
+                    onSelect={(val) => updateParts(val === 'PM', h12, minuteVal)}
+                    accentHex={pickerAccent}
+                    formatItem={(v) => (v === 'AM' ? '오전' : '오후')}
+                    darkMode={darkMode}
+                  />
                 </div>
 
-                <div className={`rounded-2xl border p-3 flex flex-col items-center justify-between gap-2 ${subSurfaceCls}`}>
-                  <span className="text-[11px] font-bold text-slate-400">분 (MINUTE)</span>
-                  <div className="flex items-center gap-3">
-                    <button
-                      type="button"
-                      onClick={() => applyTimePickerSelection(addMinutesToHHMM(curHHMM, -1))}
-                      className={`w-9 h-9 rounded-xl border text-base font-extrabold flex items-center justify-center ${cardCls}`}
-                    >
-                      -
-                    </button>
-                    <span className="text-xl font-extrabold tabular-nums w-12 text-center">{String(minuteVal).padStart(2, '0')}분</span>
-                    <button
-                      type="button"
-                      onClick={() => applyTimePickerSelection(addMinutesToHHMM(curHHMM, 1))}
-                      className={`w-9 h-9 rounded-xl border text-base font-extrabold flex items-center justify-center ${cardCls}`}
-                    >
-                      +
-                    </button>
-                  </div>
+                <div className={`rounded-2xl border p-2 ${subSurfaceCls}`}>
+                  <div className="text-[10px] font-bold text-slate-400 text-center pb-1">시</div>
+                  <VerticalWheelColumn
+                    items={hour12List}
+                    selectedValue={h12}
+                    onSelect={(val) => updateParts(isPM, val, minuteVal)}
+                    accentHex={pickerAccent}
+                    formatItem={(v) => `${String(v).padStart(2, '0')}시`}
+                    darkMode={darkMode}
+                  />
                 </div>
-              </div>
 
-              <div className="grid grid-cols-4 gap-1.5">
-                {[0, 15, 30, 45].map((mn) => (
-                  <button
-                    key={mn}
-                    type="button"
-                    onClick={() => updateParts(isPM, h12, mn)}
-                    className={`py-1.5 rounded-xl border text-xs font-extrabold tabular-nums transition ${
-                      minuteVal === mn
-                        ? 'bg-blue-600 text-white border-blue-600'
-                        : darkMode
-                        ? 'bg-slate-800 border-slate-700 text-slate-300'
-                        : 'bg-slate-50 border-slate-200 text-slate-700'
-                    }`}
-                  >
-                    {String(mn).padStart(2, '0')}분
-                  </button>
-                ))}
+                <div className={`rounded-2xl border p-2 ${subSurfaceCls}`}>
+                  <div className="text-[10px] font-bold text-slate-400 text-center pb-1">분</div>
+                  <VerticalWheelColumn
+                    items={minuteList}
+                    selectedValue={minuteVal}
+                    onSelect={(val) => updateParts(isPM, h12, val)}
+                    accentHex={pickerAccent}
+                    formatItem={(v) => `${String(v).padStart(2, '0')}분`}
+                    darkMode={darkMode}
+                  />
+                </div>
               </div>
             </div>
           </div>
