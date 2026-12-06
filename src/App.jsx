@@ -1918,39 +1918,65 @@ export default function FitLogV2() {
 
   // 9. 계정 관리 (로그인 / 회원가입 / 로그아웃 / 회원 탈퇴)
   const handleEmailAuthSubmit = async (e) => {
-    e.preventDefault();
+    if (e && typeof e.preventDefault === 'function') {
+      e.preventDefault();
+    }
+    if (authLoading) return;
     if (!auth) {
       showToast('클라우드 인증 설정이 연결되지 않은 로컬 모드입니다.');
+      return;
+    }
+    const emailVal = authEmail.trim();
+    const passVal = authPassword;
+    if (!emailVal || !passVal) {
+      showToast('이메일과 비밀번호를 모두 입력해 주세요.');
       return;
     }
     setAuthLoading(true);
     try {
       if (authMode === 'signup') {
-        const cred = await createUserWithEmailAndPassword(auth, authEmail.trim(), authPassword);
+        const cred = await createUserWithEmailAndPassword(auth, emailVal, passVal);
         if (authName.trim()) {
           await updateProfile(cred.user, { displayName: authName.trim() });
         }
         showToast('회원가입 및 클라우드 동기화가 완료되었습니다!');
       } else {
-        await signInWithEmailAndPassword(auth, authEmail.trim(), authPassword);
+        await signInWithEmailAndPassword(auth, emailVal, passVal);
         showToast('로그인되었습니다!');
       }
       setShowAuthModal(false);
       setAuthPassword('');
     } catch (err) {
-      showToast(err?.message || '인증 처리 중 오류가 발생했습니다.');
+      const code = err?.code || '';
+      if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
+        showToast('이메일 또는 비밀번호가 올바르지 않습니다.');
+      } else if (code === 'auth/email-already-in-use') {
+        showToast('이미 가입된 이메일 주소입니다. 로그인 모드로 전환해 주세요.');
+      } else if (code === 'auth/weak-password') {
+        showToast('비밀번호는 6자리 이상으로 입력해 주세요.');
+      } else {
+        showToast(err?.message || '인증 처리 중 오류가 발생했습니다.');
+      }
     } finally {
       setAuthLoading(false);
     }
   };
 
   const handleLogout = async () => {
-    if (!auth) return;
+    if (!auth) {
+      setFirebaseUser(null);
+      showToast('로그아웃되었습니다.');
+      return;
+    }
     try {
       await signOut(auth);
-      await signInAnonymously(auth);
+      setFirebaseUser(null);
       showToast('로그아웃되었습니다.');
-    } catch {}
+      signInAnonymously(auth).catch(() => {});
+    } catch {
+      setFirebaseUser(null);
+      showToast('로그아웃되었습니다.');
+    }
   };
 
   const handleWithdrawAccount = async () => {
@@ -3538,7 +3564,12 @@ export default function FitLogV2() {
 
       {/* 이메일 로그인 / 회원가입 모달 */}
       {showAuthModal && (
-        <div className="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4">
+        <div
+          className="fixed inset-0 z-[70] bg-black/65 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowAuthModal(false);
+          }}
+        >
           <div className="w-full max-w-sm rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 space-y-4 shadow-2xl">
             <div className="flex items-center justify-between">
               <h3 className="text-base font-black">{authMode === 'login' ? '클라우드 로그인' : '새 계정 회원가입'}</h3>
@@ -3589,8 +3620,9 @@ export default function FitLogV2() {
 
               <button
                 type="submit"
+                onClick={handleEmailAuthSubmit}
                 disabled={authLoading}
-                className="w-full py-3 rounded-2xl bg-blue-600 text-white text-xs font-black flex items-center justify-center gap-2"
+                className="w-full py-3.5 rounded-2xl bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white text-xs font-black flex items-center justify-center gap-2 cursor-pointer transition"
               >
                 {authLoading && <Loader2 className="w-4 h-4 animate-spin" />}
                 {authMode === 'login' ? '로그인하기' : '회원가입 완료'}
@@ -3600,7 +3632,7 @@ export default function FitLogV2() {
             <button
               type="button"
               onClick={() => setAuthMode((m) => (m === 'login' ? 'signup' : 'login'))}
-              className="w-full text-center text-xs font-bold text-blue-600 dark:text-blue-400"
+              className="w-full py-1 text-center text-xs font-bold text-blue-600 dark:text-blue-400"
             >
               {authMode === 'login' ? '계정이 없으신가요? 회원가입' : '이미 계정이 있으신가요? 로그인'}
             </button>
