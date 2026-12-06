@@ -1326,45 +1326,79 @@ export default function FitLogV2() {
 
   useEffect(() => {
     if (!db || !firebaseUser) return;
-    const colRef = collection(db, 'artifacts', appId, 'users', firebaseUser.uid, 'workoutLogs');
+    const candidateAppIds = Array.from(
+      new Set([appId, 'fitlog-all-in-one', 'fitlog-v2', 'fitlog', 'default-app-id'])
+    );
+    const colRefs = [
+      ...candidateAppIds.map((aid) => collection(db, 'artifacts', aid, 'users', firebaseUser.uid, 'workoutLogs')),
+      collection(db, 'users', firebaseUser.uid, 'workoutLogs')
+    ];
+
+    const recordsByPath = new Map();
     let migratedLocal = false;
 
-    const unsub = onSnapshot(
-      colRef,
-      async (snap) => {
-        const remoteLogs = [];
-        snap.forEach((docSnap) => {
-          remoteLogs.push({ id: docSnap.id, ...docSnap.data() });
+    const rebuildMergedLogs = async () => {
+      const mergedMap = new Map();
+      recordsByPath.forEach((docList) => {
+        docList.forEach((item) => {
+          const dedupKey = `${item.type || ''}_${item.date || ''}_${item.createdAt || item.id}`;
+          if (!mergedMap.has(dedupKey)) {
+            mergedMap.set(dedupKey, item);
+          }
         });
+      });
 
-        // 게스트 상태에서 저장해 둔 로컬 전용 기록이 있다면 로그인 계정에 자동 병합
-        if (!migratedLocal && !firebaseUser.isAnonymous) {
-          migratedLocal = true;
-          try {
-            const rawLocal = localStorage.getItem('fitlog_workout_logs_v2');
-            const parsedLocal = rawLocal ? JSON.parse(rawLocal) : [];
-            const localOnly = Array.isArray(parsedLocal)
-              ? parsedLocal.filter((item) => String(item?.id || '').startsWith('local_'))
-              : [];
-            if (localOnly.length > 0) {
-              const batch = writeBatch(db);
-              localOnly.forEach((item) => {
-                const { id: _omitId, ...payload } = item;
-                const newDocRef = doc(colRef);
-                batch.set(newDocRef, payload);
-              });
-              await batch.commit();
-              return;
-            }
-          } catch {}
-        }
+      const allRemote = Array.from(mergedMap.values());
 
-        remoteLogs.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-        setLogs(remoteLogs);
-      },
-      (err) => console.warn('Firestore snapshot error:', err)
+      // 게스트 상태에서 저장해 둔 로컬 전용 기록이 있다면 로그인 계정에 자동 병합
+      if (!migratedLocal && !firebaseUser.isAnonymous) {
+        migratedLocal = true;
+        try {
+          const rawLocal = localStorage.getItem('fitlog_workout_logs_v2');
+          const parsedLocal = rawLocal ? JSON.parse(rawLocal) : [];
+          const localOnly = Array.isArray(parsedLocal)
+            ? parsedLocal.filter((item) => String(item?.id || '').startsWith('local_'))
+            : [];
+          if (localOnly.length > 0) {
+            const primaryCol = collection(db, 'artifacts', appId, 'users', firebaseUser.uid, 'workoutLogs');
+            const batch = writeBatch(db);
+            localOnly.forEach((item) => {
+              const { id: _omitId, _docPath: _omitPath, ...payload } = item;
+              const newDocRef = doc(primaryCol);
+              batch.set(newDocRef, payload);
+            });
+            await batch.commit();
+            return;
+          }
+        } catch {}
+      }
+
+      allRemote.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      setLogs(allRemote);
+    };
+
+    const unsubs = colRefs.map((cRef) =>
+      onSnapshot(
+        cRef,
+        (snap) => {
+          const list = [];
+          snap.forEach((docSnap) => {
+            list.push({ id: docSnap.id, _docPath: docSnap.ref.path, ...docSnap.data() });
+          });
+          recordsByPath.set(cRef.path, list);
+          rebuildMergedLogs();
+        },
+        (err) => console.warn('Firestore multi-path snapshot notice:', err?.code || err)
+      )
     );
-    return () => unsub();
+
+    return () => {
+      unsubs.forEach((u) => {
+        try {
+          u();
+        } catch {}
+      });
+    };
   }, [firebaseUser]);
 
   // 4. 명언 & 기상청/오픈 날씨
@@ -1970,12 +2004,25 @@ export default function FitLogV2() {
   };
 
   // 8. 기록 삭제 (단건 / 종목별 / 전체)
+  const deleteLogDocSafe = async (batchOrNull, item) => {
+    if (!db || !firebaseUser || String(item?.id || '').startsWith('local_')) return;
+    const ref = item?._docPath
+      ? doc(db, item._docPath)
+      : doc(db, 'artifacts', appId, 'users', firebaseUser.uid, 'workoutLogs', item.id);
+    if (batchOrNull) {
+      batchOrNull.delete(ref);
+    } else {
+      await deleteDoc(ref);
+    }
+  };
+
   const handleDeleteSingleLog = async (logId) => {
+    const target = logs.find((item) => item.id === logId);
     setLogs((prev) => prev.filter((item) => item.id !== logId));
     showToast('기록이 삭제되었습니다.');
-    if (db && firebaseUser && !String(logId).startsWith('local_')) {
+    if (target) {
       try {
-        await deleteDoc(doc(db, 'artifacts', appId, 'users', firebaseUser.uid, 'workoutLogs', logId));
+        await deleteLogDocSafe(null, target);
       } catch {}
     }
   };
@@ -1989,11 +2036,9 @@ export default function FitLogV2() {
     if (db && firebaseUser && targets.length > 0) {
       try {
         const batch = writeBatch(db);
-        targets.forEach((item) => {
-          if (!String(item.id).startsWith('local_')) {
-            batch.delete(doc(db, 'artifacts', appId, 'users', firebaseUser.uid, 'workoutLogs', item.id));
-          }
-        });
+        for (const item of targets) {
+          await deleteLogDocSafe(batch, item);
+        }
         await batch.commit();
       } catch {}
     }
@@ -2008,11 +2053,9 @@ export default function FitLogV2() {
     if (db && firebaseUser && snapshotLogs.length > 0) {
       try {
         const batch = writeBatch(db);
-        snapshotLogs.forEach((item) => {
-          if (!String(item.id).startsWith('local_')) {
-            batch.delete(doc(db, 'artifacts', appId, 'users', firebaseUser.uid, 'workoutLogs', item.id));
-          }
-        });
+        for (const item of snapshotLogs) {
+          await deleteLogDocSafe(batch, item);
+        }
         await batch.commit();
       } catch {}
     }
@@ -2124,11 +2167,9 @@ export default function FitLogV2() {
       if (db && snapshotLogs.length > 0) {
         try {
           const batch = writeBatch(db);
-          snapshotLogs.forEach((item) => {
-            if (!String(item.id).startsWith('local_')) {
-              batch.delete(doc(db, 'artifacts', appId, 'users', uid, 'workoutLogs', item.id));
-            }
-          });
+          for (const item of snapshotLogs) {
+            await deleteLogDocSafe(batch, item);
+          }
           await batch.commit();
         } catch {}
       }
