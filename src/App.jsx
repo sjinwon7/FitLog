@@ -7775,8 +7775,8 @@ export default function App() {
                       ))}
                     </div>
 
-                    <div className={`grid grid-cols-2 gap-2 pt-2 border-t ${darkMode ? 'border-slate-800' : 'border-slate-100'}`}>
-                      <div>
+                    <div className={`grid grid-cols-2 gap-2.5 pt-2 border-t ${darkMode ? 'border-slate-800' : 'border-slate-100'}`}>
+                      <div className="min-w-0">
                         <label className="block text-[10px] font-bold text-slate-400 mb-1">시작 시간</label>
                         <input
                           type="time"
@@ -7792,10 +7792,10 @@ export default function App() {
                               setEditFitnessEndTime(addMinutesToHHMM(nextStart, durNum));
                             }
                           }}
-                          className={`w-full rounded-xl border px-2.5 py-1.5 text-xs font-extrabold ${inputCls}`}
+                          className={`w-full min-w-0 max-w-full box-border rounded-xl border px-2 py-1.5 text-xs font-extrabold ${inputCls}`}
                         />
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <label className="block text-[10px] font-bold text-slate-400 mb-1">종료 시간</label>
                         <input
                           type="time"
@@ -7808,7 +7808,7 @@ export default function App() {
                               if (diff) setEditFitnessDuration(String(diff));
                             }
                           }}
-                          className={`w-full rounded-xl border px-2.5 py-1.5 text-xs font-extrabold ${inputCls}`}
+                          className={`w-full min-w-0 max-w-full box-border rounded-xl border px-2 py-1.5 text-xs font-extrabold ${inputCls}`}
                         />
                       </div>
                     </div>
@@ -8785,8 +8785,8 @@ export default function App() {
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-2 gap-2">
-                        <div>
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <div className="min-w-0">
                           <label className="block text-[10px] font-bold text-slate-400 mb-1">시작 시간</label>
                           <input
                             type="time"
@@ -8802,10 +8802,10 @@ export default function App() {
                                 setOutdoorEndTimeInput(addMinutesToHHMM(nextStart, durNum));
                               }
                             }}
-                            className={`w-full rounded-xl border px-2.5 py-1.5 text-xs font-extrabold ${inputCls}`}
+                            className={`w-full min-w-0 max-w-full box-border rounded-xl border px-2 py-1.5 text-xs font-extrabold ${inputCls}`}
                           />
                         </div>
-                        <div>
+                        <div className="min-w-0">
                           <label className="block text-[10px] font-bold text-slate-400 mb-1">종료 시간</label>
                           <input
                             type="time"
@@ -8818,7 +8818,7 @@ export default function App() {
                                 if (diff) setHikingDuration(String(diff));
                               }
                             }}
-                            className={`w-full rounded-xl border px-2.5 py-1.5 text-xs font-extrabold ${inputCls}`}
+                            className={`w-full min-w-0 max-w-full box-border rounded-xl border px-2 py-1.5 text-xs font-extrabold ${inputCls}`}
                           />
                         </div>
                       </div>
@@ -9077,8 +9077,8 @@ export default function App() {
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-2">
-                      <div>
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <div className="min-w-0">
                         <label className="block text-[10px] font-bold text-slate-400 mb-1">시작 시간</label>
                         <input
                           type="time"
@@ -9094,10 +9094,10 @@ export default function App() {
                               setSwimEndTimeInput(addMinutesToHHMM(nextStart, durNum));
                             }
                           }}
-                          className={`w-full rounded-xl border px-2.5 py-1.5 text-xs font-extrabold ${inputCls}`}
+                          className={`w-full min-w-0 max-w-full box-border rounded-xl border px-2 py-1.5 text-xs font-extrabold ${inputCls}`}
                         />
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <label className="block text-[10px] font-bold text-slate-400 mb-1">종료 시간</label>
                         <input
                           type="time"
@@ -9110,7 +9110,7 @@ export default function App() {
                               if (diff) setSwimDuration(String(diff));
                             }
                           }}
-                          className={`w-full rounded-xl border px-2.5 py-1.5 text-xs font-extrabold ${inputCls}`}
+                          className={`w-full min-w-0 max-w-full box-border rounded-xl border px-2 py-1.5 text-xs font-extrabold ${inputCls}`}
                         />
                       </div>
                     </div>
