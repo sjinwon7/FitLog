@@ -1896,20 +1896,24 @@ function InteractiveMapViewport({
         const p0 = points[i - 1];
         const p1 = points[i];
         const segDistKm = haversineKm(p0, p1);
+        const gapMs = typeof p0.ts === 'number' && typeof p1.ts === 'number' ? p1.ts - p0.ts : 0;
+        const isGapSegment = gapMs > 120000 && segDistKm > 0.03;
         const dEle = typeof p0.ele === 'number' && typeof p1.ele === 'number' ? p1.ele - p0.ele : 0;
         const slopePct = segDistKm > 0.004 ? (dEle / (segDistKm * 1000)) * 100 : 0;
 
-        let strokeColor = '#10B981';
-        if (slopePct >= 8) strokeColor = '#EF4444';
-        else if (slopePct >= 2.5) strokeColor = '#F97316';
-        else if (slopePct <= -3) strokeColor = '#3B82F6';
+        let strokeColor = isGapSegment ? '#64748B' : '#10B981';
+        if (!isGapSegment) {
+          if (slopePct >= 8) strokeColor = '#EF4444';
+          else if (slopePct >= 2.5) strokeColor = '#F97316';
+          else if (slopePct <= -3) strokeColor = '#3B82F6';
+        }
 
         const segPoly = new kakao.maps.Polyline({
           path: [new kakao.maps.LatLng(p0.lat, p0.lng), new kakao.maps.LatLng(p1.lat, p1.lng)],
-          strokeWeight: isFullscreen ? 5.2 : 4.5,
+          strokeWeight: isFullscreen ? (isGapSegment ? 3.8 : 5.2) : (isGapSegment ? 3.2 : 4.5),
           strokeColor,
-          strokeOpacity: 1,
-          strokeStyle: 'solid',
+          strokeOpacity: isGapSegment ? 0.78 : 1,
+          strokeStyle: isGapSegment ? 'shortdash' : 'solid',
         });
         segPoly.setMap(map);
         created.push(segPoly);
@@ -2647,10 +2651,13 @@ function buildHikingSeries(track, elevationGain = 150, duration = 60, distance =
       slopePct = dd > 0.005 ? Math.round(((next.ele - pt.ele) / (dd * 1000)) * 100) : 0;
     } else {
       const prev = series[i - 1];
-      const dtH = Math.max(1 / 60, (pt.elapsedMin - prev.elapsedMin) / 60);
+      const dtMin = Math.max(0, pt.elapsedMin - prev.elapsedMin);
+      const dtH = Math.max(1 / 60, dtMin / 60);
       const dd = Math.max(0, pt.cumDist - prev.cumDist);
+      const isGap = hasValidTs && dtMin > 2.0 && dd > 0.03;
       speedKmh = Number(Math.min(45, dd / dtH).toFixed(1));
       slopePct = dd > 0.005 ? Math.round(((pt.ele - prev.ele) / (dd * 1000)) * 100) : 0;
+      return { ...pt, speedKmh, slopePct, bpm, cumSteps, isGap };
     }
 
     let bpm = fallbackAvgHr;
@@ -4340,18 +4347,16 @@ export default function App() {
       }
     };
     syncGpsClock();
-    const handleGpsVis = () => {
-      if (document.visibilityState === 'visible') syncGpsClock();
-    };
-    document.addEventListener('visibilitychange', handleGpsVis);
-    const secTimer = setInterval(syncGpsClock, 1000);
 
     const appendTrackPoint = (newPt) => {
       setCurrentUserGeoPos(newPt);
       setGpsTrack((prev) => {
         if (prev.length === 0) return [newPt];
         const last = prev[prev.length - 1];
-        if (haversineKm(last, newPt) < 0.003) return prev;
+        const movedKm = haversineKm(last, newPt);
+        const timeDeltaMs = (newPt.ts || Date.now()) - (last.ts || 0);
+        if (movedKm < 0.003 && timeDeltaMs < 15000) return prev;
+        if (movedKm < 0.002) return prev;
         const next = [...prev, newPt];
         let totalKm = 0;
         let totalGain = 0;
@@ -4370,10 +4375,37 @@ export default function App() {
       });
     };
 
+    const snapCurrentPositionNow = () => {
+      if (!navigator.geolocation) return;
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          appendTrackPoint({
+            lat: pos.coords.latitude,
+            lng: pos.coords.longitude,
+            ele: typeof pos.coords.altitude === 'number' ? Math.round(pos.coords.altitude) : 100,
+            ts: Date.now(),
+          });
+        },
+        () => {},
+        { enableHighAccuracy: true, maximumAge: 0, timeout: 8000 }
+      );
+    };
+
+    const handleGpsVis = () => {
+      if (document.visibilityState === 'visible') {
+        syncGpsClock();
+        snapCurrentPositionNow();
+      }
+    };
+    document.addEventListener('visibilitychange', handleGpsVis);
+    const secTimer = setInterval(syncGpsClock, 1000);
+
     let cancelled = false;
     let nativeCleanup = null;
 
     const setupTrackingSource = async () => {
+      snapCurrentPositionNow();
+
       nativeCleanup = await startNativeBackgroundGpsWatch(
         (pt) => {
           if (!cancelled) appendTrackPoint(pt);
@@ -4388,18 +4420,24 @@ export default function App() {
         return;
       }
 
-      if (!nativeCleanup && navigator.geolocation) {
-        setGpsStatusText('실제 GPS 위성 신호 수신 중...');
+      if (navigator.geolocation) {
+        if (!nativeCleanup) {
+          setGpsStatusText('실제 GPS 위성 신호 수신 중...');
+        }
         geoWatchIdRef.current = navigator.geolocation.watchPosition(
           (pos) => {
             appendTrackPoint({
               lat: pos.coords.latitude,
               lng: pos.coords.longitude,
-              ele: pos.coords.altitude ? Math.round(pos.coords.altitude) : 100,
+              ele: typeof pos.coords.altitude === 'number' ? Math.round(pos.coords.altitude) : 100,
               ts: Date.now(),
             });
           },
-          () => setGpsStatusText('위치 권한을 허용해 주시면 경로가 자동 기록됩니다.'),
+          () => {
+            if (!nativeCleanup) {
+              setGpsStatusText('위치 권한을 허용해 주시면 경로가 자동 기록됩니다.');
+            }
+          },
           { enableHighAccuracy: true, maximumAge: 2000, timeout: 10000 }
         );
       }
