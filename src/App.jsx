@@ -416,7 +416,7 @@ async function fetchWatchMetricsForSession({ sport, dateStr, startTime, duration
   try {
     const needHeartRate = ['fitness', 'hiking', 'running', 'cycling', 'swimming'].includes(sport);
     const needSteps = ['hiking', 'golf', 'running'].includes(sport);
-    const needCalories = ['fitness', 'golf', 'cycling', 'swimming'].includes(sport);
+    const needCalories = ['fitness', 'golf', 'hiking', 'running', 'cycling', 'swimming'].includes(sport);
 
     const [hrRaw, stepsRaw, calRaw] = await Promise.all([
       needHeartRate ? readSamples('heartRate') : Promise.resolve([]),
@@ -464,7 +464,7 @@ async function fetchWatchMetricsForSession({ sport, dateStr, startTime, duration
     const hasAnyMetric =
       (avgHr !== null && avgHr > 0) ||
       (maxHr !== null && maxHr > 0) ||
-      totalSteps > 0 ||
+      (needSteps && totalSteps > 0) ||
       totalCalories > 0;
 
     if (!hasAnyMetric) return null;
@@ -474,10 +474,10 @@ async function fetchWatchMetricsForSession({ sport, dateStr, startTime, duration
       source: 'Smart Watch',
       ...(avgHr ? { avgHr } : {}),
       ...(maxHr ? { maxHr } : {}),
-      ...(totalSteps > 0 ? { steps: totalSteps } : {}),
+      ...(needSteps && totalSteps > 0 ? { steps: totalSteps } : {}),
       ...(totalCalories > 0 ? { calories: totalCalories } : {}),
       ...(isGpsOutdoor && hrSeries.length > 0 ? { hrSeries: hrSeries.slice(0, 360) } : {}),
-      ...(isGpsOutdoor && stepTimeline.length > 0 ? { stepTimeline: stepTimeline.slice(0, 240) } : {}),
+      ...(isGpsOutdoor && needSteps && stepTimeline.length > 0 ? { stepTimeline: stepTimeline.slice(0, 240) } : {}),
     };
   } catch {
     return null;
@@ -1461,15 +1461,17 @@ function latLngToPixelInTile(lat, lng, zoom) {
   };
 }
 
-// 스마트 워치 건강 배지 렌더링 컴포넌트 (워치 데이터가 존재할 때만 자동 노출)
+// 스마트 워치 건강 배지 렌더링 컴포넌트 (사이클은 걸음 수 제외, 전 종목 소모 칼로리 포함)
 function WatchMetricsStrip({ watchMetrics, sport, darkMode = false, onDarkCard = false }) {
   if (!watchMetrics) return null;
   const { avgHr, maxHr, steps, calories } = watchMetrics;
-  const hasFitness = (sport === 'fitness' || sport === 'swimming') && (avgHr || maxHr || calories);
-  const hasHiking = (sport === 'hiking' || sport === 'running') && (avgHr || maxHr || steps);
-  const hasCycling = sport === 'cycling' && (avgHr || maxHr || calories);
-  const hasGolf = sport === 'golf' && (steps || calories);
-  if (!hasFitness && !hasHiking && !hasCycling && !hasGolf) return null;
+  const includeSteps = sport !== 'cycling';
+  const showSteps = includeSteps && typeof steps === 'number' && steps > 0;
+  const showCalories = typeof calories === 'number' && calories > 0;
+  const showAvgHr = typeof avgHr === 'number' && avgHr > 0;
+  const showMaxHr = typeof maxHr === 'number' && maxHr > 0;
+
+  if (!showAvgHr && !showMaxHr && !showSteps && !showCalories) return null;
 
   const containerCls = onDarkCard
     ? 'bg-white/10 border-white/15 text-slate-100'
@@ -1484,49 +1486,21 @@ function WatchMetricsStrip({ watchMetrics, sport, darkMode = false, onDarkCard =
         스마트 워치
       </span>
       <div className="flex items-center gap-3 flex-wrap">
-        {(hasFitness || hasCycling) && (
-          <>
-            {avgHr && (
-              <span className="inline-flex items-center gap-1 text-rose-400">
-                <Heart className="w-3 h-3 fill-current" /> 평균 {avgHr}bpm
-              </span>
-            )}
-            {maxHr && <span className="text-rose-300">최고 {maxHr}bpm</span>}
-            {calories && (
-              <span className="inline-flex items-center gap-1 text-amber-400">
-                <Flame className="w-3 h-3" /> {calories.toLocaleString()}kcal
-              </span>
-            )}
-          </>
+        {showAvgHr && (
+          <span className="inline-flex items-center gap-1 text-rose-400">
+            <Heart className="w-3 h-3 fill-current" /> 평균 {avgHr}bpm
+          </span>
         )}
-        {hasHiking && (
-          <>
-            {avgHr && (
-              <span className="inline-flex items-center gap-1 text-rose-400">
-                <Heart className="w-3 h-3 fill-current" /> 평균 {avgHr}bpm
-              </span>
-            )}
-            {maxHr && <span className="text-rose-300">최고 {maxHr}bpm</span>}
-            {steps && (
-              <span className="inline-flex items-center gap-1 text-orange-400">
-                <Footprints className="w-3 h-3" /> {steps.toLocaleString()}보
-              </span>
-            )}
-          </>
+        {showMaxHr && <span className="text-rose-300">최고 {maxHr}bpm</span>}
+        {showSteps && (
+          <span className="inline-flex items-center gap-1 text-orange-400">
+            <Footprints className="w-3 h-3" /> {steps.toLocaleString()}보
+          </span>
         )}
-        {hasGolf && (
-          <>
-            {steps && (
-              <span className="inline-flex items-center gap-1 text-emerald-400">
-                <Footprints className="w-3 h-3" /> {steps.toLocaleString()}보
-              </span>
-            )}
-            {calories && (
-              <span className="inline-flex items-center gap-1 text-amber-400">
-                <Flame className="w-3 h-3" /> {calories.toLocaleString()}kcal
-              </span>
-            )}
-          </>
+        {showCalories && (
+          <span className="inline-flex items-center gap-1 text-amber-400">
+            <Flame className="w-3 h-3" /> {calories.toLocaleString()}kcal
+          </span>
         )}
       </div>
     </div>
@@ -2592,7 +2566,7 @@ function GpsRouteMapCanvas({
   );
 }
 
-function buildHikingSeries(track, elevationGain = 150, duration = 60, distance = 5.0, watchMetrics = null) {
+function buildHikingSeries(track, elevationGain = 150, duration = 60, distance = 5.0, watchMetrics = null, allowSteps = true) {
   const totalMins = Math.max(1, Number(duration) || 60);
   const totalDist = Math.max(0.1, Number(distance) || 5.0);
 
@@ -2657,8 +2631,8 @@ function buildHikingSeries(track, elevationGain = 150, duration = 60, distance =
   }
 
   const hrSeries = Array.isArray(watchMetrics?.hrSeries) && watchMetrics.hrSeries.length > 0 ? watchMetrics.hrSeries : null;
-  const stepTimeline = Array.isArray(watchMetrics?.stepTimeline) && watchMetrics.stepTimeline.length > 0 ? watchMetrics.stepTimeline : null;
-  const totalWatchSteps = Number(watchMetrics?.steps) || 0;
+  const stepTimeline = allowSteps && Array.isArray(watchMetrics?.stepTimeline) && watchMetrics.stepTimeline.length > 0 ? watchMetrics.stepTimeline : null;
+  const totalWatchSteps = allowSteps ? Number(watchMetrics?.steps) || 0 : 0;
   const fallbackAvgHr = Number(watchMetrics?.avgHr) || null;
   const maxSeriesTime = Math.max(1, series[series.length - 1]?.elapsedMin || totalMins);
 
@@ -2700,7 +2674,7 @@ function buildHikingSeries(track, elevationGain = 150, duration = 60, distance =
     }
 
     let cumSteps = null;
-    if (totalWatchSteps > 0) {
+    if (allowSteps && totalWatchSteps > 0) {
       if (stepTimeline && typeof pt.ts === 'number') {
         const matched = stepTimeline.filter((st) => st.ts <= pt.ts);
         if (matched.length > 0) {
@@ -2717,7 +2691,7 @@ function buildHikingSeries(track, elevationGain = 150, duration = 60, distance =
   });
 }
 
-function HikingElevationDetailModal({ workout, track, elevationGain, duration, distance, courseName, onClose, darkMode = false }) {
+function HikingElevationDetailModal({ workout, track, elevationGain, duration, distance, courseName, onClose, darkMode = false, distUnit = 'km' }) {
   const [timeIntervalMin, setTimeIntervalMin] = useState(10);
   const [scrubIdx, setScrubIdx] = useState(null);
   const svgRef = useRef(null);
@@ -2728,11 +2702,13 @@ function HikingElevationDetailModal({ workout, track, elevationGain, duration, d
   const effDist = Math.max(0.1, Number(workout?.distance ?? distance) || 5.0);
   const titleName = workout?.course || courseName || '고도 · 구간 상세 분석';
   const watchMetrics = workout?.watchMetrics || null;
-  const sportMeta = SPORT_META[workout?.sport] || SPORT_META.hiking;
+  const sportId = workout?.sport || 'hiking';
+  const sportMeta = SPORT_META[sportId] || SPORT_META.hiking;
+  const allowSteps = sportId !== 'cycling';
 
   const series = useMemo(
-    () => buildHikingSeries(effTrack, effEle, effDur, effDist, watchMetrics),
-    [effTrack, effEle, effDur, effDist, watchMetrics]
+    () => buildHikingSeries(effTrack, effEle, effDur, effDist, watchMetrics, allowSteps),
+    [effTrack, effEle, effDur, effDist, watchMetrics, allowSteps]
   );
 
   const summary = useMemo(() => {
@@ -2759,7 +2735,22 @@ function HikingElevationDetailModal({ workout, track, elevationGain, duration, d
     const paceMinPerKm = effDist > 0 ? totalMin / effDist : 0;
     const paceM = Math.floor(paceMinPerKm);
     const paceS = Math.round((paceMinPerKm - paceM) * 60);
-    const estCalories = Math.round(effDist * 62 + ascent * 0.45 + cleanMovingMin * 3.2);
+    const estCalories = Number(watchMetrics?.calories) > 0
+      ? Number(watchMetrics.calories)
+      : Math.round(effDist * 62 + ascent * 0.45 + cleanMovingMin * 3.2);
+
+    const hrValues = series.map((s) => Number(s.bpm) || 0).filter((v) => v > 0);
+    const avgHr = Number(watchMetrics?.avgHr) > 0
+      ? Number(watchMetrics.avgHr)
+      : hrValues.length > 0
+      ? Math.round(hrValues.reduce((a, b) => a + b, 0) / hrValues.length)
+      : null;
+    const maxHr = Number(watchMetrics?.maxHr) > 0
+      ? Number(watchMetrics.maxHr)
+      : hrValues.length > 0
+      ? Math.max(...hrValues)
+      : null;
+    const totalSteps = allowSteps && Number(watchMetrics?.steps) > 0 ? Number(watchMetrics.steps) : null;
 
     return {
       minEle: Math.min(...series.map((s) => s.ele)),
@@ -2772,10 +2763,13 @@ function HikingElevationDetailModal({ workout, track, elevationGain, duration, d
       restMin,
       avgSpeed,
       movingSpeed,
-      paceLabel: `${paceM}'${String(paceS).padStart(2, '0')}"/km`,
+      paceLabel: `${paceM}'${String(paceS).padStart(2, '0')}"/${distUnit}`,
       estCalories,
+      avgHr,
+      maxHr,
+      totalSteps,
     };
-  }, [series, effDur, effDist]);
+  }, [series, effDur, effDist, watchMetrics, allowSteps, distUnit]);
 
   const timeBucketStats = useMemo(() => {
     const totalMin = summary.totalMin;
@@ -2883,7 +2877,7 @@ function HikingElevationDetailModal({ workout, track, elevationGain, duration, d
       ? chartPts[scrubIdx]
       : chartPts.reduce((best, cur) => (cur.ele > best.ele ? cur : best), chartPts[0]);
 
-  const hasWatchScrubData = Boolean(activePoint && (activePoint.bpm || typeof activePoint.cumSteps === 'number'));
+  const hasWatchScrubData = Boolean(activePoint && (activePoint.bpm || (allowSteps && typeof activePoint.cumSteps === 'number')));
 
   const handleScrub = (clientX) => {
     if (!svgRef.current) return;
@@ -2909,7 +2903,7 @@ function HikingElevationDetailModal({ workout, track, elevationGain, duration, d
       >
         <div className={`px-5 py-3.5 border-b flex items-center justify-between shrink-0 ${darkMode ? 'border-slate-800' : 'border-slate-100'}`}>
           <div className="min-w-0">
-            <span className={`text-[10px] font-extrabold uppercase tracking-wider ${sportMeta.textColor}`}>ELEVATION & PACE ANALYSIS</span>
+            <span className={`text-[10px] font-extrabold uppercase tracking-wider ${sportMeta.textColor}`}>{sportMeta.label} ELEVATION & PACE ANALYSIS</span>
             <h3 className="text-base font-extrabold truncate">{titleName}</h3>
           </div>
           <button type="button" onClick={onClose} className={`p-2 rounded-xl transition ${darkMode ? 'text-slate-400 hover:bg-slate-800' : 'text-slate-400 hover:bg-slate-100'}`}>
@@ -2927,7 +2921,9 @@ function HikingElevationDetailModal({ workout, track, elevationGain, duration, d
               <div>
                 <div className={`text-xs font-extrabold ${sportMeta.textColor}`}>시간 비례 고도 변화 그래프</div>
                 <div className="text-[10px] text-slate-400 font-medium">
-                  {hasWatchScrubData ? '좌우로 드래그하면 구간 속도·고도와 워치 심박수·걸음 수가 표시됩니다' : '그래프를 좌우로 문지르면 구간별 속도와 고도가 표시됩니다'}
+                  {allowSteps
+                    ? '좌우로 드래그하면 구간 속도·고도와 해당 시점 심박수·누적 걸음 수가 표시됩니다'
+                    : '좌우로 드래그하면 구간 속도·고도와 해당 시점 심박수가 표시됩니다'}
                 </div>
               </div>
               <div className={`inline-flex p-0.5 rounded-xl border ${darkMode ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200'}`}>
@@ -2964,30 +2960,32 @@ function HikingElevationDetailModal({ workout, track, elevationGain, duration, d
                   </div>
                   <div className="min-w-0">
                     <div className="text-[10px] text-slate-400 font-bold whitespace-nowrap">해발 고도</div>
-                    <div className={`text-[11px] font-extrabold whitespace-nowrap tabular-nums mt-0.5 ${sportMeta.textColor}`}>{activePoint.ele}m</div>
+                    <div className={`text-[11px] font-extrabold whitespace-nowrap tabular-nums mt-0.5 ${sportMeta.textColor}`}>{fmtEle(activePoint.ele, distUnit)}</div>
                   </div>
                   <div className="min-w-0">
                     <div className="text-[10px] text-slate-400 font-bold whitespace-nowrap">구간 속도</div>
-                    <div className="text-[11px] font-extrabold text-blue-500 whitespace-nowrap tabular-nums mt-0.5">{activePoint.speedKmh}km/h</div>
+                    <div className="text-[11px] font-extrabold text-blue-500 whitespace-nowrap tabular-nums mt-0.5">{fmtSpeed(activePoint.speedKmh, distUnit)}</div>
                   </div>
                   <div className="min-w-0">
                     <div className="text-[10px] text-slate-400 font-bold whitespace-nowrap">누적·경사</div>
                     <div className="text-[11px] font-extrabold whitespace-nowrap tabular-nums mt-0.5">
-                      {activePoint.cumDist.toFixed(1)}k·{activePoint.slopePct > 0 ? `+${activePoint.slopePct}%` : `${activePoint.slopePct}%`}
+                      {fmtDist(activePoint.cumDist, distUnit, false)}·{activePoint.slopePct > 0 ? `+${activePoint.slopePct}%` : `${activePoint.slopePct}%`}
                     </div>
                   </div>
                 </div>
 
                 {hasWatchScrubData && (
-                  <div className={`grid grid-cols-2 gap-1.5 rounded-xl px-3 py-1.5 text-center border ${darkMode ? 'bg-slate-900/90 border-rose-900/60' : 'bg-white border-rose-200/80'}`}>
+                  <div className={`grid ${allowSteps ? 'grid-cols-2' : 'grid-cols-1'} gap-1.5 rounded-xl px-3 py-1.5 text-center border ${darkMode ? 'bg-slate-900/90 border-rose-900/60' : 'bg-white border-rose-200/80'}`}>
                     <div className="flex items-center justify-center gap-1.5 text-xs font-extrabold text-rose-500 tabular-nums">
                       <Heart className="w-3.5 h-3.5 fill-current" />
                       <span>구간 심박수 {activePoint.bpm ? `${activePoint.bpm} bpm` : '-'}</span>
                     </div>
-                    <div className="flex items-center justify-center gap-1.5 text-xs font-extrabold text-orange-500 tabular-nums">
-                      <Footprints className="w-3.5 h-3.5" />
-                      <span>누적 걸음 {typeof activePoint.cumSteps === 'number' ? `${activePoint.cumSteps.toLocaleString()}보` : '-'}</span>
-                    </div>
+                    {allowSteps && (
+                      <div className="flex items-center justify-center gap-1.5 text-xs font-extrabold text-orange-500 tabular-nums">
+                        <Footprints className="w-3.5 h-3.5" />
+                        <span>누적 걸음 {typeof activePoint.cumSteps === 'number' ? `${activePoint.cumSteps.toLocaleString()}보` : '-'}</span>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -3016,7 +3014,7 @@ function HikingElevationDetailModal({ workout, track, elevationGain, duration, d
                   <g key={i}>
                     <line x1={padL} y1={y} x2={W - padR} y2={y} stroke={darkMode ? '#334155' : '#E2E8F0'} strokeDasharray="3 3" strokeWidth="1" />
                     <text x={padL - 4} y={y + 3} textAnchor="end" fontSize="9" fontWeight="700" fill="#94A3B8">
-                      {eleLabel}m
+                      {fmtEle(eleLabel, distUnit)}
                     </text>
                   </g>
                 );
@@ -3043,15 +3041,26 @@ function HikingElevationDetailModal({ workout, track, elevationGain, duration, d
             </svg>
           </div>
 
+          {(summary.avgHr || summary.maxHr || summary.totalSteps || summary.estCalories > 0) && (
+            <div className={`rounded-2xl border p-3 flex items-center justify-between gap-2 flex-wrap text-xs font-extrabold ${darkMode ? 'bg-slate-800/70 border-slate-700' : 'bg-slate-50 border-slate-200/80'}`}>
+              <div className="flex items-center gap-3 flex-wrap">
+                {summary.avgHr && <span className="text-rose-500">평균 {summary.avgHr}bpm</span>}
+                {summary.maxHr && <span className="text-rose-400">최고 {summary.maxHr}bpm</span>}
+                {summary.totalSteps && <span className="text-orange-500">총 {summary.totalSteps.toLocaleString()}보</span>}
+              </div>
+              <span className="text-amber-500">소모 {summary.estCalories.toLocaleString()}kcal</span>
+            </div>
+          )}
+
           <div className="grid grid-cols-3 gap-2">
             <div className={`rounded-2xl border p-3 ${darkMode ? 'bg-slate-800/60 border-slate-700' : 'bg-slate-50 border-slate-200/80'}`}>
               <div className="text-[10px] font-bold text-slate-400">전체 평균 속도</div>
-              <div className="text-sm font-extrabold text-blue-500 mt-0.5">{summary.avgSpeed} km/h</div>
+              <div className="text-sm font-extrabold text-blue-500 mt-0.5">{fmtSpeed(summary.avgSpeed, distUnit)}</div>
               <div className="text-[10px] text-slate-400 mt-0.5">페이스 {summary.paceLabel}</div>
             </div>
             <div className={`rounded-2xl border p-3 ${darkMode ? 'bg-slate-800/60 border-slate-700' : 'bg-slate-50 border-slate-200/80'}`}>
               <div className="text-[10px] font-bold text-slate-400">누적 상승 / 하강</div>
-              <div className={`text-sm font-extrabold mt-0.5 ${sportMeta.textColor}`}>↑{summary.ascent}m · ↓{summary.descent}m</div>
+              <div className={`text-sm font-extrabold mt-0.5 ${sportMeta.textColor}`}>↑{fmtEle(summary.ascent, distUnit)} · ↓{fmtEle(summary.descent, distUnit)}</div>
               <div className="text-[10px] text-slate-400 mt-0.5">최대 경사 {summary.maxSlope}%</div>
             </div>
             <div className={`rounded-2xl border p-3 ${darkMode ? 'bg-slate-800/60 border-slate-700' : 'bg-slate-50 border-slate-200/80'}`}>
@@ -3064,17 +3073,17 @@ function HikingElevationDetailModal({ workout, track, elevationGain, duration, d
           <div className={`rounded-2xl border p-3.5 space-y-2.5 ${darkMode ? 'bg-slate-800/40 border-slate-800' : 'bg-white border-slate-200/80'}`}>
             <div className="flex items-center justify-between">
               <h4 className="text-xs font-extrabold">{timeIntervalMin === 60 ? '1시간' : `${timeIntervalMin}분`} 단위 구간 속도 분석</h4>
-              <span className="text-[10px] font-bold text-slate-400">이동 속도 {summary.movingSpeed} km/h</span>
+              <span className="text-[10px] font-bold text-slate-400">이동 속도 {fmtSpeed(summary.movingSpeed, distUnit)}</span>
             </div>
             <div className="space-y-1.5">
               {timeBucketStats.map((b, i) => (
                 <div key={i} className={`flex items-center justify-between text-xs px-3 py-2 rounded-xl ${darkMode ? 'bg-slate-800/80' : 'bg-slate-50'}`}>
                   <span className="font-bold text-slate-400 w-20">{b.label}</span>
-                  <span className="font-extrabold">{b.segDist} km</span>
+                  <span className="font-extrabold">{fmtDist(b.segDist, distUnit)}</span>
                   <span className={`font-bold ${b.dEle >= 0 ? sportMeta.textColor : 'text-emerald-500'}`}>
-                    {b.dEle >= 0 ? `+${b.dEle}m` : `${b.dEle}m`}
+                    {b.dEle >= 0 ? `+${fmtEle(b.dEle, distUnit)}` : `-${fmtEle(Math.abs(b.dEle), distUnit)}`}
                   </span>
-                  <span className="font-extrabold text-blue-500">{b.segSpeed} km/h</span>
+                  <span className="font-extrabold text-blue-500">{fmtSpeed(b.segSpeed, distUnit)}</span>
                 </div>
               ))}
             </div>
@@ -3082,16 +3091,16 @@ function HikingElevationDetailModal({ workout, track, elevationGain, duration, d
 
           {kmSplits.length > 0 && (
             <div className={`rounded-2xl border p-3.5 space-y-2.5 ${darkMode ? 'bg-slate-800/40 border-slate-800' : 'bg-white border-slate-200/80'}`}>
-              <h4 className="text-xs font-extrabold">1km 단위 구간 기록표 (스플릿)</h4>
+              <h4 className="text-xs font-extrabold">1{distUnit} 단위 구간 기록표 (스플릿)</h4>
               <div className="space-y-1.5">
                 {kmSplits.map((sp) => (
                   <div key={sp.km} className={`flex items-center justify-between text-xs px-3 py-2 rounded-xl ${darkMode ? 'bg-slate-800/80' : 'bg-slate-50'}`}>
-                    <span className={`font-extrabold w-14 ${sportMeta.textColor}`}>{sp.km} km</span>
+                    <span className={`font-extrabold w-14 ${sportMeta.textColor}`}>{sp.km} {distUnit}</span>
                     <span className="font-bold">{sp.splitMin}분 소요</span>
                     <span className={`font-bold ${sp.dEle >= 0 ? sportMeta.textColor : 'text-emerald-500'}`}>
-                      {sp.dEle >= 0 ? `↑${sp.dEle}m` : `↓${Math.abs(sp.dEle)}m`}
+                      {sp.dEle >= 0 ? `↑${fmtEle(sp.dEle, distUnit)}` : `↓${fmtEle(Math.abs(sp.dEle), distUnit)}`}
                     </span>
-                    <span className="font-extrabold text-blue-500">{sp.splitSpeed} km/h</span>
+                    <span className="font-extrabold text-blue-500">{fmtSpeed(sp.splitSpeed, distUnit)}</span>
                   </div>
                 ))}
               </div>
@@ -3282,15 +3291,15 @@ function WorkoutShareModal({ workout, userName, onClose, onShowToast, darkMode =
     if (workout.sport === 'hiking') {
       const peakEle = getHikingPeakElevation(workout);
       const compList = Array.isArray(workout.companions) ? workout.companions : [];
-      const watchLine = wm && (wm.avgHr || wm.maxHr || wm.steps)
-        ? `• 워치 측정: ${[wm.avgHr && `평균 ${wm.avgHr}bpm`, wm.maxHr && `최고 ${wm.maxHr}bpm`, wm.steps && `${wm.steps.toLocaleString()}보`].filter(Boolean).join(' · ')}`
+      const watchLine = wm && (wm.avgHr || wm.maxHr || wm.steps || wm.calories)
+        ? `• 워치 측정: ${[wm.avgHr && `평균 ${wm.avgHr}bpm`, wm.maxHr && `최고 ${wm.maxHr}bpm`, wm.steps && `${wm.steps.toLocaleString()}보`, wm.calories && `${wm.calories.toLocaleString()}kcal`].filter(Boolean).join(' · ')}`
         : null;
       return [header, `🥾 하이킹: ${workout.course}`, `• 거리: ${fmtDist(workout.distance || 0, distUnit)} / 최고 고도: ${fmtEle(peakEle, distUnit)} / 시간: ${workout.duration || 0}분`, watchLine, compList.length > 0 ? `• 동반자: ${compList.join(', ')}` : null, workout.weather ? `• 날씨: ${workout.weather.condition} ${workout.weather.temp}°C (바람 ${fmtWind(workout.weather.wind, distUnit)})` : null, workout.memo ? `• 메모: ${workout.memo}` : null].filter(Boolean).join('\n');
     }
     if (workout.sport === 'running') {
       const pace = formatPacePerKm(workout.duration || 0, workout.distance || 0, distUnit);
-      const watchLine = wm && (wm.avgHr || wm.maxHr || wm.steps)
-        ? `• 워치 측정: ${[wm.avgHr && `평균 ${wm.avgHr}bpm`, wm.maxHr && `최고 ${wm.maxHr}bpm`, wm.steps && `${wm.steps.toLocaleString()}보`].filter(Boolean).join(' · ')}`
+      const watchLine = wm && (wm.avgHr || wm.maxHr || wm.steps || wm.calories)
+        ? `• 워치 측정: ${[wm.avgHr && `평균 ${wm.avgHr}bpm`, wm.maxHr && `최고 ${wm.maxHr}bpm`, wm.steps && `${wm.steps.toLocaleString()}보`, wm.calories && `${wm.calories.toLocaleString()}kcal`].filter(Boolean).join(' · ')}`
         : null;
       return [header, `🏃 러닝: ${workout.course}`, `• 거리: ${fmtDist(workout.distance || 0, distUnit)} / 평균 페이스: ${pace} / 시간: ${workout.duration || 0}분`, watchLine, workout.memo ? `• 메모: ${workout.memo}` : null].filter(Boolean).join('\n');
     }
@@ -3854,8 +3863,8 @@ export default function App() {
       setWatchSyncPref({ enabled: true, prompted: true });
       showToast('스마트 워치 건강 데이터가 연결되었습니다!');
     } else if (res.reason === 'no_plugin') {
-      setWatchSyncPref({ enabled: true, prompted: true });
-      showToast('스마트 워치 자동 연동을 켰습니다.');
+      setWatchSyncPref({ enabled: false, prompted: false });
+      showToast('헬스 커넥트 권한을 허용해 주세요. 연결되지 않아 안내를 표시합니다.');
     } else {
       showToast('스마트폰 설정 또는 팝업에서 건강 데이터 읽기 권한을 허용해 주세요.');
     }
@@ -6075,6 +6084,16 @@ export default function App() {
           </header>
         </div>
 
+        {toastMsg && (
+          <div
+            style={{ top: 'max(4.5rem, calc(3.5rem + env(safe-area-inset-top)))' }}
+            className={`fixed left-1/2 -translate-x-1/2 z-50 text-xs font-semibold px-4 py-2.5 rounded-full shadow-lg flex items-center gap-2 border ${darkMode ? 'bg-slate-800 text-white border-slate-700' : 'bg-slate-900 text-white border-slate-800'}`}
+          >
+            <Check className="w-4 h-4 text-emerald-400" />
+            <span>{toastMsg}</span>
+          </div>
+        )}
+
         <main
           style={{ paddingBottom: 'max(2.5rem, calc(1.5rem + env(safe-area-inset-bottom)))' }}
           className="flex-1 px-4 pt-5 flex flex-col space-y-4"
@@ -6472,19 +6491,19 @@ export default function App() {
                 <div className={`px-3.5 pb-3.5 pt-2 border-t text-[11px] space-y-1.5 ${darkMode ? 'border-slate-700/80 bg-slate-900/50' : 'border-slate-200/80 bg-white/70'}`}>
                   <div className="flex items-center justify-between">
                     <span className="font-bold text-blue-500">🏋️ 헬스</span>
-                    <span>평균 심박수 · 최고 심박수 · 소모 칼로리</span>
+                    <span>평균/최고 심박수 · 소모 칼로리</span>
                   </div>
                   <div className="flex items-center justify-between">
                     <span className="font-bold text-emerald-500">⛳ 골프</span>
-                    <span>총 걸음 수 · 활동 소모 칼로리</span>
+                    <span>총 걸음 수 · 소모 칼로리</span>
                   </div>
                   <div className="flex items-center justify-between">
                     <span className="font-bold text-orange-500">🥾 하이킹</span>
-                    <span>구간 심박수 · 누적 걸음 수 (고도 그래프 연동)</span>
+                    <span>평균/최고 심박수 · 총 걸음 수 · 소모 칼로리</span>
                   </div>
                   <div className="flex items-center justify-between">
                     <span className="font-bold text-rose-500">🏃 러닝</span>
-                    <span>평균/최고 심박수 · 총 걸음 수</span>
+                    <span>평균/최고 심박수 · 총 걸음 수 · 소모 칼로리</span>
                   </div>
                   <div className="flex items-center justify-between">
                     <span className="font-bold text-indigo-500">🚴 사이클</span>
@@ -6830,6 +6849,7 @@ export default function App() {
           workout={elevationDetailTarget}
           onClose={() => setElevationDetailTarget(null)}
           darkMode={darkMode}
+          distUnit={distUnit}
         />
       )}
 
