@@ -86,6 +86,7 @@ import {
   Waves,
   Settings,
   Scale,
+  Star,
 } from 'lucide-react';
 
 // ============================================================================
@@ -197,7 +198,7 @@ function ensureKakaoMapSdkLoaded() {
 }
 
 // ============================================================================
-// 한국어 단일 UI 상수 및 단위 환산 설정
+// 측정 단위 환산 및 한국어 문구 정의
 // ============================================================================
 const FITLOG_SETTINGS_KEY = 'fitlog_app_settings_v1';
 
@@ -270,18 +271,18 @@ function fmtSpeed(kmhVal, distUnit = 'km', includeUnit = true) {
   return includeUnit ? `${converted}${unit}` : String(converted);
 }
 
-function fmtWind(msVal, distUnit = 'km') {
+function fmtWindSpeed(msVal, distUnit = 'km') {
   const num = Number(msVal) || 0;
   if (distUnit === 'mi') {
     return `${(num * 2.23694).toFixed(1)}mph`;
   }
-  return `${num}m/s`;
+  return `${num.toFixed(1)}m/s`;
 }
 
 // ============================================================================
 // 스마트 워치 / Google Health Connect 브리지 헬퍼
 // ============================================================================
-const HEALTH_CONNECT_PREF_KEY = 'fitlog_health_connect_pref_v1';
+const HEALTH_CONNECT_PREF_KEY = 'fitlog_health_connect_pref_v2';
 
 function getHealthConnectBridge() {
   if (typeof window === 'undefined') return null;
@@ -299,31 +300,34 @@ function getHealthConnectBridge() {
 function isNativeAndroidEnv() {
   if (typeof window === 'undefined') return false;
   const cap = window.Capacitor;
-  if (cap && typeof cap.getPlatform === 'function') {
-    return cap.getPlatform() === 'android';
+  const isNative = Boolean(cap && typeof cap.isNativePlatform === 'function' && cap.isNativePlatform());
+  const platform = typeof cap?.getPlatform === 'function' ? cap.getPlatform() : '';
+  if (isNative) {
+    return platform === 'android' || (!platform && /android/i.test(navigator.userAgent || ''));
   }
-  if (cap && typeof cap.isNativePlatform === 'function' && cap.isNativePlatform()) {
-    return /Android/i.test(navigator.userAgent);
-  }
-  return Boolean(getHealthConnectBridge());
+  return Boolean(getHealthConnectBridge() && /android/i.test(navigator.userAgent || ''));
 }
 
 async function checkHealthConnectPermissions() {
   const bridge = getHealthConnectBridge();
-  if (!bridge) return { granted: false, noPlugin: true };
+  if (!bridge) return 'no_plugin';
   try {
     if (typeof bridge.checkPermissions === 'function') {
       const res = await bridge.checkPermissions({
         permissions: ['READ_HEART_RATE', 'READ_STEPS', 'READ_ACTIVE_CALORIES_BURNED', 'READ_TOTAL_CALORIES_BURNED'],
       });
-      return { granted: Boolean(res?.granted || res?.status === 'granted'), noPlugin: false };
+      if (res?.granted === true) return 'granted';
+      if (res?.granted === false) return 'denied';
     }
     if (typeof bridge.isAuthorized === 'function') {
-      const res = await bridge.isAuthorized({ read: ['heartRate', 'steps', 'calories', 'activeCalories'] });
-      return { granted: Boolean(res?.authorized || res?.granted), noPlugin: false };
+      const res = await bridge.isAuthorized({
+        read: ['heartRate', 'steps', 'calories', 'activeCalories'],
+      });
+      if (res?.authorized === true || res?.granted === true) return 'granted';
+      if (res?.authorized === false || res?.granted === false) return 'denied';
     }
   } catch {}
-  return { granted: false, noPlugin: false };
+  return 'unknown';
 }
 
 async function requestHealthConnectPermissions() {
@@ -343,17 +347,17 @@ async function requestHealthConnectPermissions() {
         read: ['heartRate', 'steps', 'calories', 'activeCalories'],
         write: [],
       });
-      const granted = res?.granted !== false;
+      const granted = res?.granted === true || res?.authorized === true;
       return { ok: granted, reason: granted ? 'granted' : 'denied' };
     }
     if (typeof bridge.requestPermissions === 'function') {
       const res = await bridge.requestPermissions({
         permissions: ['READ_HEART_RATE', 'READ_STEPS', 'READ_ACTIVE_CALORIES_BURNED', 'READ_TOTAL_CALORIES_BURNED'],
       });
-      const granted = res?.granted !== false;
+      const granted = res?.granted === true || res?.authorized === true;
       return { ok: granted, reason: granted ? 'granted' : 'denied' };
     }
-    return { ok: true, reason: 'assumed' };
+    return { ok: false, reason: 'no_method' };
   } catch {
     return { ok: false, reason: 'error' };
   }
@@ -445,14 +449,16 @@ async function fetchWatchMetricsForSession({ sport, dateStr, startTime, duration
 
     let totalSteps = 0;
     const stepTimeline = [];
-    stepsRaw.forEach((item) => {
-      const cnt = Math.round(Number(item?.count ?? item?.value ?? item?.steps ?? 0));
-      if (cnt > 0) {
-        totalSteps += cnt;
-        const ts = new Date(item?.endDate || item?.endTime || item?.startDate || endMs).getTime();
-        stepTimeline.push({ ts, cumSteps: totalSteps });
-      }
-    });
+    if (needSteps) {
+      stepsRaw.forEach((item) => {
+        const cnt = Math.round(Number(item?.count ?? item?.value ?? item?.steps ?? 0));
+        if (cnt > 0) {
+          totalSteps += cnt;
+          const ts = new Date(item?.endDate || item?.endTime || item?.startDate || endMs).getTime();
+          stepTimeline.push({ ts, cumSteps: totalSteps });
+        }
+      });
+    }
 
     let totalCalories = 0;
     calRaw.forEach((item) => {
@@ -477,7 +483,7 @@ async function fetchWatchMetricsForSession({ sport, dateStr, startTime, duration
       ...(needSteps && totalSteps > 0 ? { steps: totalSteps } : {}),
       ...(totalCalories > 0 ? { calories: totalCalories } : {}),
       ...(isGpsOutdoor && hrSeries.length > 0 ? { hrSeries: hrSeries.slice(0, 360) } : {}),
-      ...(isGpsOutdoor && needSteps && stepTimeline.length > 0 ? { stepTimeline: stepTimeline.slice(0, 240) } : {}),
+      ...(needSteps && isGpsOutdoor && stepTimeline.length > 0 ? { stepTimeline: stepTimeline.slice(0, 240) } : {}),
     };
   } catch {
     return null;
@@ -522,10 +528,11 @@ async function startNativeBackgroundGpsWatch(onLocationPoint, onStatus) {
             return;
           }
           if (position && position.coords) {
+            const rawAlt = position.coords.altitude;
             onLocationPoint({
               lat: position.coords.latitude,
               lng: position.coords.longitude,
-              ele: typeof position.coords.altitude === 'number' ? Math.round(position.coords.altitude) : 100,
+              ele: typeof rawAlt === 'number' && !Number.isNaN(rawAlt) && rawAlt !== 0 ? Math.round(rawAlt) : null,
               ts: position.timestamp || Date.now(),
             });
           }
@@ -551,10 +558,11 @@ async function startNativeBackgroundGpsWatch(onLocationPoint, onStatus) {
       const handler = (ev) => {
         const coords = ev?.detail?.coords || ev?.coords;
         if (coords && typeof coords.latitude === 'number' && typeof coords.longitude === 'number') {
+          const rawAlt = coords.altitude;
           onLocationPoint({
             lat: coords.latitude,
             lng: coords.longitude,
-            ele: typeof coords.altitude === 'number' ? Math.round(coords.altitude) : 100,
+            ele: typeof rawAlt === 'number' && !Number.isNaN(rawAlt) && rawAlt !== 0 ? Math.round(rawAlt) : null,
             ts: Date.now(),
           });
         }
@@ -659,7 +667,7 @@ const SPORT_META = {
   fitness: {
     id: 'fitness',
     label: '헬스',
-    subtitle: '웨이트 · 유산소 · 루틴 & 볼륨 추적',
+    subtitle: '웨이트 · 유산소 · 루틴 & 볼륨',
     dotColor: 'bg-blue-500',
     hexColor: '#2563EB',
     textColor: 'text-blue-500',
@@ -671,7 +679,7 @@ const SPORT_META = {
   golf: {
     id: 'golf',
     label: '골프',
-    subtitle: '필드 · 스크린 · 18홀 스코어 & 연습장',
+    subtitle: '필드 · 스크린 · 18홀 & 연습장',
     dotColor: 'bg-emerald-500',
     hexColor: '#10B981',
     textColor: 'text-emerald-500',
@@ -683,7 +691,7 @@ const SPORT_META = {
   hiking: {
     id: 'hiking',
     label: '하이킹',
-    subtitle: 'GPS 실시간 경로 · 고도 변화 & 구간 페이스',
+    subtitle: 'GPS 경로 · 고도 & 구간 페이스',
     dotColor: 'bg-orange-500',
     hexColor: '#F97316',
     textColor: 'text-orange-500',
@@ -695,7 +703,7 @@ const SPORT_META = {
   running: {
     id: 'running',
     label: '러닝',
-    subtitle: 'GPS 코스 · 거리 · 평균 페이스 & 케이던스',
+    subtitle: 'GPS 코스 · 거리 & 평균 페이스',
     dotColor: 'bg-rose-500',
     hexColor: '#F43F5E',
     textColor: 'text-rose-500',
@@ -707,7 +715,7 @@ const SPORT_META = {
   cycling: {
     id: 'cycling',
     label: '사이클',
-    subtitle: 'GPS 라이딩 경로 · 평균 속도 & 획득 고도',
+    subtitle: 'GPS 라이딩 · 속도 & 획득 고도',
     dotColor: 'bg-indigo-500',
     hexColor: '#6366F1',
     textColor: 'text-indigo-500',
@@ -719,7 +727,7 @@ const SPORT_META = {
   swimming: {
     id: 'swimming',
     label: '수영',
-    subtitle: '수영장 장소 · 레인 랩 거리 & 영법 기록',
+    subtitle: '수영장 · 레인 랩 거리 & 영법',
     dotColor: 'bg-cyan-500',
     hexColor: '#06B6D4',
     textColor: 'text-cyan-500',
@@ -742,6 +750,7 @@ const SWIMMING_VENUE_DIRECTORY = [
 ];
 
 const EXERCISE_LIBRARY = [
+  // 가슴
   { id: 'ex-bench', name: '벤치 프레스 (바벨)', part: '가슴', type: 'weight', tier: 1 },
   { id: 'ex-incline', name: '인클라인 덤벨 벤치프레스', part: '가슴', type: 'weight', tier: 1 },
   { id: 'ex-chestpress', name: '체스트 프레스 머신', part: '가슴', type: 'weight', tier: 1 },
@@ -756,6 +765,7 @@ const EXERCISE_LIBRARY = [
   { id: 'ex-db-fly', name: '덤벨 플라이', part: '가슴', type: 'weight', tier: 2 },
   { id: 'ex-pushup', name: '푸시업', part: '가슴', type: 'weight', tier: 2 },
   { id: 'ex-db-pullover', name: '덤벨 풀오버', part: '가슴', type: 'weight', tier: 2 },
+  // 등
   { id: 'ex-latpull', name: '랫풀다운', part: '등', type: 'weight', tier: 1 },
   { id: 'ex-seatedrow', name: '시티드 케이블 로우', part: '등', type: 'weight', tier: 1 },
   { id: 'ex-machine-row', name: '시티드 로우 머신', part: '등', type: 'weight', tier: 1 },
@@ -769,6 +779,7 @@ const EXERCISE_LIBRARY = [
   { id: 'ex-high-row-m', name: '하이 로우 머신', part: '등', type: 'weight', tier: 2 },
   { id: 'ex-low-row-m', name: '로우 로우 머신', part: '등', type: 'weight', tier: 2 },
   { id: 'ex-hyperext', name: '하이퍼 익스텐션', part: '등', type: 'weight', tier: 2 },
+  // 어깨
   { id: 'ex-machine-shoulder', name: '숄더 프레스 머신', part: '어깨', type: 'weight', tier: 1 },
   { id: 'ex-db-shoulder', name: '덤벨 숄더 프레스', part: '어깨', type: 'weight', tier: 1 },
   { id: 'ex-ohp', name: '오버헤드 프레스', part: '어깨', type: 'weight', tier: 1 },
@@ -780,6 +791,7 @@ const EXERCISE_LIBRARY = [
   { id: 'ex-arnold-press', name: '아놀드 덤벨 프레스', part: '어깨', type: 'weight', tier: 2 },
   { id: 'ex-db-front-raise', name: '덤벨 프론트 레이즈', part: '어깨', type: 'weight', tier: 2 },
   { id: 'ex-db-shrug', name: '덤벨 슈러그', part: '어깨', type: 'weight', tier: 2 },
+  // 팔
   { id: 'ex-tricep', name: '케이블 푸시 다운', part: '팔', type: 'weight', tier: 1 },
   { id: 'ex-cablecurl', name: '케이블 컬', part: '팔', type: 'weight', tier: 1 },
   { id: 'ex-bicep', name: '덤벨 컬', part: '팔', type: 'weight', tier: 1 },
@@ -790,6 +802,7 @@ const EXERCISE_LIBRARY = [
   { id: 'ex-cable-rope-pd', name: '케이블 로프 푸시 다운', part: '팔', type: 'weight', tier: 2 },
   { id: 'ex-preacher-m', name: '프리처 컬 머신', part: '팔', type: 'weight', tier: 2 },
   { id: 'ex-incline-db-curl', name: '인클라인 덤벨 컬', part: '팔', type: 'weight', tier: 2 },
+  // 하체
   { id: 'ex-squat', name: '바벨 백스쿼트', part: '하체', type: 'weight', tier: 1 },
   { id: 'ex-legpress', name: '레그 프레스', part: '하체', type: 'weight', tier: 1 },
   { id: 'ex-legext', name: '레그 익스텐션', part: '하체', type: 'weight', tier: 1 },
@@ -803,6 +816,7 @@ const EXERCISE_LIBRARY = [
   { id: 'ex-hip-abd-m', name: '힙 어브덕션 머신', part: '하체', type: 'weight', tier: 2 },
   { id: 'ex-hip-add-m', name: '힙 어덕션 머신', part: '하체', type: 'weight', tier: 2 },
   { id: 'ex-lunge', name: '덤벨 런지', part: '하체', type: 'weight', tier: 2 },
+  // 복부
   { id: 'ex-crunch', name: '크런치', part: '복부', type: 'weight', tier: 1 },
   { id: 'ex-crunch-machine', name: '복근 크런치 머신', part: '복부', type: 'weight', tier: 1 },
   { id: 'ex-plank', name: '행잉 레그 레이즈', part: '복부', type: 'weight', tier: 1 },
@@ -810,12 +824,14 @@ const EXERCISE_LIBRARY = [
   { id: 'ex-plank-basic', name: '플랭크', part: '복부', type: 'weight', tier: 1 },
   { id: 'ex-cable-crunch', name: '케이블 크런치', part: '복부', type: 'weight', tier: 1 },
   { id: 'ex-ab-wheel', name: '복근 롤아웃', part: '복부', type: 'weight', tier: 1 },
+  // 유산소
   { id: 'ex-treadmill', name: '트레드밀', part: '유산소', type: 'cardio', tier: 1 },
   { id: 'ex-cycle', name: '사이클', part: '유산소', type: 'cardio', tier: 1 },
   { id: 'ex-stair', name: '계단 오르기 (천국의 계단)', part: '유산소', type: 'cardio', tier: 1 },
   { id: 'ex-rowing', name: '로잉 머신', part: '유산소', type: 'cardio', tier: 1 },
   { id: 'ex-elliptical', name: '일립티컬 머신', part: '유산소', type: 'cardio', tier: 1 },
   { id: 'ex-incline-walk', name: '걷기 (인클라인)', part: '유산소', type: 'cardio', tier: 1 },
+  // 전신/기타
   { id: 'ex-kb-swing', name: '케틀벨 스윙', part: '전신/기타', type: 'weight', tier: 1 },
   { id: 'ex-burpee', name: '버피', part: '전신/기타', type: 'weight', tier: 1 },
   { id: 'ex-thruster', name: '쓰러스터', part: '전신/기타', type: 'weight', tier: 1 },
@@ -885,7 +901,7 @@ const HIKING_COURSE_DIRECTORY = [
 const DEFAULT_PAR_18 = [4, 4, 3, 5, 4, 4, 3, 4, 5, 4, 4, 3, 5, 4, 4, 3, 4, 5];
 const FITLOG_SESSION_STORAGE_KEY = 'fitlog_active_session_v4';
 const FITLOG_LAST_RANGE_KEY = 'fitlog_last_golf_range_v1';
-const FITLOG_AVATAR_PREF_KEY = 'fitlog_profile_avatar_v1';
+const FITLOG_AVATAR_PREF_KEY = 'fitlog_profile_avatar_v2';
 const FITLOG_ENABLED_SPORTS_KEY = 'fitlog_enabled_sports_v2';
 
 // 프로필 배지 색상 12종 (6개 × 2줄)
@@ -1461,17 +1477,15 @@ function latLngToPixelInTile(lat, lng, zoom) {
   };
 }
 
-// 스마트 워치 건강 배지 렌더링 컴포넌트 (사이클은 걸음 수 제외, 전 종목 소모 칼로리 포함)
+// 스마트 워치 건강 배지 렌더링 컴포넌트 (워치 데이터가 존재할 때만 자동 노출)
 function WatchMetricsStrip({ watchMetrics, sport, darkMode = false, onDarkCard = false }) {
   if (!watchMetrics) return null;
   const { avgHr, maxHr, steps, calories } = watchMetrics;
-  const includeSteps = sport !== 'cycling';
-  const showSteps = includeSteps && typeof steps === 'number' && steps > 0;
-  const showCalories = typeof calories === 'number' && calories > 0;
-  const showAvgHr = typeof avgHr === 'number' && avgHr > 0;
-  const showMaxHr = typeof maxHr === 'number' && maxHr > 0;
-
-  if (!showAvgHr && !showMaxHr && !showSteps && !showCalories) return null;
+  const hasFitness = (sport === 'fitness' || sport === 'swimming') && (avgHr || maxHr || calories);
+  const hasHikingRun = (sport === 'hiking' || sport === 'running') && (avgHr || maxHr || steps || calories);
+  const hasCycling = sport === 'cycling' && (avgHr || maxHr || calories);
+  const hasGolf = sport === 'golf' && (steps || calories);
+  if (!hasFitness && !hasHikingRun && !hasCycling && !hasGolf) return null;
 
   const containerCls = onDarkCard
     ? 'bg-white/10 border-white/15 text-slate-100'
@@ -1486,21 +1500,54 @@ function WatchMetricsStrip({ watchMetrics, sport, darkMode = false, onDarkCard =
         스마트 워치
       </span>
       <div className="flex items-center gap-3 flex-wrap">
-        {showAvgHr && (
-          <span className="inline-flex items-center gap-1 text-rose-400">
-            <Heart className="w-3 h-3 fill-current" /> 평균 {avgHr}bpm
-          </span>
+        {(hasFitness || hasCycling) && (
+          <>
+            {avgHr && (
+              <span className="inline-flex items-center gap-1 text-rose-400">
+                <Heart className="w-3 h-3 fill-current" /> 평균 {avgHr}bpm
+              </span>
+            )}
+            {maxHr && <span className="text-rose-300">최고 {maxHr}bpm</span>}
+            {calories && (
+              <span className="inline-flex items-center gap-1 text-amber-400">
+                <Flame className="w-3 h-3" /> {calories.toLocaleString()}kcal
+              </span>
+            )}
+          </>
         )}
-        {showMaxHr && <span className="text-rose-300">최고 {maxHr}bpm</span>}
-        {showSteps && (
-          <span className="inline-flex items-center gap-1 text-orange-400">
-            <Footprints className="w-3 h-3" /> {steps.toLocaleString()}보
-          </span>
+        {hasHikingRun && (
+          <>
+            {avgHr && (
+              <span className="inline-flex items-center gap-1 text-rose-400">
+                <Heart className="w-3 h-3 fill-current" /> 평균 {avgHr}bpm
+              </span>
+            )}
+            {maxHr && <span className="text-rose-300">최고 {maxHr}bpm</span>}
+            {steps && (
+              <span className="inline-flex items-center gap-1 text-orange-400">
+                <Footprints className="w-3 h-3" /> {steps.toLocaleString()}보
+              </span>
+            )}
+            {calories && (
+              <span className="inline-flex items-center gap-1 text-amber-400">
+                <Flame className="w-3 h-3" /> {calories.toLocaleString()}kcal
+              </span>
+            )}
+          </>
         )}
-        {showCalories && (
-          <span className="inline-flex items-center gap-1 text-amber-400">
-            <Flame className="w-3 h-3" /> {calories.toLocaleString()}kcal
-          </span>
+        {hasGolf && (
+          <>
+            {steps && (
+              <span className="inline-flex items-center gap-1 text-emerald-400">
+                <Footprints className="w-3 h-3" /> {steps.toLocaleString()}보
+              </span>
+            )}
+            {calories && (
+              <span className="inline-flex items-center gap-1 text-amber-400">
+                <Flame className="w-3 h-3" /> {calories.toLocaleString()}kcal
+              </span>
+            )}
+          </>
         )}
       </div>
     </div>
@@ -1878,45 +1925,54 @@ function InteractiveMapViewport({
     const created = [];
 
     if (hasRealTrack && points.length > 1) {
-      const fullPath = points.map((p) => new kakao.maps.LatLng(p.lat, p.lng));
-
-      const outlinePoly = new kakao.maps.Polyline({
-        path: fullPath,
-        strokeWeight: isFullscreen ? 8.5 : 7.5,
-        strokeColor: mapMode === 'satellite' ? '#0F172A' : '#FFFFFF',
-        strokeOpacity: 0.92,
-        strokeStyle: 'solid',
-      });
-      outlinePoly.setMap(map);
-      created.push(outlinePoly);
-
       let cumDist = 0;
       let nextKmTarget = 1;
       for (let i = 1; i < points.length; i++) {
         const p0 = points[i - 1];
         const p1 = points[i];
         const segDistKm = haversineKm(p0, p1);
-        const gapMs = typeof p0.ts === 'number' && typeof p1.ts === 'number' ? p1.ts - p0.ts : 0;
-        const isGapSegment = gapMs > 120000 && segDistKm > 0.03;
-        const dEle = typeof p0.ele === 'number' && typeof p1.ele === 'number' ? p1.ele - p0.ele : 0;
-        const slopePct = segDistKm > 0.004 ? (dEle / (segDistKm * 1000)) * 100 : 0;
+        const dtMs = typeof p0.ts === 'number' && typeof p1.ts === 'number' ? p1.ts - p0.ts : 0;
+        const isGapSeg = dtMs > 120000 && segDistKm > 0.03;
 
-        let strokeColor = isGapSegment ? '#64748B' : '#10B981';
-        if (!isGapSegment) {
+        if (isGapSeg) {
+          const gapPoly = new kakao.maps.Polyline({
+            path: [new kakao.maps.LatLng(p0.lat, p0.lng), new kakao.maps.LatLng(p1.lat, p1.lng)],
+            strokeWeight: isFullscreen ? 4.2 : 3.6,
+            strokeColor: '#94A3B8',
+            strokeOpacity: 0.85,
+            strokeStyle: 'shortdash',
+          });
+          gapPoly.setMap(map);
+          created.push(gapPoly);
+        } else {
+          const outlineSeg = new kakao.maps.Polyline({
+            path: [new kakao.maps.LatLng(p0.lat, p0.lng), new kakao.maps.LatLng(p1.lat, p1.lng)],
+            strokeWeight: isFullscreen ? 8.5 : 7.5,
+            strokeColor: mapMode === 'satellite' ? '#0F172A' : '#FFFFFF',
+            strokeOpacity: 0.92,
+            strokeStyle: 'solid',
+          });
+          outlineSeg.setMap(map);
+          created.push(outlineSeg);
+
+          const dEle = typeof p0.ele === 'number' && typeof p1.ele === 'number' ? p1.ele - p0.ele : 0;
+          const slopePct = segDistKm > 0.004 ? (dEle / (segDistKm * 1000)) * 100 : 0;
+
+          let strokeColor = '#10B981';
           if (slopePct >= 8) strokeColor = '#EF4444';
           else if (slopePct >= 2.5) strokeColor = '#F97316';
           else if (slopePct <= -3) strokeColor = '#3B82F6';
-        }
 
-        const segPoly = new kakao.maps.Polyline({
-          path: [new kakao.maps.LatLng(p0.lat, p0.lng), new kakao.maps.LatLng(p1.lat, p1.lng)],
-          strokeWeight: isFullscreen ? (isGapSegment ? 3.8 : 5.2) : (isGapSegment ? 3.2 : 4.5),
-          strokeColor,
-          strokeOpacity: isGapSegment ? 0.78 : 1,
-          strokeStyle: isGapSegment ? 'shortdash' : 'solid',
-        });
-        segPoly.setMap(map);
-        created.push(segPoly);
+          const segPoly = new kakao.maps.Polyline({
+            path: [new kakao.maps.LatLng(p0.lat, p0.lng), new kakao.maps.LatLng(p1.lat, p1.lng)],
+            strokeWeight: isFullscreen ? 5.2 : 4.5,
+            strokeColor,
+            strokeOpacity: 1,
+            strokeStyle: 'solid',
+          });
+          segPoly.setMap(map);
+          created.push(segPoly);
+        }
 
         const prevCum = cumDist;
         cumDist += segDistKm;
@@ -2092,6 +2148,7 @@ function InteractiveMapViewport({
         x: halfW + (info.tileX - centerTile.x) * 256 + (info.px - centerPxInfo.px),
         y: halfH + (info.tileY - centerTile.y) * 256 + (info.py - centerPxInfo.py),
         ele: typeof p.ele === 'number' ? p.ele : null,
+        ts: typeof p.ts === 'number' ? p.ts : null,
         lat: p.lat,
         lng: p.lng,
         idx,
@@ -2119,15 +2176,18 @@ function InteractiveMapViewport({
       const p0 = svgPoints[i - 1];
       const p1 = svgPoints[i];
       const segDistKm = haversineKm(p0, p1);
+      const dtMs = typeof p0.ts === 'number' && typeof p1.ts === 'number' ? p1.ts - p0.ts : 0;
+      const isGapSeg = dtMs > 120000 && segDistKm > 0.03;
       const dEle = p0.ele !== null && p1.ele !== null ? p1.ele - p0.ele : 0;
       const slopePct = segDistKm > 0.004 ? (dEle / (segDistKm * 1000)) * 100 : 0;
 
       let strokeColor = '#10B981';
-      if (slopePct >= 8) strokeColor = '#EF4444';
+      if (isGapSeg) strokeColor = '#94A3B8';
+      else if (slopePct >= 8) strokeColor = '#EF4444';
       else if (slopePct >= 2.5) strokeColor = '#F97316';
       else if (slopePct <= -3) strokeColor = '#3B82F6';
 
-      segs.push({ x1: p0.x, y1: p0.y, x2: p1.x, y2: p1.y, color: strokeColor });
+      segs.push({ x1: p0.x, y1: p0.y, x2: p1.x, y2: p1.y, color: strokeColor, isGap: isGapSeg });
 
       const prevCum = cumDist;
       cumDist += segDistKm;
@@ -2150,7 +2210,6 @@ function InteractiveMapViewport({
     return { slopeSegments: segs, kmMarkers: markers, peakMarker: peak };
   }, [useKakaoEngine, svgPoints, hasRealTrack]);
 
-  const polylineStr = !useKakaoEngine && hasRealTrack ? svgPoints.map((pt) => `${pt.x.toFixed(1)},${pt.y.toFixed(1)}`).join(' ') : '';
   const startPt = !useKakaoEngine && hasRealTrack ? svgPoints[0] : null;
   const endPt = !useKakaoEngine && hasRealTrack ? svgPoints[svgPoints.length - 1] : null;
   const highlightPt =
@@ -2297,9 +2356,21 @@ function InteractiveMapViewport({
           >
             {hasRealTrack && (
               <>
-                <polyline fill="none" stroke={mapMode === 'satellite' || effectiveMapDark ? '#0F172A' : '#FFFFFF'} strokeWidth={isFullscreen ? '8.5' : '7.5'} strokeLinecap="round" strokeLinejoin="round" strokeOpacity="0.92" points={polylineStr} />
+                {slopeSegments.filter((s) => !s.isGap).map((seg, idx) => (
+                  <line key={`out-${idx}`} x1={seg.x1} y1={seg.y1} x2={seg.x2} y2={seg.y2} stroke={mapMode === 'satellite' || effectiveMapDark ? '#0F172A' : '#FFFFFF'} strokeWidth={isFullscreen ? '8.5' : '7.5'} strokeLinecap="round" strokeOpacity="0.92" />
+                ))}
                 {slopeSegments.map((seg, idx) => (
-                  <line key={idx} x1={seg.x1} y1={seg.y1} x2={seg.x2} y2={seg.y2} stroke={seg.color} strokeWidth={isFullscreen ? '5.2' : '4.5'} strokeLinecap="round" />
+                  <line
+                    key={idx}
+                    x1={seg.x1}
+                    y1={seg.y1}
+                    x2={seg.x2}
+                    y2={seg.y2}
+                    stroke={seg.color}
+                    strokeWidth={seg.isGap ? (isFullscreen ? '3.8' : '3.2') : isFullscreen ? '5.2' : '4.5'}
+                    strokeDasharray={seg.isGap ? '6 5' : undefined}
+                    strokeLinecap="round"
+                  />
                 ))}
 
                 {!compact &&
@@ -2636,13 +2707,14 @@ function buildHikingSeries(track, elevationGain = 150, duration = 60, distance =
 
   const hrSeries = Array.isArray(watchMetrics?.hrSeries) && watchMetrics.hrSeries.length > 0 ? watchMetrics.hrSeries : null;
   const stepTimeline = allowSteps && Array.isArray(watchMetrics?.stepTimeline) && watchMetrics.stepTimeline.length > 0 ? watchMetrics.stepTimeline : null;
-  const totalWatchSteps = allowSteps ? Number(watchMetrics?.steps) || 0 : 0;
+  const totalWatchSteps = allowSteps ? (Number(watchMetrics?.steps) || 0) : 0;
   const fallbackAvgHr = Number(watchMetrics?.avgHr) || null;
   const maxSeriesTime = Math.max(1, series[series.length - 1]?.elapsedMin || totalMins);
 
   return series.map((pt, i) => {
     let speedKmh = 0;
     let slopePct = 0;
+    let isGap = false;
     if (i === 0) {
       const next = series[1] || pt;
       const dtH = Math.max(1 / 60, (next.elapsedMin - pt.elapsedMin) / 60);
@@ -2654,10 +2726,9 @@ function buildHikingSeries(track, elevationGain = 150, duration = 60, distance =
       const dtMin = Math.max(0, pt.elapsedMin - prev.elapsedMin);
       const dtH = Math.max(1 / 60, dtMin / 60);
       const dd = Math.max(0, pt.cumDist - prev.cumDist);
-      const isGap = hasValidTs && dtMin > 2.0 && dd > 0.03;
+      isGap = hasValidTs && dtMin > 2.0 && dd > 0.03;
       speedKmh = Number(Math.min(45, dd / dtH).toFixed(1));
       slopePct = dd > 0.005 ? Math.round(((pt.ele - prev.ele) / (dd * 1000)) * 100) : 0;
-      return { ...pt, speedKmh, slopePct, bpm, cumSteps, isGap };
     }
 
     let bpm = fallbackAvgHr;
@@ -2694,7 +2765,7 @@ function buildHikingSeries(track, elevationGain = 150, duration = 60, distance =
       }
     }
 
-    return { ...pt, speedKmh, slopePct, bpm, cumSteps };
+    return { ...pt, speedKmh, slopePct, bpm, cumSteps, isGap };
   });
 }
 
@@ -2709,9 +2780,9 @@ function HikingElevationDetailModal({ workout, track, elevationGain, duration, d
   const effDist = Math.max(0.1, Number(workout?.distance ?? distance) || 5.0);
   const titleName = workout?.course || courseName || '고도 · 구간 상세 분석';
   const watchMetrics = workout?.watchMetrics || null;
-  const sportId = workout?.sport || 'hiking';
-  const sportMeta = SPORT_META[sportId] || SPORT_META.hiking;
-  const allowSteps = sportId !== 'cycling';
+  const sport = workout?.sport || 'hiking';
+  const sportMeta = SPORT_META[sport] || SPORT_META.hiking;
+  const allowSteps = sport !== 'cycling';
 
   const series = useMemo(
     () => buildHikingSeries(effTrack, effEle, effDur, effDist, watchMetrics, allowSteps),
@@ -2737,27 +2808,11 @@ function HikingElevationDetailModal({ workout, track, elevationGain, duration, d
     const totalMin = Math.max(1, series[series.length - 1]?.elapsedMin || effDur);
     const cleanMovingMin = Math.max(1, Math.min(totalMin, Math.round(movingMin || totalMin * 0.85)));
     const restMin = Math.max(0, Math.round(totalMin) - cleanMovingMin);
-    const avgSpeed = Number((effDist / (totalMin / 60)).toFixed(1));
-    const movingSpeed = Number((effDist / (cleanMovingMin / 60)).toFixed(1));
-    const paceMinPerKm = effDist > 0 ? totalMin / effDist : 0;
-    const paceM = Math.floor(paceMinPerKm);
-    const paceS = Math.round((paceMinPerKm - paceM) * 60);
+    const avgSpeed = effDist / (totalMin / 60);
+    const movingSpeed = effDist / (cleanMovingMin / 60);
     const estCalories = Number(watchMetrics?.calories) > 0
       ? Number(watchMetrics.calories)
       : Math.round(effDist * 62 + ascent * 0.45 + cleanMovingMin * 3.2);
-
-    const hrValues = series.map((s) => Number(s.bpm) || 0).filter((v) => v > 0);
-    const avgHr = Number(watchMetrics?.avgHr) > 0
-      ? Number(watchMetrics.avgHr)
-      : hrValues.length > 0
-      ? Math.round(hrValues.reduce((a, b) => a + b, 0) / hrValues.length)
-      : null;
-    const maxHr = Number(watchMetrics?.maxHr) > 0
-      ? Number(watchMetrics.maxHr)
-      : hrValues.length > 0
-      ? Math.max(...hrValues)
-      : null;
-    const totalSteps = allowSteps && Number(watchMetrics?.steps) > 0 ? Number(watchMetrics.steps) : null;
 
     return {
       minEle: Math.min(...series.map((s) => s.ele)),
@@ -2768,15 +2823,15 @@ function HikingElevationDetailModal({ workout, track, elevationGain, duration, d
       totalMin: Math.round(totalMin),
       movingMin: cleanMovingMin,
       restMin,
-      avgSpeed,
-      movingSpeed,
-      paceLabel: `${paceM}'${String(paceS).padStart(2, '0')}"/${distUnit}`,
+      avgSpeedLabel: fmtSpeed(avgSpeed, distUnit),
+      movingSpeedLabel: fmtSpeed(movingSpeed, distUnit),
+      paceLabel: formatPacePerKm(totalMin, effDist, distUnit),
       estCalories,
-      avgHr,
-      maxHr,
-      totalSteps,
+      avgHr: Number(watchMetrics?.avgHr) || null,
+      maxHr: Number(watchMetrics?.maxHr) || null,
+      totalSteps: allowSteps ? (Number(watchMetrics?.steps) || null) : null,
     };
-  }, [series, effDur, effDist, watchMetrics, allowSteps, distUnit]);
+  }, [series, effDur, effDist, distUnit, watchMetrics, allowSteps]);
 
   const timeBucketStats = useMemo(() => {
     const totalMin = summary.totalMin;
@@ -2809,18 +2864,26 @@ function HikingElevationDetailModal({ workout, track, elevationGain, duration, d
       const s0 = interpAtTime(startM);
       const s1 = interpAtTime(endM);
       const segDist = Math.max(0, Number((s1.cumDist - s0.cumDist).toFixed(2)));
-      const segSpeed = Number((segDist / (durM / 60)).toFixed(1));
+      const segSpeed = segDist / (durM / 60);
       const dEle = s1.ele - s0.ele;
-      buckets.push({ label: `${startM}~${endM}분`, durM, segDist, segSpeed, dEle });
+      buckets.push({
+        label: `${startM}~${endM}분`,
+        durM,
+        segDistLabel: fmtDist(segDist, distUnit),
+        segSpeedLabel: fmtSpeed(segSpeed, distUnit),
+        dEle,
+      });
     }
     return buckets;
-  }, [series, summary.totalMin, timeIntervalMin]);
+  }, [series, summary.totalMin, timeIntervalMin, distUnit]);
 
   const kmSplits = useMemo(() => {
-    const totalKm = Math.floor(effDist);
-    if (totalKm < 1) return [];
+    const unitDist = distUnit === 'mi' ? effDist * 0.621371 : effDist;
+    const totalStepsUnit = Math.floor(unitDist);
+    if (totalStepsUnit < 1) return [];
     const splits = [];
-    const interpAtDist = (targetKm) => {
+    const interpAtDist = (targetUnitDist) => {
+      const targetKm = distUnit === 'mi' ? targetUnitDist / 0.621371 : targetUnitDist;
       if (targetKm <= 0) return series[0];
       const last = series[series.length - 1];
       if (targetKm >= last.cumDist) return last;
@@ -2839,20 +2902,25 @@ function HikingElevationDetailModal({ workout, track, elevationGain, duration, d
       return last;
     };
 
-    for (let k = 1; k <= totalKm; k++) {
+    for (let k = 1; k <= totalStepsUnit; k++) {
       const pStart = interpAtDist(k - 1);
       const pEnd = interpAtDist(k);
       const splitMin = Math.max(1, Math.round(pEnd.elapsedMin - pStart.elapsedMin));
-      const splitSpeed = Number((1 / (splitMin / 60)).toFixed(1));
+      const splitSpeed = 1 / (splitMin / 60);
       const dEle = pEnd.ele - pStart.ele;
-      splits.push({ km: k, splitMin, splitSpeed, dEle });
+      splits.push({
+        km: k,
+        splitMin,
+        splitSpeedLabel: `${Number(splitSpeed.toFixed(1))}${distUnit === 'mi' ? 'mph' : 'km/h'}`,
+        dEle,
+      });
     }
     return splits;
-  }, [series, effDist]);
+  }, [series, effDist, distUnit]);
 
   const W = 340;
   const H = 148;
-  const padL = 32;
+  const padL = 34;
   const padR = 14;
   const padT = 20;
   const padB = 26;
@@ -2884,7 +2952,14 @@ function HikingElevationDetailModal({ workout, track, elevationGain, duration, d
       ? chartPts[scrubIdx]
       : chartPts.reduce((best, cur) => (cur.ele > best.ele ? cur : best), chartPts[0]);
 
-  const hasWatchScrubData = Boolean(activePoint && (activePoint.bpm || (allowSteps && typeof activePoint.cumSteps === 'number')));
+  const hasWatchScrubData = Boolean(
+    activePoint &&
+      (activePoint.bpm ||
+        (allowSteps && typeof activePoint.cumSteps === 'number') ||
+        summary.avgHr ||
+        summary.maxHr ||
+        summary.estCalories)
+  );
 
   const handleScrub = (clientX) => {
     if (!svgRef.current) return;
@@ -2985,7 +3060,14 @@ function HikingElevationDetailModal({ workout, track, elevationGain, duration, d
                   <div className={`grid ${allowSteps ? 'grid-cols-2' : 'grid-cols-1'} gap-1.5 rounded-xl px-3 py-1.5 text-center border ${darkMode ? 'bg-slate-900/90 border-rose-900/60' : 'bg-white border-rose-200/80'}`}>
                     <div className="flex items-center justify-center gap-1.5 text-xs font-extrabold text-rose-500 tabular-nums">
                       <Heart className="w-3.5 h-3.5 fill-current" />
-                      <span>구간 심박수 {activePoint.bpm ? `${activePoint.bpm} bpm` : '-'}</span>
+                      <span>
+                        시점 심박수 {activePoint.bpm ? `${activePoint.bpm} bpm` : '-'}
+                        {(summary.avgHr || summary.maxHr) && (
+                          <span className="text-[10px] font-bold text-slate-400 ml-1">
+                            ({summary.avgHr ? `평균 ${summary.avgHr}` : ''}{summary.avgHr && summary.maxHr ? ' / ' : ''}{summary.maxHr ? `최고 ${summary.maxHr}` : ''})
+                          </span>
+                        )}
+                      </span>
                     </div>
                     {allowSteps && (
                       <div className="flex items-center justify-center gap-1.5 text-xs font-extrabold text-orange-500 tabular-nums">
@@ -3048,21 +3130,31 @@ function HikingElevationDetailModal({ workout, track, elevationGain, duration, d
             </svg>
           </div>
 
-          {(summary.avgHr || summary.maxHr || summary.totalSteps || summary.estCalories > 0) && (
-            <div className={`rounded-2xl border p-3 flex items-center justify-between gap-2 flex-wrap text-xs font-extrabold ${darkMode ? 'bg-slate-800/70 border-slate-700' : 'bg-slate-50 border-slate-200/80'}`}>
+          {(summary.avgHr || summary.maxHr || summary.estCalories > 0) && (
+            <div className={`rounded-2xl border px-3.5 py-2.5 flex items-center justify-between gap-2 flex-wrap text-xs font-extrabold ${darkMode ? 'bg-slate-800/60 border-slate-700' : 'bg-slate-50 border-slate-200/80'}`}>
               <div className="flex items-center gap-3 flex-wrap">
-                {summary.avgHr && <span className="text-rose-500">평균 {summary.avgHr}bpm</span>}
+                {summary.avgHr && (
+                  <span className="inline-flex items-center gap-1 text-rose-500">
+                    <Heart className="w-3.5 h-3.5 fill-current" /> 평균 {summary.avgHr}bpm
+                  </span>
+                )}
                 {summary.maxHr && <span className="text-rose-400">최고 {summary.maxHr}bpm</span>}
-                {summary.totalSteps && <span className="text-orange-500">총 {summary.totalSteps.toLocaleString()}보</span>}
+                {allowSteps && summary.totalSteps && (
+                  <span className="inline-flex items-center gap-1 text-orange-500">
+                    <Footprints className="w-3.5 h-3.5" /> {summary.totalSteps.toLocaleString()}보
+                  </span>
+                )}
               </div>
-              <span className="text-amber-500">소모 {summary.estCalories.toLocaleString()}kcal</span>
+              <span className="inline-flex items-center gap-1 text-amber-500">
+                <Flame className="w-3.5 h-3.5" /> 소모 {summary.estCalories.toLocaleString()}kcal
+              </span>
             </div>
           )}
 
           <div className="grid grid-cols-3 gap-2">
             <div className={`rounded-2xl border p-3 ${darkMode ? 'bg-slate-800/60 border-slate-700' : 'bg-slate-50 border-slate-200/80'}`}>
               <div className="text-[10px] font-bold text-slate-400">전체 평균 속도</div>
-              <div className="text-sm font-extrabold text-blue-500 mt-0.5">{fmtSpeed(summary.avgSpeed, distUnit)}</div>
+              <div className="text-sm font-extrabold text-blue-500 mt-0.5">{summary.avgSpeedLabel}</div>
               <div className="text-[10px] text-slate-400 mt-0.5">페이스 {summary.paceLabel}</div>
             </div>
             <div className={`rounded-2xl border p-3 ${darkMode ? 'bg-slate-800/60 border-slate-700' : 'bg-slate-50 border-slate-200/80'}`}>
@@ -3080,17 +3172,17 @@ function HikingElevationDetailModal({ workout, track, elevationGain, duration, d
           <div className={`rounded-2xl border p-3.5 space-y-2.5 ${darkMode ? 'bg-slate-800/40 border-slate-800' : 'bg-white border-slate-200/80'}`}>
             <div className="flex items-center justify-between">
               <h4 className="text-xs font-extrabold">{timeIntervalMin === 60 ? '1시간' : `${timeIntervalMin}분`} 단위 구간 속도 분석</h4>
-              <span className="text-[10px] font-bold text-slate-400">이동 속도 {fmtSpeed(summary.movingSpeed, distUnit)}</span>
+              <span className="text-[10px] font-bold text-slate-400">이동 속도 {summary.movingSpeedLabel}</span>
             </div>
             <div className="space-y-1.5">
               {timeBucketStats.map((b, i) => (
                 <div key={i} className={`flex items-center justify-between text-xs px-3 py-2 rounded-xl ${darkMode ? 'bg-slate-800/80' : 'bg-slate-50'}`}>
                   <span className="font-bold text-slate-400 w-20">{b.label}</span>
-                  <span className="font-extrabold">{fmtDist(b.segDist, distUnit)}</span>
+                  <span className="font-extrabold">{b.segDistLabel}</span>
                   <span className={`font-bold ${b.dEle >= 0 ? sportMeta.textColor : 'text-emerald-500'}`}>
                     {b.dEle >= 0 ? `+${fmtEle(b.dEle, distUnit)}` : `-${fmtEle(Math.abs(b.dEle), distUnit)}`}
                   </span>
-                  <span className="font-extrabold text-blue-500">{fmtSpeed(b.segSpeed, distUnit)}</span>
+                  <span className="font-extrabold text-blue-500">{b.segSpeedLabel}</span>
                 </div>
               ))}
             </div>
@@ -3107,7 +3199,7 @@ function HikingElevationDetailModal({ workout, track, elevationGain, duration, d
                     <span className={`font-bold ${sp.dEle >= 0 ? sportMeta.textColor : 'text-emerald-500'}`}>
                       {sp.dEle >= 0 ? `↑${fmtEle(sp.dEle, distUnit)}` : `↓${fmtEle(Math.abs(sp.dEle), distUnit)}`}
                     </span>
-                    <span className="font-extrabold text-blue-500">{fmtSpeed(sp.splitSpeed, distUnit)}</span>
+                    <span className="font-extrabold text-blue-500">{sp.splitSpeedLabel}</span>
                   </div>
                 ))}
               </div>
@@ -3119,7 +3211,7 @@ function HikingElevationDetailModal({ workout, track, elevationGain, duration, d
   );
 }
 
-function HikingElevationChart({ track, elevationGain = 150, darkCard = false, onOpenDetail, accentColor = '#F97316' }) {
+function HikingElevationChart({ track, elevationGain = 150, darkCard = false, onOpenDetail, accentColor = '#F97316', distUnit = 'km' }) {
   const elevations = useMemo(() => {
     if (track && track.length >= 2 && track.some((p) => typeof p.ele === 'number')) {
       return track.map((p, i) => ({ idx: i, ele: Math.round(p.ele ?? 100) }));
@@ -3172,7 +3264,7 @@ function HikingElevationChart({ track, elevationGain = 150, darkCard = false, on
             </span>
           )}
         </span>
-        <span className={darkCard ? 'text-slate-400' : 'text-slate-500'}>최저 {minVal}m · 최고 {maxVal}m</span>
+        <span className={darkCard ? 'text-slate-400' : 'text-slate-500'}>최저 {fmtEle(minVal, distUnit)} · 최고 {fmtEle(maxVal, distUnit)}</span>
       </div>
       <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-20 overflow-visible">
         <defs>
@@ -3187,7 +3279,7 @@ function HikingElevationChart({ track, elevationGain = 150, darkCard = false, on
         {pts.map((p, idx) => (
           <circle key={idx} cx={p.x} cy={p.y} r={p === peakPt ? '3.8' : '2.2'} fill={accentColor} stroke={darkCard ? '#1E293B' : '#FFFFFF'} strokeWidth="1.2" />
         ))}
-        <text x={peakPt.x} y={peakPt.y - 6} textAnchor="middle" fontSize="9.5" fontWeight="800" fill={accentColor}>최고 {peakPt.ele}m</text>
+        <text x={peakPt.x} y={peakPt.y - 6} textAnchor="middle" fontSize="9.5" fontWeight="800" fill={accentColor}>최고 {fmtEle(peakPt.ele, distUnit)}</text>
       </svg>
     </div>
   );
@@ -3290,7 +3382,7 @@ function WorkoutShareModal({ workout, userName, onClose, onShowToast, darkMode =
           ? `• 최종 스코어: ${workout.score}타 (${parRel})${holeSum ? ` · 전반 ${holeSum.outSum} / 후반 ${holeSum.inSum}` : ''}`
           : `• 연습 시간: ${workout.duration || 0}분 / 볼 ${workout.ballsCount || 0}구`,
         watchLine,
-        workout.golfType === 'field' && workout.weather ? `• 날씨: ${workout.weather.condition} ${workout.weather.temp}°C (바람 ${fmtWind(workout.weather.wind, distUnit)})` : null,
+        workout.golfType === 'field' && workout.weather ? `• 날씨: ${workout.weather.condition} ${workout.weather.temp}°C (바람 ${fmtWindSpeed(workout.weather.wind, distUnit)})` : null,
         compList.length > 0 ? `• 동반자: ${compList.join(', ')}` : null,
         workout.memo ? `• 메모: ${workout.memo}` : null,
       ].filter(Boolean).join('\n');
@@ -3301,7 +3393,7 @@ function WorkoutShareModal({ workout, userName, onClose, onShowToast, darkMode =
       const watchLine = wm && (wm.avgHr || wm.maxHr || wm.steps || wm.calories)
         ? `• 워치 측정: ${[wm.avgHr && `평균 ${wm.avgHr}bpm`, wm.maxHr && `최고 ${wm.maxHr}bpm`, wm.steps && `${wm.steps.toLocaleString()}보`, wm.calories && `${wm.calories.toLocaleString()}kcal`].filter(Boolean).join(' · ')}`
         : null;
-      return [header, `🥾 하이킹: ${workout.course}`, `• 거리: ${fmtDist(workout.distance || 0, distUnit)} / 최고 고도: ${fmtEle(peakEle, distUnit)} / 시간: ${workout.duration || 0}분`, watchLine, compList.length > 0 ? `• 동반자: ${compList.join(', ')}` : null, workout.weather ? `• 날씨: ${workout.weather.condition} ${workout.weather.temp}°C (바람 ${fmtWind(workout.weather.wind, distUnit)})` : null, workout.memo ? `• 메모: ${workout.memo}` : null].filter(Boolean).join('\n');
+      return [header, `🥾 하이킹: ${workout.course}`, `• 거리: ${fmtDist(workout.distance || 0, distUnit)} / 최고 고도: ${fmtEle(peakEle, distUnit)} / 시간: ${workout.duration || 0}분`, watchLine, compList.length > 0 ? `• 동반자: ${compList.join(', ')}` : null, workout.weather ? `• 날씨: ${workout.weather.condition} ${workout.weather.temp}°C (바람 ${fmtWindSpeed(workout.weather.wind, distUnit)})` : null, workout.memo ? `• 메모: ${workout.memo}` : null].filter(Boolean).join('\n');
     }
     if (workout.sport === 'running') {
       const pace = formatPacePerKm(workout.duration || 0, workout.distance || 0, distUnit);
@@ -3396,7 +3488,7 @@ function WorkoutShareModal({ workout, userName, onClose, onShowToast, darkMode =
                   </div>
                 </div>
                 <WatchMetricsStrip watchMetrics={workout.watchMetrics} sport={workout.sport} onDarkCard />
-                <HikingElevationChart track={workout.gpsTrack} elevationGain={workout.elevationGain} darkCard accentColor={sportMeta.hexColor} />
+                <HikingElevationChart track={workout.gpsTrack} elevationGain={workout.elevationGain} darkCard accentColor={sportMeta.hexColor} distUnit={distUnit} />
               </>
             )}
 
@@ -3500,6 +3592,7 @@ function WorkoutShareModal({ workout, userName, onClose, onShowToast, darkMode =
 // 5. 메인 애플리케이션
 // ============================================================================
 export default function App() {
+  // 앱 맞춤 설정 (단위 kg/lb, km/mi)
   const [appSettings, setAppSettings] = useState(() => {
     try {
       const raw = localStorage.getItem(FITLOG_SETTINGS_KEY);
@@ -3537,54 +3630,38 @@ export default function App() {
   const [accountConfirmAction, setAccountConfirmAction] = useState(null);
   const [resetConfirmStep, setResetConfirmStep] = useState(1);
   const [deleteAccountStep, setDeleteAccountStep] = useState(1);
-  const [deleteSportTarget, setDeleteSportTarget] = useState(null);
-  const [deleteSportStep, setDeleteSportStep] = useState(1);
+  const [sportDeleteConfirmStep, setSportDeleteConfirmStep] = useState(1);
+  const [selectedSportToDelete, setSelectedSportToDelete] = useState(null);
   const [accountActionLoading, setAccountActionLoading] = useState(false);
 
-  // 스마트 워치(Google Health Connect) 연동 설정 상태 (아이폰/웹 기본 OFF, 안드로이드 APK 기본 ON)
+  // 스마트 워치(Google Health Connect) 연동 설정 상태 (기본값 OFF, 안드로이드 APK에서만 지원)
   const [watchSyncPref, setWatchSyncPref] = useState(() => {
-    const isAndroid = isNativeAndroidEnv();
+    if (!isNativeAndroidEnv()) {
+      return { enabled: false, prompted: false };
+    }
     try {
       const raw = localStorage.getItem(HEALTH_CONNECT_PREF_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
         return {
-          enabled: isAndroid ? Boolean(parsed.enabled) : false,
+          enabled: Boolean(parsed.enabled),
           prompted: Boolean(parsed.prompted),
         };
       }
     } catch {}
-    return { enabled: isAndroid, prompted: false };
+    return { enabled: false, prompted: false };
   });
   const [isWatchGuideExpanded, setIsWatchGuideExpanded] = useState(false);
   const [isSyncingWatchData, setIsSyncingWatchData] = useState(false);
-  const [isCumSummaryExpanded, setIsCumSummaryExpanded] = useState(false);
 
   useEffect(() => {
+    if (!isNativeAndroidEnv()) return;
     try {
       localStorage.setItem(HEALTH_CONNECT_PREF_KEY, JSON.stringify(watchSyncPref));
     } catch {}
   }, [watchSyncPref]);
 
-  useEffect(() => {
-    if (!watchSyncPref.enabled || watchSyncPref.prompted) return;
-    if (!isNativeAndroidEnv()) return;
-    const timer = setTimeout(async () => {
-      const chk = await checkHealthConnectPermissions();
-      if (chk.granted) {
-        setWatchSyncPref({ enabled: true, prompted: true });
-        return;
-      }
-      const res = await requestHealthConnectPermissions();
-      setWatchSyncPref((prev) => ({
-        enabled: res.ok ? true : prev.enabled,
-        prompted: true,
-      }));
-    }, 1200);
-    return () => clearTimeout(timer);
-  }, [watchSyncPref.enabled, watchSyncPref.prompted]);
-
-  // 활성 운동 종목 및 사용자 커스텀 순서 상태
+  // 활성 운동 종목 선택 및 순서 상태 (사용자 지정 순서 유지)
   const [enabledSports, setEnabledSports] = useState(() => {
     try {
       const raw = localStorage.getItem(FITLOG_ENABLED_SPORTS_KEY);
@@ -3607,41 +3684,43 @@ export default function App() {
   });
   const [onboardingDraftSports, setOnboardingDraftSports] = useState(['fitness', 'golf', 'hiking']);
 
-  // 프로필 원형 배지 커스터마이징 (로그아웃/게스트 기본: 에메랄드 녹색 + ⭐)
-  const DEFAULT_GUEST_AVATAR = { colorId: 'emerald', symbol: '⭐' };
-  const [avatarPref, setAvatarPref] = useState(() => {
-    try {
-      const raw = localStorage.getItem(FITLOG_AVATAR_PREF_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed && typeof parsed === 'object') {
-          return {
-            colorId: parsed.colorId || 'emerald',
-            symbol: typeof parsed.symbol === 'string' ? parsed.symbol : '⭐',
-          };
-        }
-      }
-    } catch {}
-    return DEFAULT_GUEST_AVATAR;
-  });
+  // 내 정보 누적 운동 요약 접기/펼치기 (기본 상위 3종목만 표시)
+  const [isCumSummaryExpanded, setIsCumSummaryExpanded] = useState(false);
+
+  // 프로필 원형 배지 커스터마이징 (계정 UID별 분리 저장 + 게스트 시 에메랄드 별 초기화)
+  const [avatarPref, setAvatarPref] = useState({ colorId: 'emerald', symbol: '⭐' });
   const [isAvatarPickerOpen, setIsAvatarPickerOpen] = useState(false);
   const [customAvatarChar, setCustomAvatarChar] = useState('');
 
   useEffect(() => {
+    const isGuestUser = !firebaseUser || firebaseUser.isAnonymous;
+    if (isGuestUser) {
+      setAvatarPref({ colorId: 'emerald', symbol: '⭐' });
+      return;
+    }
     try {
-      localStorage.setItem(FITLOG_AVATAR_PREF_KEY, JSON.stringify(avatarPref));
+      const raw = localStorage.getItem(`${FITLOG_AVATAR_PREF_KEY}_${firebaseUser.uid}`);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          setAvatarPref({
+            colorId: parsed.colorId || 'blue',
+            symbol: typeof parsed.symbol === 'string' ? parsed.symbol : '',
+          });
+          return;
+        }
+      }
     } catch {}
-  }, [avatarPref]);
+    setAvatarPref({ colorId: 'blue', symbol: '' });
+  }, [firebaseUser]);
 
-  const updateAvatarPrefAndSync = (updater) => {
+  const updateMemberAvatarPref = (updater) => {
     setAvatarPref((prev) => {
       const next = typeof updater === 'function' ? updater(prev) : updater;
       if (firebaseUser && !firebaseUser.isAnonymous) {
-        setDoc(
-          doc(db, 'artifacts', appId, 'users', firebaseUser.uid, 'settings', 'preferences'),
-          { avatarPref: next, updatedAt: Date.now() },
-          { merge: true }
-        ).catch(() => {});
+        try {
+          localStorage.setItem(`${FITLOG_AVATAR_PREF_KEY}_${firebaseUser.uid}`, JSON.stringify(next));
+        } catch {}
       }
       return next;
     });
@@ -3705,12 +3784,7 @@ export default function App() {
       } catch {}
     };
     initAuth();
-    return onAuthStateChanged(auth, (user) => {
-      setFirebaseUser(user);
-      if (!user || user.isAnonymous) {
-        setAvatarPref(DEFAULT_GUEST_AVATAR);
-      }
-    });
+    return onAuthStateChanged(auth, (user) => setFirebaseUser(user));
   }, []);
 
   useEffect(() => {
@@ -3753,12 +3827,6 @@ export default function App() {
             } catch {}
           }
         }
-        if (firebaseUser && !firebaseUser.isAnonymous && data.avatarPref && typeof data.avatarPref === 'object') {
-          setAvatarPref({
-            colorId: data.avatarPref.colorId || 'blue',
-            symbol: typeof data.avatarPref.symbol === 'string' ? data.avatarPref.symbol : '',
-          });
-        }
       }
     }, () => {});
 
@@ -3784,23 +3852,25 @@ export default function App() {
   }, [firebaseUser]);
 
   const currentAccountName = useMemo(() => {
-    if (!firebaseUser || firebaseUser.isAnonymous) return '게스트';
+    if (!firebaseUser) return '게스트';
     if (firebaseUser.displayName) return firebaseUser.displayName;
     if (firebaseUser.email) return firebaseUser.email.split('@')[0];
     return '게스트';
   }, [firebaseUser]);
 
+  const isGuestAccount = !firebaseUser || firebaseUser.isAnonymous;
+
   const avatarDisplaySymbol = useMemo(() => {
-    if (!firebaseUser || firebaseUser.isAnonymous) return '⭐';
+    if (isGuestAccount) return null;
     const custom = (avatarPref.symbol || '').trim();
     if (custom) return custom;
     return currentAccountName.slice(0, 1);
-  }, [firebaseUser, avatarPref.symbol, currentAccountName]);
+  }, [isGuestAccount, avatarPref.symbol, currentAccountName]);
 
   const avatarBgClass = useMemo(() => {
-    if (!firebaseUser || firebaseUser.isAnonymous) return 'bg-emerald-600';
+    if (isGuestAccount) return 'bg-emerald-600';
     return AVATAR_COLOR_OPTIONS.find((c) => c.id === avatarPref.colorId)?.bgClass || 'bg-blue-600';
-  }, [firebaseUser, avatarPref.colorId]);
+  }, [isGuestAccount, avatarPref.colorId]);
 
   const [quoteIdx, setQuoteIdx] = useState(() => Math.floor(Math.random() * ATHLETE_QUOTES.length));
   const [isQuoteExpanded, setIsQuoteExpanded] = useState(false);
@@ -3815,15 +3885,21 @@ export default function App() {
   };
 
   // ============================================================================
-  // 5-1. 세션 상태 복원 (새 세션/날짜 변경 시 오늘 날짜로 시작)
+  // 5-1. 세션 상태 복원 (새 세션/날짜 변경 시 오늘 날짜 복귀, 같은 세션 새로고침은 유지)
   // ============================================================================
   const savedSession = useMemo(() => {
     try {
+      const todayKey = getLocalTodayStr();
+      const activeBrowserSession = sessionStorage.getItem('fitlog_browser_session_date');
       const raw = localStorage.getItem(FITLOG_SESSION_STORAGE_KEY);
-      if (!raw) return null;
-      const parsed = JSON.parse(raw);
-      if (parsed.savedOnDate && parsed.savedOnDate !== TODAY_STR) {
-        return { ...parsed, selectedDate: TODAY_STR };
+      const parsed = raw ? JSON.parse(raw) : null;
+
+      if (activeBrowserSession !== todayKey) {
+        sessionStorage.setItem('fitlog_browser_session_date', todayKey);
+        if (parsed) {
+          return { ...parsed, activeTab: 'calendar', selectedDate: todayKey };
+        }
+        return null;
       }
       return parsed;
     } catch {
@@ -3833,9 +3909,10 @@ export default function App() {
 
   const [activeTab, setActiveTab] = useState(() => savedSession?.activeTab || 'calendar');
   const fitnessScrollYRef = useRef(0);
-  const [selectedDate, setSelectedDate] = useState(() => TODAY_STR);
+  const [selectedDate, setSelectedDate] = useState(() => savedSession?.selectedDate || TODAY_STR);
   const [currentMonth, setCurrentMonth] = useState(() => {
-    const [y, m] = TODAY_STR.split('-').map(Number);
+    const baseStr = savedSession?.selectedDate || TODAY_STR;
+    const [y, m] = baseStr.split('-').map(Number);
     return { year: y, month: m };
   });
   const [expandedWorkoutIds, setExpandedWorkoutIds] = useState({});
@@ -3845,59 +3922,46 @@ export default function App() {
 
   const showToast = (msg) => {
     setToastMsg(msg);
-    setTimeout(() => setToastMsg(''), 2800);
+    setTimeout(() => setToastMsg(''), 3200);
   };
 
+  const resetCalendarToToday = () => {
+    const todayStr = getLocalTodayStr();
+    const [y, m] = todayStr.split('-').map(Number);
+    setSelectedDate(todayStr);
+    setCurrentMonth({ year: y, month: m });
+  };
+
+  // 스마트 워치 연동 스위치 토글 (기기 분기 + 안드로이드 미연동 시 안내 강화)
   const handleToggleWatchConnectInProfile = async () => {
     if (!isNativeAndroidEnv()) {
       setWatchSyncPref({ enabled: false, prompted: false });
       showToast('스마트 워치 자동 연동은 안드로이드 앱(APK)에서 우선 지원 중입니다.');
       return;
     }
+
     if (watchSyncPref.enabled) {
       setWatchSyncPref({ enabled: false, prompted: true });
       showToast('스마트 워치 자동 연동을 껐습니다.');
       return;
     }
-    const chk = await checkHealthConnectPermissions();
-    if (chk.granted) {
+
+    const currentPerm = await checkHealthConnectPermissions();
+    if (currentPerm === 'granted') {
       setWatchSyncPref({ enabled: true, prompted: true });
       showToast('스마트 워치 자동 연동을 켰습니다.');
       return;
     }
+
     const res = await requestHealthConnectPermissions();
     if (res.ok) {
       setWatchSyncPref({ enabled: true, prompted: true });
-      showToast('스마트 워치 건강 데이터가 연결되었습니다!');
-    } else if (res.reason === 'no_plugin') {
-      setWatchSyncPref({ enabled: false, prompted: false });
-      showToast('헬스 커넥트 권한을 허용해 주세요. 연결되지 않아 안내를 표시합니다.');
+      showToast('스마트 워치(헬스 커넥트) 권한이 허용되어 연동되었습니다!');
+    } else if (res.reason === 'unavailable') {
+      showToast('스마트폰에 Google 헬스 커넥트 앱이 설치되어 있는지 확인해 주세요.');
     } else {
-      showToast('스마트폰 설정 또는 팝업에서 건강 데이터 읽기 권한을 허용해 주세요.');
+      showToast('헬스 커넥트 권한 허용이 필요합니다. 스마트폰 설정 → 앱 → FitLog A → 권한에서 건강 데이터를 허용해 주세요.');
     }
-  };
-
-  const handleGoHomeCalendar = () => {
-    setShowAuthModal(false);
-    setAccountConfirmAction(null);
-    setIsAvatarPickerOpen(false);
-    setActiveTab('calendar');
-  };
-
-  const handleOpenStatsForLifetimeSport = (spId) => {
-    const sportDates = workouts
-      .filter((w) => w.sport === spId)
-      .map((w) => w.date)
-      .filter(Boolean)
-      .sort();
-    const firstDate = sportDates.length > 0 ? sportDates[0] : TODAY_STR;
-    setStatsSport(spId);
-    setStatsPeriod('custom');
-    setCustomSubMode('range');
-    setCustomStartDate(firstDate);
-    setCustomEndDate(TODAY_STR);
-    setShowAuthModal(false);
-    setActiveTab('stats');
   };
 
   const buildDefaultFitnessExercises = () => {
@@ -4101,18 +4165,18 @@ export default function App() {
   }, [enabledSports, logSport, statsSport]);
 
   const persistEnabledSports = async (nextSports) => {
-    const valid = nextSports.filter((id) => ALL_SPORT_IDS.includes(id));
-    if (valid.length === 0) return;
-    setEnabledSports(valid);
+    const ordered = nextSports.filter((id) => ALL_SPORT_IDS.includes(id));
+    if (ordered.length === 0) return;
+    setEnabledSports(ordered);
     setHasCompletedSportSetup(true);
     try {
-      localStorage.setItem(FITLOG_ENABLED_SPORTS_KEY, JSON.stringify(valid));
+      localStorage.setItem(FITLOG_ENABLED_SPORTS_KEY, JSON.stringify(ordered));
     } catch {}
     if (firebaseUser) {
       try {
         await setDoc(
           doc(db, 'artifacts', appId, 'users', firebaseUser.uid, 'settings', 'preferences'),
-          { enabledSports: valid, updatedAt: Date.now() },
+          { enabledSports: ordered, updatedAt: Date.now() },
           { merge: true }
         );
       } catch {}
@@ -4136,13 +4200,32 @@ export default function App() {
     );
   };
 
-  const handleMoveEnabledSportOrder = async (sportId, delta) => {
+  const handleMoveEnabledSportOrder = async (sportId, direction) => {
     const idx = enabledSports.indexOf(sportId);
-    const nextIdx = idx + delta;
-    if (idx < 0 || nextIdx < 0 || nextIdx >= enabledSports.length) return;
+    if (idx < 0) return;
+    const targetIdx = idx + direction;
+    if (targetIdx < 0 || targetIdx >= enabledSports.length) return;
     const next = [...enabledSports];
-    [next[idx], next[nextIdx]] = [next[nextIdx], next[idx]];
+    [next[idx], next[targetIdx]] = [next[targetIdx], next[idx]];
     await persistEnabledSports(next);
+  };
+
+  // 누적 운동 요약에서 종목 클릭 시 통계 탭(해당 종목 · 첫 기록일~오늘 전체 기간)으로 바로 이동
+  const handleJumpToSportAllTimeStats = (sportId) => {
+    const sportRecords = workouts.filter((w) => w.sport === sportId && w.date);
+    const earliestDate = sportRecords.length > 0
+      ? sportRecords.reduce((minD, w) => (w.date < minD ? w.date : minD), sportRecords[0].date)
+      : TODAY_STR;
+
+    setStatsSport(sportId);
+    setStatsPeriod('custom');
+    setCustomSubMode('range');
+    setCustomStartDate(earliestDate);
+    setCustomEndDate(TODAY_STR);
+    setPeriodOffset(0);
+    setShowAuthModal(false);
+    setAccountConfirmAction(null);
+    setActiveTab('stats');
   };
 
   useEffect(() => {
@@ -4195,7 +4278,6 @@ export default function App() {
   useEffect(() => {
     try {
       const stateToPersist = {
-        savedOnDate: TODAY_STR,
         activeTab,
         selectedDate,
         editingWorkoutId,
@@ -4347,17 +4429,22 @@ export default function App() {
       }
     };
     syncGpsClock();
+    const secTimer = setInterval(syncGpsClock, 1000);
 
     const appendTrackPoint = (newPt) => {
-      setCurrentUserGeoPos(newPt);
       setGpsTrack((prev) => {
-        if (prev.length === 0) return [newPt];
+        const prevEle = prev.length > 0 && typeof prev[prev.length - 1].ele === 'number' ? prev[prev.length - 1].ele : 100;
+        const resolvedEle = typeof newPt.ele === 'number' && !Number.isNaN(newPt.ele) ? newPt.ele : prevEle;
+        const normalizedPt = { ...newPt, ele: resolvedEle };
+        setCurrentUserGeoPos(normalizedPt);
+
+        if (prev.length === 0) return [normalizedPt];
         const last = prev[prev.length - 1];
-        const movedKm = haversineKm(last, newPt);
-        const timeDeltaMs = (newPt.ts || Date.now()) - (last.ts || 0);
+        const movedKm = haversineKm(last, normalizedPt);
+        const timeDeltaMs = (normalizedPt.ts || Date.now()) - (last.ts || 0);
         if (movedKm < 0.003 && timeDeltaMs < 15000) return prev;
         if (movedKm < 0.002) return prev;
-        const next = [...prev, newPt];
+        const next = [...prev, normalizedPt];
         let totalKm = 0;
         let totalGain = 0;
         for (let i = 1; i < next.length; i++) {
@@ -4376,19 +4463,21 @@ export default function App() {
     };
 
     const snapCurrentPositionNow = () => {
-      if (!navigator.geolocation) return;
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          appendTrackPoint({
-            lat: pos.coords.latitude,
-            lng: pos.coords.longitude,
-            ele: typeof pos.coords.altitude === 'number' ? Math.round(pos.coords.altitude) : 100,
-            ts: Date.now(),
-          });
-        },
-        () => {},
-        { enableHighAccuracy: true, maximumAge: 0, timeout: 8000 }
-      );
+      if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            const rawAlt = pos.coords.altitude;
+            appendTrackPoint({
+              lat: pos.coords.latitude,
+              lng: pos.coords.longitude,
+              ele: typeof rawAlt === 'number' && !Number.isNaN(rawAlt) && rawAlt !== 0 ? Math.round(rawAlt) : null,
+              ts: Date.now(),
+            });
+          },
+          () => {},
+          { enableHighAccuracy: true, maximumAge: 0, timeout: 8000 }
+        );
+      }
     };
 
     const handleGpsVis = () => {
@@ -4398,7 +4487,6 @@ export default function App() {
       }
     };
     document.addEventListener('visibilitychange', handleGpsVis);
-    const secTimer = setInterval(syncGpsClock, 1000);
 
     let cancelled = false;
     let nativeCleanup = null;
@@ -4420,23 +4508,20 @@ export default function App() {
         return;
       }
 
-      if (navigator.geolocation) {
-        if (!nativeCleanup) {
-          setGpsStatusText('실제 GPS 위성 신호 수신 중...');
-        }
+      if (!nativeCleanup && navigator.geolocation) {
+        setGpsStatusText('실제 GPS 위성 신호 수신 중...');
         geoWatchIdRef.current = navigator.geolocation.watchPosition(
           (pos) => {
+            const rawAlt = pos.coords.altitude;
             appendTrackPoint({
               lat: pos.coords.latitude,
               lng: pos.coords.longitude,
-              ele: typeof pos.coords.altitude === 'number' ? Math.round(pos.coords.altitude) : 100,
+              ele: typeof rawAlt === 'number' && !Number.isNaN(rawAlt) && rawAlt !== 0 ? Math.round(rawAlt) : null,
               ts: Date.now(),
             });
           },
           () => {
-            if (!nativeCleanup) {
-              setGpsStatusText('위치 권한을 허용해 주시면 경로가 자동 기록됩니다.');
-            }
+            setGpsStatusText('위치 권한을 허용해 주시면 경로가 자동 기록됩니다.');
           },
           { enableHighAccuracy: true, maximumAge: 2000, timeout: 10000 }
         );
@@ -4479,8 +4564,8 @@ export default function App() {
           if (places.length > 0) {
             if (!hikingCourse.trim()) {
               setHikingCourse(places[0].name);
-              if (places[0].avgDist) setHikingDistance(String(fmtDist(places[0].avgDist, distUnit, false)));
-              if (places[0].avgElev) setHikingElevation(String(fmtEle(places[0].avgElev, distUnit, false)));
+              if (places[0].avgDist) setHikingDistance(fmtDist(places[0].avgDist, distUnit, false));
+              if (places[0].avgElev) setHikingElevation(fmtEle(places[0].avgElev, distUnit, false));
             }
             if (!silent) showToast(`현재 위치 주변 산·공원 ${places.length}곳을 찾았습니다.`);
           } else if (!silent) {
@@ -4568,8 +4653,8 @@ export default function App() {
   const currentHoleSummary = useMemo(() => summarizeHoleScores(golfHoleScores, golfHolePars), [golfHoleScores, golfHolePars]);
 
   const liveHikingPaceStats = useMemo(() => {
-    const inputDistVal = Number(hikingDistance) || 0;
-    const distKm = distUnit === 'mi' ? inputDistVal / 0.621371 : inputDistVal;
+    const rawInput = Number(hikingDistance) || 0;
+    const distKm = distUnit === 'mi' ? rawInput / 0.621371 : rawInput;
     const hours = gpsElapsedSec / 3600;
     if (distKm <= 0.01 || gpsElapsedSec <= 5) {
       return { speedKmh: fmtSpeed(0, distUnit), paceText: `0'00"/${distUnit}` };
@@ -4803,16 +4888,13 @@ export default function App() {
         const cred = await createUserWithEmailAndPassword(auth, email, pw);
         const displayName = authName.trim() || email.split('@')[0];
         await updateProfile(cred.user, { displayName });
-        setAvatarPref({ colorId: 'blue', symbol: '' });
         showToast(`${displayName}님, 클라우드 계정이 생성되었습니다!`);
       } else {
         const cred = await signInWithEmailAndPassword(auth, email, pw);
-        setAvatarPref({ colorId: 'blue', symbol: '' });
         showToast(`${cred.user.displayName || email.split('@')[0]}님, 클라우드 데이터가 동기화되었습니다!`);
       }
-      const [ty, tm] = TODAY_STR.split('-').map(Number);
-      setSelectedDate(TODAY_STR);
-      setCurrentMonth({ year: ty, month: tm });
+      resetCalendarToToday();
+      setActiveTab('calendar');
       setAuthEmail(''); setAuthPassword(''); setAuthName(''); setShowAuthModal(false);
     } catch { setAuthError('이메일 또는 비밀번호를 확인해 주세요. (비밀번호 6자 이상)'); }
     finally { setAuthLoading(false); }
@@ -4823,17 +4905,15 @@ export default function App() {
     try {
       await signOut(auth);
       await signInAnonymously(auth);
-      setAvatarPref(DEFAULT_GUEST_AVATAR);
-      const [ty, tm] = TODAY_STR.split('-').map(Number);
-      setSelectedDate(TODAY_STR);
-      setCurrentMonth({ year: ty, month: tm });
+      setAvatarPref({ colorId: 'emerald', symbol: '⭐' });
+      setIsAvatarPickerOpen(false);
+      resetCalendarToToday();
+      setActiveTab('calendar');
       setShowAuthModal(false);
       showToast('로그아웃되었습니다.');
-    } catch {
-      setShowAuthModal(false);
-    } finally {
-      setAuthLoading(false);
     }
+    catch { setShowAuthModal(false); }
+    finally { setAuthLoading(false); }
   };
 
   const handleResetAllCloudData = async () => {
@@ -4856,6 +4936,35 @@ export default function App() {
     finally { setAccountActionLoading(false); }
   };
 
+  const handleDeleteSportCloudData = async (sportId) => {
+    if (!firebaseUser || !sportId) return;
+    setAccountActionLoading(true);
+    setAuthError('');
+    try {
+      const uid = firebaseUser.uid;
+      const workoutsCol = collection(db, 'artifacts', appId, 'users', uid, 'workouts');
+      const wSnap = await getDocs(workoutsCol);
+      const batch = writeBatch(db);
+      let deletedCount = 0;
+      wSnap.forEach((d) => {
+        if (d.data()?.sport === sportId) {
+          batch.delete(d.ref);
+          deletedCount += 1;
+        }
+      });
+      await batch.commit();
+      setWorkouts((prev) => prev.filter((w) => w.sport !== sportId));
+      setAccountConfirmAction(null);
+      setSportDeleteConfirmStep(1);
+      setSelectedSportToDelete(null);
+      showToast(`'${getSportLabel(sportId)}' 기록 ${deletedCount}건이 삭제되었습니다.`);
+    } catch {
+      setAuthError('종목별 기록 삭제 중 오류가 발생했습니다.');
+    } finally {
+      setAccountActionLoading(false);
+    }
+  };
+
   const handleDeleteUserAccount = async () => {
     if (!firebaseUser || firebaseUser.isAnonymous) return;
     setAccountActionLoading(true); setAuthError('');
@@ -4868,6 +4977,8 @@ export default function App() {
       wSnap.forEach((d) => batch.delete(d.ref)); rSnap.forEach((d) => batch.delete(d.ref));
       await batch.commit();
       await deleteUser(firebaseUser); await signInAnonymously(auth);
+      setAvatarPref({ colorId: 'emerald', symbol: '⭐' });
+      resetCalendarToToday();
       setAccountConfirmAction(null); setDeleteAccountStep(1); setShowAuthModal(false);
       showToast('회원 탈퇴가 완료되었습니다.');
     } catch (err) {
@@ -4876,32 +4987,6 @@ export default function App() {
       setAccountConfirmAction(null);
       setDeleteAccountStep(1);
     } finally { setAccountActionLoading(false); }
-  };
-
-  const handleDeleteSportWorkouts = async (targetSportId) => {
-    if (!firebaseUser || !targetSportId) return;
-    setAccountActionLoading(true);
-    setAuthError('');
-    try {
-      const uid = firebaseUser.uid;
-      const targetIds = workouts.filter((w) => w.sport === targetSportId).map((w) => w.id);
-      if (targetIds.length > 0) {
-        const batch = writeBatch(db);
-        targetIds.forEach((wId) => {
-          batch.delete(doc(db, 'artifacts', appId, 'users', uid, 'workouts', wId));
-        });
-        await batch.commit();
-      }
-      setWorkouts((prev) => prev.filter((w) => w.sport !== targetSportId));
-      setAccountConfirmAction(null);
-      setDeleteSportTarget(null);
-      setDeleteSportStep(1);
-      showToast(`'${SPORT_META[targetSportId]?.label || targetSportId}' 기록 ${targetIds.length}건이 모두 삭제되었습니다.`);
-    } catch {
-      setAuthError('개별 운동 기록 삭제 중 오류가 발생했습니다.');
-    } finally {
-      setAccountActionLoading(false);
-    }
   };
 
   const handlePrevMonth = () => setCurrentMonth((prev) => prev.month === 1 ? { year: prev.year - 1, month: 12 } : { year: prev.year, month: prev.month - 1 });
@@ -4925,9 +5010,11 @@ export default function App() {
   }, [currentMonth, workouts, enabledSports]);
 
   const selectedDayWorkouts = useMemo(() => {
+    const sportOrder = {};
+    enabledSports.forEach((id, idx) => { sportOrder[id] = idx + 1; });
     return workouts
       .filter((w) => w.date === selectedDate && enabledSports.includes(w.sport))
-      .sort((a, b) => enabledSports.indexOf(a.sport) - enabledSports.indexOf(b.sport));
+      .sort((a, b) => (sportOrder[a.sport] || 99) - (sportOrder[b.sport] || 99));
   }, [workouts, selectedDate, enabledSports]);
 
   const handleApplyRoutine = (routine) => {
@@ -5255,7 +5342,7 @@ export default function App() {
     setHikingCourse('');
     setHikingDuration('60');
     setHikingDistance(distUnit === 'mi' ? '3.1' : '5.0');
-    setHikingElevation(distUnit === 'mi' ? '490' : '150');
+    setHikingElevation(distUnit === 'mi' ? '492' : '150');
     setHikingCompanions([]);
     setHikingCompanionInput('');
     setHikingMemo('');
@@ -5316,10 +5403,8 @@ export default function App() {
     } else if (['hiking', 'running', 'cycling'].includes(workout.sport)) {
       setHikingCourse(workout.course || '');
       setHikingDuration(workout.duration ? String(workout.duration) : '60');
-      const rawD = Number(workout.distance) || 0;
-      const rawE = Number(workout.elevationGain) || 0;
-      setHikingDistance(distUnit === 'mi' ? String(Number((rawD * 0.621371).toFixed(2))) : String(rawD || 5.0));
-      setHikingElevation(distUnit === 'mi' ? String(Math.round(rawE * 3.28084)) : String(rawE || 150));
+      setHikingDistance(workout.distance ? fmtDist(workout.distance, distUnit, false) : (distUnit === 'mi' ? '3.1' : '5.0'));
+      setHikingElevation(workout.elevationGain !== undefined ? fmtEle(workout.elevationGain, distUnit, false) : (distUnit === 'mi' ? '492' : '150'));
       setHikingCompanions(Array.isArray(workout.companions) ? workout.companions : []);
       setHikingCompanionInput('');
       setGpsStartTime(workout.startTime || null);
@@ -5420,10 +5505,12 @@ export default function App() {
       queryStartTime = hStartStr;
       queryDuration = Math.max(10, hDurationMins);
       const defaultTitle = logSport === 'running' ? '러닝' : logSport === 'cycling' ? '사이클' : '하이킹';
-      const inputDistVal = Number(hikingDistance) || 0;
-      const inputEleVal = Number(hikingElevation) || 0;
-      const savedDistKm = distUnit === 'mi' ? Number((inputDistVal / 0.621371).toFixed(2)) : inputDistVal;
-      const savedEleM = distUnit === 'mi' ? Math.round(inputEleVal / 3.28084) : inputEleVal;
+
+      const rawDistVal = Number(hikingDistance) || 0;
+      const distKmStored = distUnit === 'mi' ? Number((rawDistVal / 0.621371).toFixed(2)) : rawDistVal;
+      const rawEleVal = Number(hikingElevation) || 0;
+      const eleMStored = distUnit === 'mi' ? Math.round(rawEleVal / 3.28084) : rawEleVal;
+
       payload = {
         id: recordId,
         date: selectedDate,
@@ -5432,8 +5519,8 @@ export default function App() {
         startTime: hStartStr,
         endTime: hEndStr,
         duration: hDurationMins,
-        distance: savedDistKm,
-        elevationGain: savedEleM,
+        distance: distKmStored,
+        elevationGain: eleMStored,
         companions: finalHikingCompanions,
         weather: outdoorWeather,
         gpsTrack: gpsTrack.length > 1 ? gpsTrack : [],
@@ -5458,7 +5545,7 @@ export default function App() {
 
     if (payload) {
       let syncedWatchMetrics = existingWorkout?.watchMetrics || null;
-      if (watchSyncPref.enabled) {
+      if (watchSyncPref.enabled && isNativeAndroidEnv()) {
         setIsSyncingWatchData(true);
         try {
           const freshWatch = await fetchWatchMetricsForSession({
@@ -5476,10 +5563,15 @@ export default function App() {
         payload.watchMetrics = syncedWatchMetrics;
       }
 
+      const savedDateStr = selectedDate;
+      const [sy, sm] = savedDateStr.split('-').map(Number);
+
       setWorkouts((prev) => editingWorkoutId ? prev.map((w) => (w.id === editingWorkoutId ? payload : w)) : [payload, ...prev]);
       if (firebaseUser) { try { await setDoc(doc(db, 'artifacts', appId, 'users', firebaseUser.uid, 'workouts', recordId), payload); } catch {} }
       const wasEditing = Boolean(editingWorkoutId);
-      resetFreshInputStates(selectedDate);
+      resetFreshInputStates(savedDateStr);
+      setSelectedDate(savedDateStr);
+      setCurrentMonth({ year: sy, month: sm });
       setActiveTab('calendar');
       if (syncedWatchMetrics) {
         showToast('운동 기록과 스마트 워치 데이터가 함께 저장되었습니다!');
@@ -5942,7 +6034,7 @@ export default function App() {
     : 'bg-slate-50 border-slate-200 text-slate-900 placeholder-slate-400';
 
   // ============================================================================
-  // 첫 설치 시 운동 종목 선택 온보딩 화면 (2열 그리드 한눈에 선택)
+  // 첫 설치 시 운동 종목 선택 온보딩 화면 (한눈에 들어오는 2열 카드 구성)
   // ============================================================================
   if (!hasCompletedSportSetup) {
     const toggleDraft = (spId) => {
@@ -5960,27 +6052,26 @@ export default function App() {
     return (
       <div
         style={{
-          paddingTop: 'max(1.5rem, env(safe-area-inset-top))',
-          paddingBottom: 'max(1.5rem, env(safe-area-inset-bottom))',
+          paddingTop: 'max(1rem, env(safe-area-inset-top))',
+          paddingBottom: 'max(1rem, env(safe-area-inset-bottom))',
         }}
-        className={`min-h-screen flex flex-col justify-center max-w-xl mx-auto px-5 border-x transition-colors ${darkMode ? 'bg-slate-950 text-slate-100 border-slate-800' : 'bg-slate-50 text-slate-900 border-slate-200/70'}`}
+        className={`min-h-screen flex flex-col justify-center max-w-xl mx-auto px-4 border-x transition-colors ${darkMode ? 'bg-slate-950 text-slate-100 border-slate-800' : 'bg-slate-50 text-slate-900 border-slate-200/70'}`}
       >
-        <div className={`rounded-3xl border p-6 sm:p-7 shadow-xl space-y-5 ${cardCls}`}>
-          <div className="text-center space-y-2">
+        <div className={`rounded-3xl border p-5 sm:p-6 shadow-xl space-y-4 ${cardCls}`}>
+          <div className="text-center space-y-1.5">
             <div className="flex justify-center">
-              <FitLogLogo size={54} />
+              <FitLogLogo size={46} />
             </div>
-            <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-blue-500/10 text-blue-500 text-[11px] font-extrabold">
+            <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-blue-500/10 text-blue-500 text-[10px] font-extrabold">
               나만의 맞춤 운동 일지
             </div>
-            <h1 className="text-xl font-extrabold tracking-tight">기록하고 싶은 운동을 선택하세요</h1>
-            <p className="text-xs text-slate-400 leading-relaxed">
-              선택한 운동만 화면에 깔끔하게 표시됩니다.<br />
-              나중에 상단 <strong className="text-slate-300">내 정보 → 앱 맞춤 설정</strong>에서 언제든 변경할 수 있어요.
+            <h1 className="text-lg font-extrabold tracking-tight">기록하고 싶은 운동을 선택하세요</h1>
+            <p className="text-[11px] text-slate-400 leading-relaxed">
+              선택한 운동만 화면에 표시되며 <strong className="text-slate-300">내 정보 → 앱 맞춤 설정</strong>에서 순서와 종목을 언제든 바꿀 수 있어요.
             </p>
           </div>
 
-          <div className="grid grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-2 gap-2">
             {ALL_SPORT_IDS.map((spId) => {
               const meta = SPORT_META[spId];
               const selected = onboardingDraftSports.includes(spId);
@@ -5991,7 +6082,7 @@ export default function App() {
                   type="button"
                   onClick={() => toggleDraft(spId)}
                   style={selected ? { borderColor: meta.hexColor } : undefined}
-                  className={`rounded-2xl border-2 p-3.5 flex items-center justify-between text-left transition ${
+                  className={`rounded-2xl border-2 p-3 flex flex-col justify-between text-left transition ${
                     selected
                       ? darkMode
                         ? 'bg-slate-800/90'
@@ -6001,33 +6092,36 @@ export default function App() {
                       : 'border-slate-200 bg-white hover:border-slate-300'
                   }`}
                 >
-                  <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="flex items-center justify-between w-full mb-2">
                     <div
                       style={selected ? { backgroundColor: meta.hexColor } : undefined}
                       className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${selected ? 'text-white' : darkMode ? 'bg-slate-800 text-slate-400' : 'bg-slate-100 text-slate-400'}`}
                     >
                       {renderSportIcon(spId, 'w-4 h-4')}
                     </div>
-                    <div className="text-sm font-extrabold truncate">{getSportLabel(spId)}</div>
+                    <div
+                      style={selected ? { backgroundColor: meta.hexColor } : undefined}
+                      className={`w-5 h-5 rounded-full flex items-center justify-center border transition shrink-0 ${
+                        selected
+                          ? 'text-white border-transparent'
+                          : darkMode
+                          ? 'border-slate-600 bg-slate-900'
+                          : 'border-slate-300 bg-white'
+                      }`}
+                    >
+                      {selected && <Check className="w-3 h-3" />}
+                    </div>
                   </div>
-                  <div
-                    style={selected ? { backgroundColor: meta.hexColor } : undefined}
-                    className={`w-5 h-5 rounded-full flex items-center justify-center border transition shrink-0 ${
-                      selected
-                        ? 'text-white border-transparent'
-                        : darkMode
-                        ? 'border-slate-600 bg-slate-900'
-                        : 'border-slate-300 bg-white'
-                    }`}
-                  >
-                    {selected && <Check className="w-3 h-3" />}
+                  <div>
+                    <div className="text-sm font-extrabold">{getSportLabel(spId)}</div>
+                    <div className="text-[10px] text-slate-400 mt-0.5 leading-snug line-clamp-1">{meta.subtitle}</div>
                   </div>
                 </button>
               );
             })}
           </div>
 
-          <div className="space-y-2 pt-1">
+          <div className="pt-1">
             <button
               type="button"
               disabled={onboardingDraftSports.length === 0}
@@ -6074,26 +6168,29 @@ export default function App() {
       .map((spId) => {
         const count = workouts.filter((w) => w.sport === spId).length;
         if (spId === 'fitness') {
-          return { id: spId, label: `${getSportLabel('fitness')} 볼륨`, value: fmtWeight(totalFitVol, weightUnit), sub: `${count}회 실시`, count, textCls: 'text-blue-500' };
+          return { id: 'fitness', count, titleColor: 'text-blue-500', label: '헬스 볼륨', value: fmtWeight(totalFitVol, weightUnit), sub: `${count}회 실시` };
         }
         if (spId === 'golf') {
-          return { id: spId, label: `${getSportLabel('golf')} 베스트`, value: bestGolfScore !== null ? `${bestGolfScore}타` : '-', sub: `${count}회 기록`, count, textCls: 'text-emerald-500' };
+          return { id: 'golf', count, titleColor: 'text-emerald-500', label: '골프 베스트', value: bestGolfScore !== null ? `${bestGolfScore}타` : '-', sub: `${count}회 기록` };
         }
         if (spId === 'hiking') {
-          return { id: spId, label: `${getSportLabel('hiking')} 거리`, value: fmtDist(totalHikingDist, distUnit), sub: `${count}회 산행`, count, textCls: 'text-orange-500' };
+          return { id: 'hiking', count, titleColor: 'text-orange-500', label: '하이킹 거리', value: fmtDist(totalHikingDist, distUnit), sub: `${count}회 산행` };
         }
         if (spId === 'running') {
-          return { id: spId, label: `${getSportLabel('running')} 거리`, value: fmtDist(totalRunningDist, distUnit), sub: `${count}회 러닝`, count, textCls: 'text-rose-500' };
+          return { id: 'running', count, titleColor: 'text-rose-500', label: '러닝 거리', value: fmtDist(totalRunningDist, distUnit), sub: `${count}회 러닝` };
         }
         if (spId === 'cycling') {
-          return { id: spId, label: `${getSportLabel('cycling')} 거리`, value: fmtDist(totalCyclingDist, distUnit), sub: `${count}회 라이딩`, count, textCls: 'text-indigo-500' };
+          return { id: 'cycling', count, titleColor: 'text-indigo-500', label: '사이클 거리', value: fmtDist(totalCyclingDist, distUnit), sub: `${count}회 라이딩` };
         }
-        return { id: spId, label: `${getSportLabel('swimming')} 거리`, value: `${totalSwimmingDist.toLocaleString()}m`, sub: `${count}회 수영`, count, textCls: 'text-cyan-500' };
+        return { id: 'swimming', count, titleColor: 'text-cyan-500', label: '수영 거리', value: `${totalSwimmingDist.toLocaleString()}m`, sub: `${count}회 수영` };
       })
-      .sort((a, b) => b.count - a.count || enabledSports.indexOf(a.id) - enabledSports.indexOf(b.id));
+      .sort((a, b) => b.count - a.count);
 
-    const displayedCumCards = isCumSummaryExpanded ? cumSummaryCards : cumSummaryCards.slice(0, 3);
-    const orderedAllSportIds = [...enabledSports, ...ALL_SPORT_IDS.filter((id) => !enabledSports.includes(id))];
+    const visibleCumCards = isCumSummaryExpanded ? cumSummaryCards : cumSummaryCards.slice(0, 3);
+    const orderedSettingsSports = [
+      ...enabledSports,
+      ...ALL_SPORT_IDS.filter((id) => !enabledSports.includes(id)),
+    ];
 
     return (
       <div className={`min-h-screen flex flex-col max-w-xl mx-auto shadow-sm border-x transition-colors ${darkMode ? 'bg-slate-950 text-slate-100 border-slate-800' : 'bg-slate-50 text-slate-900 border-slate-200/70'}`}>
@@ -6102,13 +6199,22 @@ export default function App() {
           <header className={`backdrop-blur-md border-b px-4 py-3 flex items-center justify-between transition-colors ${darkMode ? 'bg-slate-900/95 border-slate-800' : 'bg-white/95 border-slate-100'}`}>
             <button
               type="button"
-              onClick={() => { setShowAuthModal(false); setAccountConfirmAction(null); setResetConfirmStep(1); setDeleteAccountStep(1); setDeleteSportTarget(null); setDeleteSportStep(1); setIsAvatarPickerOpen(false); setAuthError(''); }}
+              onClick={() => { setShowAuthModal(false); setAccountConfirmAction(null); setResetConfirmStep(1); setDeleteAccountStep(1); setSportDeleteConfirmStep(1); setSelectedSportToDelete(null); setIsAvatarPickerOpen(false); setAuthError(''); }}
               className={`inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-xl border transition ${darkMode ? 'border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700' : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'}`}
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               {t.back}
             </button>
-            <button type="button" onClick={handleGoHomeCalendar} className="flex items-center gap-2 hover:opacity-85 transition">
+            <button
+              type="button"
+              onClick={() => {
+                setShowAuthModal(false);
+                setAccountConfirmAction(null);
+                setIsAvatarPickerOpen(false);
+                setActiveTab('calendar');
+              }}
+              className="flex items-center gap-2 hover:opacity-85 transition"
+            >
               <FitLogLogo size={26} />
               <span className="text-sm font-extrabold tracking-tight">{t.myProfile}</span>
             </button>
@@ -6121,16 +6227,6 @@ export default function App() {
             </button>
           </header>
         </div>
-
-        {toastMsg && (
-          <div
-            style={{ top: 'max(4.5rem, calc(3.5rem + env(safe-area-inset-top)))' }}
-            className={`fixed left-1/2 -translate-x-1/2 z-50 text-xs font-semibold px-4 py-2.5 rounded-full shadow-lg flex items-center gap-2 border ${darkMode ? 'bg-slate-800 text-white border-slate-700' : 'bg-slate-900 text-white border-slate-800'}`}
-          >
-            <Check className="w-4 h-4 text-emerald-400" />
-            <span>{toastMsg}</span>
-          </div>
-        )}
 
         <main
           style={{ paddingBottom: 'max(2.5rem, calc(1.5rem + env(safe-area-inset-bottom)))' }}
@@ -6168,7 +6264,7 @@ export default function App() {
                           <button
                             key={opt.id}
                             type="button"
-                            onClick={() => updateAvatarPrefAndSync((prev) => ({ ...prev, colorId: opt.id }))}
+                            onClick={() => updateMemberAvatarPref((prev) => ({ ...prev, colorId: opt.id }))}
                             className={`w-7 h-7 rounded-full ${opt.bgClass} flex items-center justify-center text-white transition ${
                               avatarPref.colorId === opt.id ? 'ring-2 ring-offset-2 ring-blue-400 scale-110' : 'opacity-85 hover:opacity-100'
                             }`}
@@ -6186,7 +6282,7 @@ export default function App() {
                           <button
                             key={em}
                             type="button"
-                            onClick={() => updateAvatarPrefAndSync((prev) => ({ ...prev, symbol: em }))}
+                            onClick={() => updateMemberAvatarPref((prev) => ({ ...prev, symbol: em }))}
                             className={`h-9 rounded-xl border text-base flex items-center justify-center transition ${
                               avatarPref.symbol === em
                                 ? 'border-blue-500 bg-blue-500/15 scale-105'
@@ -6203,7 +6299,7 @@ export default function App() {
 
                     <div className="space-y-1.5">
                       <div className="text-[11px] font-bold text-slate-400">한 글자 직접 입력 (비우면 닉네임 첫 글자)</div>
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-1.5 flex-nowrap">
                         <input
                           type="text"
                           maxLength={2}
@@ -6216,20 +6312,20 @@ export default function App() {
                           type="button"
                           onClick={() => {
                             const trimmed = customAvatarChar.trim();
-                            updateAvatarPrefAndSync((prev) => ({ ...prev, symbol: trimmed ? Array.from(trimmed)[0] : '' }));
+                            updateMemberAvatarPref((prev) => ({ ...prev, symbol: trimmed ? Array.from(trimmed)[0] : '' }));
                             setCustomAvatarChar('');
                           }}
-                          className="h-9 px-3 rounded-xl bg-blue-600 text-white text-xs font-extrabold whitespace-nowrap shrink-0"
+                          className="h-9 px-3.5 rounded-xl bg-blue-600 text-white text-xs font-extrabold whitespace-nowrap shrink-0"
                         >
                           적용
                         </button>
                         <button
                           type="button"
                           onClick={() => {
-                            updateAvatarPrefAndSync((prev) => ({ ...prev, symbol: '' }));
+                            updateMemberAvatarPref((prev) => ({ ...prev, symbol: '' }));
                             setCustomAvatarChar('');
                           }}
-                          className={`h-9 px-3 rounded-xl border text-xs font-extrabold whitespace-nowrap shrink-0 ${darkMode ? 'border-slate-700 text-slate-300' : 'border-slate-200 text-slate-600'}`}
+                          className={`h-9 px-3 rounded-xl border text-xs font-bold whitespace-nowrap shrink-0 ${darkMode ? 'border-slate-700 text-slate-300' : 'border-slate-200 text-slate-600'}`}
                         >
                           기본
                         </button>
@@ -6238,7 +6334,7 @@ export default function App() {
                   </div>
                 )}
 
-                <div className="pt-1">
+                <div>
                   <span className={`inline-flex items-center gap-1 text-[10px] font-extrabold px-2 py-0.5 rounded-full border mb-1 ${darkMode ? 'bg-emerald-950/60 text-emerald-300 border-emerald-800' : 'bg-emerald-50 text-emerald-600 border-emerald-200'}`}><Cloud className="w-3 h-3" /> 클라우드 동기화 중</span>
                   <h2 className="text-xl font-extrabold">{currentAccountName}님</h2>
                   <p className="text-xs font-medium text-slate-400 mt-0.5">{firebaseUser.email}</p>
@@ -6255,7 +6351,11 @@ export default function App() {
           ) : (
             <div className={`w-full rounded-3xl border p-6 shadow-xs space-y-5 ${cardCls}`}>
               <div className="text-center space-y-1.5">
-                <div className="flex justify-center"><FitLogLogo size={46} /></div>
+                <div className="flex justify-center">
+                  <div className="w-14 h-14 rounded-full bg-emerald-600 text-white flex items-center justify-center shadow-md ring-4 ring-emerald-500/15">
+                    <Star className="w-7 h-7 fill-amber-300 text-amber-200" />
+                  </div>
+                </div>
                 <h2 className="text-xl font-extrabold tracking-tight">FitLog 클라우드 계정</h2>
                 <p className="text-xs text-slate-400">로그인하면 모든 기기에서 운동 기록이 안전하게 동기화됩니다</p>
               </div>
@@ -6284,18 +6384,18 @@ export default function App() {
             </div>
           )}
 
-          {/* ② 두 번째: 나의 누적 운동 요약 카드 (상위 3종목 기본 표시 + 전체 확장 + 클릭 시 통계 전체기간) */}
+          {/* ② 두 번째: 나의 누적 운동 요약 카드 (상위 3종목 기본 표시 + 접이식 확장 + 터치 시 통계 전체기간 이동) */}
           <div className={`w-full rounded-3xl border p-5 shadow-xs space-y-3 ${cardCls}`}>
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5">
                 <span className="text-xs font-extrabold">{t.cumSummary}</span>
-                <span className="text-[10px] font-bold text-slate-400">{t.allTime}</span>
+                <span className="text-[10px] font-bold text-blue-500">· 터치 시 상세통계</span>
               </div>
               {cumSummaryCards.length > 3 ? (
                 <button
                   type="button"
                   onClick={() => setIsCumSummaryExpanded((prev) => !prev)}
-                  className="inline-flex items-center gap-1 text-[11px] font-extrabold text-blue-500 hover:underline"
+                  className="inline-flex items-center gap-0.5 text-[11px] font-extrabold text-blue-500 hover:underline"
                 >
                   {isCumSummaryExpanded ? (
                     <>접기 <ChevronUp className="w-3.5 h-3.5" /></>
@@ -6304,18 +6404,18 @@ export default function App() {
                   )}
                 </button>
               ) : (
-                <span className="text-[10px] font-bold text-slate-400">터치 시 통계 이동</span>
+                <span className="text-[11px] font-bold text-slate-400">{t.allTime}</span>
               )}
             </div>
             <div className="grid grid-cols-3 gap-2">
-              {displayedCumCards.map((item) => (
+              {visibleCumCards.map((item) => (
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => handleOpenStatsForLifetimeSport(item.id)}
-                  className={`rounded-2xl border p-3 text-center transition hover:border-blue-500 active:scale-[0.98] ${subSurfaceCls}`}
+                  onClick={() => handleJumpToSportAllTimeStats(item.id)}
+                  className={`rounded-2xl border p-3 text-center transition active:scale-95 hover:border-blue-500 ${subSurfaceCls}`}
                 >
-                  <div className={`text-[10px] font-extrabold ${item.textCls}`}>{item.label}</div>
+                  <div className={`text-[10px] font-extrabold ${item.titleColor}`}>{item.label}</div>
                   <div className="text-sm font-extrabold mt-1 truncate">{item.value}</div>
                   <div className="text-[10px] text-slate-400 mt-0.5">{item.sub}</div>
                 </button>
@@ -6323,25 +6423,24 @@ export default function App() {
             </div>
           </div>
 
-          {/* ③ 세 번째: 앱 맞춤 설정 통합 박스 */}
+          {/* ③ 세 번째: 앱 맞춤 설정 통합 박스 (표시 종목 및 순서 · 단위 · 테마 · 스마트 워치 연동) */}
           <div className={`w-full rounded-3xl border p-5 shadow-xs space-y-4 ${cardCls}`}>
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Settings className="w-4 h-4 text-blue-500" />
                 <h3 className="text-sm font-extrabold">{t.appSettings}</h3>
               </div>
-              <span className="text-[11px] font-bold text-slate-400">맞춤 환경 구성</span>
+              <span className="text-[11px] font-bold text-slate-400">순서 · 단위 맞춤 설정</span>
             </div>
 
-            {/* 3-1. 표시할 운동 종목 선택 및 순서 커스텀 */}
+            {/* 3-1. 표시할 운동 종목 및 순서 변경 (6종목) */}
             <div className={`rounded-2xl border p-3.5 space-y-2.5 ${subSurfaceCls}`}>
               <div className="flex items-center justify-between">
                 <span className="text-xs font-extrabold">{t.visibleSports}</span>
                 <span className="text-[11px] font-extrabold text-blue-500">{enabledSports.length} / {ALL_SPORT_IDS.length}개 활성</span>
               </div>
-              <div className="text-[10px] text-slate-400">켜진 종목의 좌우 화살표(◀ ▶)를 눌러 앱 전체 표시 순서를 바꿀 수 있습니다.</div>
               <div className="grid grid-cols-3 gap-1.5">
-                {orderedAllSportIds.map((spId) => {
+                {orderedSettingsSports.map((spId) => {
                   const meta = SPORT_META[spId];
                   const activeIdx = enabledSports.indexOf(spId);
                   const isOn = activeIdx >= 0;
@@ -6349,7 +6448,7 @@ export default function App() {
                     <div
                       key={spId}
                       style={isOn ? { borderColor: meta.hexColor } : undefined}
-                      className={`py-2 px-1.5 rounded-xl border-2 flex flex-col items-center gap-1.5 transition ${
+                      className={`py-2 px-1.5 rounded-xl border-2 flex flex-col items-center gap-1 transition ${
                         isOn
                           ? darkMode
                             ? 'bg-slate-900'
@@ -6378,13 +6477,13 @@ export default function App() {
                       </button>
 
                       {isOn && enabledSports.length > 1 && (
-                        <div className="flex items-center justify-center gap-1.5 pt-0.5 border-t border-slate-500/15 w-full">
+                        <div className={`w-full flex items-center justify-between pt-1 mt-0.5 border-t ${darkMode ? 'border-slate-800' : 'border-slate-100'}`}>
                           <button
                             type="button"
                             disabled={activeIdx === 0}
                             onClick={() => handleMoveEnabledSportOrder(spId, -1)}
                             aria-label="앞으로 이동"
-                            className="p-1 rounded-md disabled:opacity-25 hover:bg-slate-500/15 text-slate-400"
+                            className="p-0.5 rounded disabled:opacity-25 text-slate-400 hover:text-blue-500"
                           >
                             <ChevronLeft className="w-3.5 h-3.5" />
                           </button>
@@ -6393,7 +6492,7 @@ export default function App() {
                             disabled={activeIdx === enabledSports.length - 1}
                             onClick={() => handleMoveEnabledSportOrder(spId, 1)}
                             aria-label="뒤로 이동"
-                            className="p-1 rounded-md disabled:opacity-25 hover:bg-slate-500/15 text-slate-400"
+                            className="p-0.5 rounded disabled:opacity-25 text-slate-400 hover:text-blue-500"
                           >
                             <ChevronRight className="w-3.5 h-3.5" />
                           </button>
@@ -6440,19 +6539,7 @@ export default function App() {
                       <button
                         key={u.id}
                         type="button"
-                        onClick={() => {
-                          if (u.id === distUnit) return;
-                          const curDist = Number(hikingDistance) || 0;
-                          const curEle = Number(hikingElevation) || 0;
-                          if (u.id === 'mi') {
-                            setHikingDistance(String(Number((curDist * 0.621371).toFixed(2))));
-                            setHikingElevation(String(Math.round(curEle * 3.28084)));
-                          } else {
-                            setHikingDistance(String(Number((curDist / 0.621371).toFixed(2))));
-                            setHikingElevation(String(Math.round(curEle / 3.28084)));
-                          }
-                          setAppSettings((prev) => ({ ...prev, distUnit: u.id }));
-                        }}
+                        onClick={() => setAppSettings((prev) => ({ ...prev, distUnit: u.id }))}
                         className={`py-1.5 rounded-lg text-xs font-extrabold transition ${
                           distUnit === u.id ? 'bg-blue-600 text-white' : 'text-slate-400'
                         }`}
@@ -6514,14 +6601,14 @@ export default function App() {
                     handleToggleWatchConnectInProfile();
                   }}
                   className={`px-3 py-1.5 rounded-xl text-xs font-extrabold shrink-0 transition ${
-                    watchSyncPref.enabled
+                    watchSyncPref.enabled && isNativeAndroidEnv()
                       ? 'bg-sky-600 text-white hover:bg-sky-500'
                       : darkMode
                       ? 'bg-slate-900 text-slate-300 border border-slate-700'
                       : 'bg-white text-slate-700 border border-slate-200'
                   }`}
                 >
-                  {watchSyncPref.enabled ? 'ON' : 'OFF'}
+                  {watchSyncPref.enabled && isNativeAndroidEnv() ? 'ON' : 'OFF'}
                 </button>
               </div>
 
@@ -6562,111 +6649,100 @@ export default function App() {
 
             {authError && <div className="p-3 rounded-xl bg-rose-950/40 border border-rose-800 text-xs font-bold text-rose-400 text-center">{authError}</div>}
 
-            {accountConfirmAction === 'deleteBySport' && (
-              <div className={`p-4 rounded-2xl border space-y-3 ${subSurfaceCls}`}>
-                <div className="flex items-center justify-between">
-                  <h4 className="text-xs font-extrabold">개별 운동 종목별 기록 삭제</h4>
-                  <button
-                    type="button"
-                    onClick={() => { setAccountConfirmAction(null); setDeleteSportTarget(null); setDeleteSportStep(1); }}
-                    className="text-slate-400 hover:text-slate-200"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-
-                {!deleteSportTarget ? (
+            {accountConfirmAction === 'deleteSportData' && (
+              <div className={`p-4 rounded-2xl border space-y-3 ${sportDeleteConfirmStep === 2 ? (darkMode ? 'bg-rose-950/50 border-rose-800' : 'bg-rose-50 border-rose-300') : (darkMode ? 'bg-slate-800/90 border-slate-700' : 'bg-slate-50 border-slate-200')}`}>
+                {sportDeleteConfirmStep === 1 ? (
                   <>
-                    <p className="text-[11px] text-slate-400">삭제할 운동 종목을 선택하면 해당 종목의 누적 기록만 골라서 지울 수 있습니다.</p>
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-extrabold">삭제할 운동 종목 선택 (1/2)</span>
+                      <button
+                        type="button"
+                        onClick={() => { setAccountConfirmAction(null); setSportDeleteConfirmStep(1); setSelectedSportToDelete(null); }}
+                        className="text-slate-400 hover:text-slate-200"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                    <p className="text-[11px] text-slate-400">선택한 운동 종목의 기록만 삭제되며, 다른 종목 기록과 계정은 유지됩니다.</p>
+                    <div className="grid grid-cols-3 gap-1.5">
                       {ALL_SPORT_IDS.map((spId) => {
                         const meta = SPORT_META[spId];
-                        const count = workouts.filter((w) => w.sport === spId).length;
+                        const cnt = workouts.filter((w) => w.sport === spId).length;
+                        const isSel = selectedSportToDelete === spId;
                         return (
                           <button
                             key={spId}
                             type="button"
-                            disabled={count === 0}
-                            onClick={() => { setDeleteSportTarget(spId); setDeleteSportStep(1); }}
-                            className={`p-3 rounded-xl border text-left flex items-center justify-between transition ${
-                              count === 0
-                                ? 'opacity-40 cursor-not-allowed border-slate-700/40'
+                            disabled={cnt === 0}
+                            onClick={() => setSelectedSportToDelete(spId)}
+                            style={isSel ? { borderColor: meta.hexColor } : undefined}
+                            className={`py-2.5 px-2 rounded-xl border-2 flex flex-col items-center gap-1 transition disabled:opacity-40 ${
+                              isSel
+                                ? darkMode
+                                  ? 'bg-slate-900'
+                                  : 'bg-white shadow-2xs'
                                 : darkMode
-                                ? 'bg-slate-900 border-slate-700 hover:border-rose-500'
-                                : 'bg-white border-slate-200 hover:border-rose-400'
+                                ? 'border-slate-700 bg-slate-900/50'
+                                : 'border-slate-200 bg-white'
                             }`}
                           >
-                            <div className="flex items-center gap-2 min-w-0">
-                              <span style={{ color: meta.hexColor }}>{renderSportIcon(spId, 'w-4 h-4')}</span>
-                              <span className="text-xs font-extrabold truncate">{getSportLabel(spId)}</span>
-                            </div>
-                            <span className="text-[11px] font-extrabold text-slate-400 shrink-0">{count}건</span>
+                            <span style={{ color: meta.hexColor }}>{renderSportIcon(spId, 'w-4 h-4')}</span>
+                            <span className="text-xs font-extrabold">{getSportLabel(spId)}</span>
+                            <span className="text-[10px] font-bold text-slate-400">{cnt}건</span>
                           </button>
                         );
                       })}
                     </div>
+                    <div className="grid grid-cols-2 gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => { setAccountConfirmAction(null); setSportDeleteConfirmStep(1); setSelectedSportToDelete(null); }}
+                        className={`py-2.5 rounded-xl border text-xs font-extrabold ${darkMode ? 'bg-slate-900 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-700'}`}
+                      >
+                        취소
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!selectedSportToDelete}
+                        onClick={() => setSportDeleteConfirmStep(2)}
+                        className="py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 disabled:opacity-40 text-white text-xs font-extrabold"
+                      >
+                        다음 (확인)
+                      </button>
+                    </div>
                   </>
                 ) : (
-                  (() => {
-                    const targetCount = workouts.filter((w) => w.sport === deleteSportTarget).length;
-                    const targetLabel = getSportLabel(deleteSportTarget);
-                    return (
-                      <div className={`p-3.5 rounded-xl border space-y-3 ${deleteSportStep === 2 ? (darkMode ? 'bg-rose-950/50 border-rose-800' : 'bg-rose-50 border-rose-300') : (darkMode ? 'bg-amber-950/40 border-amber-800/70' : 'bg-amber-50 border-amber-200')}`}>
-                        <div className="flex items-start gap-2">
-                          <AlertTriangle className={`w-4 h-4 shrink-0 mt-0.5 ${deleteSportStep === 2 ? 'text-rose-500' : 'text-amber-500'}`} />
-                          <div className="space-y-1">
-                            {deleteSportStep === 1 ? (
-                              <>
-                                <h5 className={`text-xs font-extrabold ${darkMode ? 'text-amber-300' : 'text-amber-700'}`}>
-                                  &apos;{targetLabel}&apos; 기록({targetCount}건)을 모두 삭제할까요? (1/2)
-                                </h5>
-                                <p className={`text-[11px] leading-relaxed ${darkMode ? 'text-slate-300' : 'text-slate-600'}`}>
-                                  다른 운동 종목 기록과 루틴은 그대로 유지되며, <strong>{targetLabel} 기록만</strong> 삭제됩니다.
-                                </p>
-                              </>
-                            ) : (
-                              <>
-                                <h5 className={`text-xs font-extrabold ${darkMode ? 'text-rose-300' : 'text-rose-700'}`}>
-                                  마지막 확인: &apos;{targetLabel}&apos; 기록 영구 삭제 (2/2)
-                                </h5>
-                                <p className={`text-[11px] leading-relaxed ${darkMode ? 'text-slate-300' : 'text-slate-600'}`}>
-                                  삭제된 <strong>{targetLabel} {targetCount}건</strong>의 기록은 복구할 수 없습니다.
-                                </p>
-                              </>
-                            )}
-                          </div>
-                        </div>
-                        <div className="grid grid-cols-2 gap-2">
-                          <button
-                            type="button"
-                            disabled={accountActionLoading}
-                            onClick={() => { setDeleteSportTarget(null); setDeleteSportStep(1); }}
-                            className={`py-2 rounded-xl border text-xs font-extrabold ${darkMode ? 'bg-slate-900 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-700'}`}
-                          >
-                            뒤로
-                          </button>
-                          {deleteSportStep === 1 ? (
-                            <button
-                              type="button"
-                              onClick={() => setDeleteSportStep(2)}
-                              className="py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-extrabold"
-                            >
-                              다음 (최종 확인)
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              disabled={accountActionLoading}
-                              onClick={() => handleDeleteSportWorkouts(deleteSportTarget)}
-                              className="py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold"
-                            >
-                              {accountActionLoading ? '삭제 중...' : '예, 삭제'}
-                            </button>
-                          )}
-                        </div>
+                  <>
+                    <div className="flex items-start gap-2.5">
+                      <AlertTriangle className="w-5 h-5 text-rose-500 shrink-0 mt-0.5" />
+                      <div className="space-y-1">
+                        <h4 className={`text-xs font-extrabold ${darkMode ? 'text-rose-300' : 'text-rose-700'}`}>
+                          ‘{getSportLabel(selectedSportToDelete)}’ 기록을 영구 삭제할까요? (2/2)
+                        </h4>
+                        <p className={`text-[11px] leading-relaxed ${darkMode ? 'text-slate-300' : 'text-slate-600'}`}>
+                          삭제되는 <strong>{workouts.filter((w) => w.sport === selectedSportToDelete).length}건의 {getSportLabel(selectedSportToDelete)} 기록</strong>은 복구할 수 없습니다.
+                        </p>
                       </div>
-                    );
-                  })()
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 pt-1">
+                      <button
+                        type="button"
+                        disabled={accountActionLoading}
+                        onClick={() => { setSportDeleteConfirmStep(1); }}
+                        className={`py-2.5 rounded-xl border text-xs font-extrabold ${darkMode ? 'bg-slate-900 border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-700'}`}
+                      >
+                        이전으로
+                      </button>
+                      <button
+                        type="button"
+                        disabled={accountActionLoading}
+                        onClick={() => handleDeleteSportCloudData(selectedSportToDelete)}
+                        className="py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold"
+                      >
+                        {accountActionLoading ? '삭제 중...' : '예, 영구 삭제'}
+                      </button>
+                    </div>
+                  </>
                 )}
               </div>
             )}
@@ -6733,8 +6809,13 @@ export default function App() {
               <div className="space-y-2">
                 <button
                   type="button"
-                  onClick={() => { setAuthError(''); setDeleteSportTarget(null); setDeleteSportStep(1); setAccountConfirmAction('deleteBySport'); }}
-                  className={`w-full py-3 px-4 rounded-2xl border text-left flex items-center justify-between transition ${darkMode ? 'bg-slate-800/80 border-slate-700 hover:bg-slate-800 text-slate-200' : 'bg-slate-50 border-slate-200 hover:bg-slate-100 text-slate-800'}`}
+                  onClick={() => {
+                    setAuthError('');
+                    setSportDeleteConfirmStep(1);
+                    setSelectedSportToDelete(null);
+                    setAccountConfirmAction('deleteSportData');
+                  }}
+                  className={`w-full py-3 px-4 rounded-2xl border text-left flex items-center justify-between transition ${darkMode ? 'bg-slate-800/80 border-slate-700 hover:bg-slate-800 text-slate-200' : 'bg-slate-50 border-slate-200/80 hover:bg-slate-100 text-slate-800'}`}
                 >
                   <div className="flex items-center gap-2.5">
                     <Trash2 className="w-4 h-4 text-blue-500 shrink-0" />
@@ -6745,14 +6826,16 @@ export default function App() {
                   </div>
                   <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
                 </button>
+
                 <button type="button" onClick={() => { setAuthError(''); setResetConfirmStep(1); setAccountConfirmAction('resetData'); }} className={`w-full py-3 px-4 rounded-2xl border text-left flex items-center justify-between transition ${darkMode ? 'bg-slate-800/80 border-slate-700 hover:bg-amber-950/30 text-amber-300' : 'bg-amber-50/60 border-amber-200/80 hover:bg-amber-50 text-amber-800'}`}>
                   <div className="flex items-center gap-2.5"><DatabaseZap className="w-4 h-4 text-amber-500 shrink-0" /><div><div className="text-xs font-extrabold">{t.resetAllData}</div><div className="text-[10px] opacity-75">계정은 유지하고 운동 기록과 커스텀 루틴만 초기화</div></div></div>
                 </button>
+
                 <button
                   type="button"
                   onClick={() => {
                     if (!isLoggedInMember) {
-                      showToast('이메일 계정으로 로그인한 회원만 탈퇴할 수 있습니다.');
+                      showToast('이메일로 가입·로그인한 회원만 회원 탈퇴가 가능합니다.');
                       return;
                     }
                     setAuthError('');
@@ -6766,15 +6849,15 @@ export default function App() {
                         : 'bg-rose-50/60 border-rose-200/80 hover:bg-rose-50 text-rose-700'
                       : darkMode
                       ? 'bg-slate-800/40 border-slate-800 text-slate-500'
-                      : 'bg-slate-100/70 border-slate-200/70 text-slate-400'
+                      : 'bg-slate-50 border-slate-200/70 text-slate-400'
                   }`}
                 >
                   <div className="flex items-center gap-2.5">
-                    <UserX className="w-4 h-4 text-rose-500 shrink-0" />
+                    <UserX className={`w-4 h-4 shrink-0 ${isLoggedInMember ? 'text-rose-500' : 'text-slate-400'}`} />
                     <div>
                       <div className="text-xs font-extrabold">{t.deleteAccount}</div>
                       <div className="text-[10px] opacity-75">
-                        {isLoggedInMember ? '계정 및 모든 클라우드 데이터를 영구 삭제' : '로그인한 회원 계정 영구 삭제 (게스트 상태)'}
+                        {isLoggedInMember ? '계정 및 모든 클라우드 데이터를 영구 삭제' : '로그인 회원 전용 메뉴'}
                       </div>
                     </div>
                   </div>
@@ -6811,26 +6894,24 @@ export default function App() {
 
   return (
     <div className={`min-h-screen flex flex-col max-w-xl mx-auto shadow-sm border-x transition-colors ${darkMode ? 'bg-slate-950 text-slate-100 border-slate-800' : 'bg-slate-50 text-slate-900 border-slate-200/70'}`}>
-      {/* 상단 상태바 안전 영역(다크 네이비 배경으로 흰 시계/배터리 아이콘 선명 확보) + 브랜드 헤더 */}
       <div className="sticky top-0 z-30">
         <div style={{ height: 'env(safe-area-inset-top)' }} className="bg-slate-900 w-full" />
         <header className={`backdrop-blur-md border-b px-4 pt-3 pb-2.5 transition-colors ${darkMode ? 'bg-slate-900/95 border-slate-800' : 'bg-white/95 border-slate-100'}`}>
           <div className="flex items-center justify-between gap-2">
             <button
               type="button"
-              onClick={handleGoHomeCalendar}
-              aria-label="캘린더 홈으로 이동"
-              className="flex items-center gap-2.5 min-w-0 text-left hover:opacity-85 active:scale-[0.99] transition"
+              onClick={() => setActiveTab('calendar')}
+              className="flex items-center gap-2.5 min-w-0 text-left hover:opacity-85 transition"
             >
               <FitLogLogo size={36} />
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
                   <h1 className={`text-lg font-extrabold tracking-tight leading-none ${darkMode ? 'text-white' : 'text-slate-900'}`}>FitLog</h1>
                   <span
-                    title={isCloudSyncing ? '클라우드 동기화 중' : '클라우드 연결됨'}
-                    className={`inline-flex items-center justify-center p-1 rounded-full ${isCloudSyncing ? (darkMode ? 'bg-amber-950/60 text-amber-300' : 'bg-amber-50 text-amber-600') : (darkMode ? 'bg-emerald-950/60 text-emerald-300' : 'bg-emerald-50 text-emerald-600')}`}
+                    aria-label={isCloudSyncing ? '클라우드 동기화 중' : '클라우드 연결됨'}
+                    className={`inline-flex items-center justify-center w-5 h-5 rounded-full ${isCloudSyncing ? (darkMode ? 'bg-amber-950/60 text-amber-300' : 'bg-amber-50 text-amber-600') : (darkMode ? 'bg-emerald-950/60 text-emerald-300' : 'bg-emerald-50 text-emerald-600')}`}
                   >
-                    <Cloud className={`w-3 h-3 ${isCloudSyncing ? 'animate-pulse' : ''}`} />
+                    <Cloud className="w-3 h-3" />
                   </span>
                 </div>
                 <p className="text-[11px] font-semibold text-slate-400 mt-1 truncate">{t.tagline}</p>
@@ -6839,7 +6920,9 @@ export default function App() {
 
             <div className="flex items-center gap-1.5 shrink-0">
               <button type="button" onClick={() => { setAccountConfirmAction(null); setAuthError(''); setShowAuthModal(true); }} className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border text-xs font-bold transition ${darkMode ? 'border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700' : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'}`}>
-                <span className={`w-4 h-4 rounded-full ${avatarBgClass} text-white text-[10px] font-extrabold flex items-center justify-center`}>{avatarDisplaySymbol}</span>
+                <span className={`w-4 h-4 rounded-full ${avatarBgClass} text-white text-[10px] font-extrabold flex items-center justify-center`}>
+                  {isGuestAccount ? <Star className="w-2.5 h-2.5 fill-amber-300 text-amber-200" /> : avatarDisplaySymbol}
+                </span>
                 <span className="max-w-[68px] truncate">{currentAccountName}</span>
               </button>
               <button type="button" onClick={() => setDarkMode((prev) => !prev)} className={`p-2 rounded-full border transition ${darkMode ? 'border-slate-700 bg-slate-800 text-amber-300 hover:bg-slate-700' : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'}`}>
@@ -6863,9 +6946,9 @@ export default function App() {
       {toastMsg && (
         <div
           style={{ top: 'max(4.5rem, calc(3.5rem + env(safe-area-inset-top)))' }}
-          className={`fixed left-1/2 -translate-x-1/2 z-50 text-xs font-semibold px-4 py-2.5 rounded-full shadow-lg flex items-center gap-2 border ${darkMode ? 'bg-slate-800 text-white border-slate-700' : 'bg-slate-900 text-white border-slate-800'}`}
+          className={`fixed left-1/2 -translate-x-1/2 z-50 text-xs font-semibold px-4 py-2.5 rounded-full shadow-lg flex items-center gap-2 border max-w-[90vw] text-center ${darkMode ? 'bg-slate-800 text-white border-slate-700' : 'bg-slate-900 text-white border-slate-800'}`}
         >
-          <Check className="w-4 h-4 text-emerald-400" />
+          <Check className="w-4 h-4 text-emerald-400 shrink-0" />
           <span>{toastMsg}</span>
         </div>
       )}
@@ -6909,7 +6992,7 @@ export default function App() {
                 <button type="button" onClick={handlePrevMonth} className={`p-2 rounded-xl transition ${darkMode ? 'hover:bg-slate-800 text-slate-300' : 'hover:bg-slate-100 text-slate-600'}`}><ChevronLeft className="w-5 h-5" /></button>
                 <div className="flex items-center gap-2">
                   <h2 className={`text-base font-extrabold ${darkMode ? 'text-white' : 'text-slate-800'}`}>{currentMonth.year}년 {currentMonth.month}월</h2>
-                  <button type="button" onClick={() => { const [y, m] = TODAY_STR.split('-').map(Number); setCurrentMonth({ year: y, month: m }); setSelectedDate(TODAY_STR); }} className={`text-[11px] font-bold px-2 py-0.5 rounded-md ${darkMode ? 'bg-slate-800 text-slate-300 hover:bg-slate-700' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>{t.today}</button>
+                  <button type="button" onClick={resetCalendarToToday} className={`text-[11px] font-bold px-2 py-0.5 rounded-md ${darkMode ? 'bg-slate-800 text-slate-300 hover:bg-slate-700' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>{t.today}</button>
                 </div>
                 <button type="button" onClick={handleNextMonth} className={`p-2 rounded-xl transition ${darkMode ? 'hover:bg-slate-800 text-slate-300' : 'hover:bg-slate-100 text-slate-600'}`}><ChevronRight className="w-5 h-5" /></button>
               </div>
@@ -7123,6 +7206,7 @@ export default function App() {
                               elevationGain={workout.elevationGain}
                               darkCard={darkMode}
                               accentColor={meta.hexColor}
+                              distUnit={distUnit}
                               onOpenDetail={() => setElevationDetailTarget(workout)}
                             />
                           </div>
@@ -7137,7 +7221,7 @@ export default function App() {
                             <span className="inline-flex items-center gap-1">
                               <Sun className="w-3.5 h-3.5 text-amber-500" />
                               {workout.weather.timeLabel ? `[${workout.weather.timeLabel}] ` : ''}
-                              {workout.weather.condition} {workout.weather.temp}°C · 바람 {fmtWind(workout.weather.wind, distUnit)}
+                              {workout.weather.condition} {workout.weather.temp}°C · 바람 {fmtWindSpeed(workout.weather.wind, distUnit)}
                             </span>
                           )}
                         </div>
@@ -7213,12 +7297,13 @@ export default function App() {
                           <button
                             type="button"
                             onClick={() => {
-                              const [ty, tm] = TODAY_STR.split('-').map(Number);
+                              const todayStr = getLocalTodayStr();
+                              const [ty, tm] = todayStr.split('-').map(Number);
+                              setSelectedDate(todayStr);
                               setLogPickerMonth({ year: ty, month: tm });
-                              setSelectedDate(TODAY_STR);
                               setIsLogDatePickerOpen(false);
                             }}
-                            className={`text-[10px] font-extrabold px-1.5 py-0.5 rounded-md ${darkMode ? 'bg-slate-800 text-slate-300 hover:bg-slate-700' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
+                            className={`text-[10px] font-extrabold px-2 py-0.5 rounded-md ${darkMode ? 'bg-slate-800 text-slate-200 hover:bg-slate-700' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}
                           >
                             {t.today}
                           </button>
@@ -7688,7 +7773,7 @@ export default function App() {
                         </div>
                       </div>
                       <div className={`inline-flex items-center gap-1 text-[11px] font-extrabold px-2.5 py-1 rounded-lg border ${darkMode ? 'bg-slate-900 text-emerald-300 border-emerald-800' : 'bg-white/80 text-emerald-800 border-emerald-200/70'}`}>
-                        <Wind className="w-3.5 h-3.5 text-emerald-500" />풍속 {fmtWind(outdoorWeather.wind, distUnit)}
+                        <Wind className="w-3.5 h-3.5 text-emerald-500" />풍속 {fmtWindSpeed(outdoorWeather.wind, distUnit)}
                       </div>
                     </div>
 
@@ -7983,7 +8068,7 @@ export default function App() {
                     {isHikingCourseFocused && hikingCourseSuggestions.length > 0 && (
                       <div className={`absolute left-0 right-0 mt-1 rounded-xl border shadow-lg z-20 overflow-hidden ${cardCls}`}>
                         {hikingCourseSuggestions.map((item, idx) => (
-                          <button key={idx} type="button" onClick={() => { setHikingCourse(item.name); setHikingDistance(String(fmtDist(item.avgDist, distUnit, false))); setHikingElevation(String(fmtEle(item.avgElev, distUnit, false))); setIsHikingCourseFocused(false); }} className={`w-full px-3.5 py-2 text-left text-xs flex items-center justify-between border-b last:border-0 ${darkMode ? 'border-slate-800 hover:bg-slate-800' : 'border-slate-50 hover:bg-slate-100'}`}>
+                          <button key={idx} type="button" onClick={() => { setHikingCourse(item.name); setHikingDistance(fmtDist(item.avgDist, distUnit, false)); setHikingElevation(fmtEle(item.avgElev, distUnit, false)); setIsHikingCourseFocused(false); }} className={`w-full px-3.5 py-2 text-left text-xs flex items-center justify-between border-b last:border-0 ${darkMode ? 'border-slate-800 hover:bg-slate-800' : 'border-slate-50 hover:bg-slate-100'}`}>
                             <span className="font-bold">{item.name}</span>
                             <span className="text-[11px] text-slate-400">{item.region} · {fmtDist(item.avgDist, distUnit)}</span>
                           </button>
@@ -8005,8 +8090,8 @@ export default function App() {
                                 type="button"
                                 onClick={() => {
                                   setHikingCourse(place.name);
-                                  if (place.avgDist) setHikingDistance(String(fmtDist(place.avgDist, distUnit, false)));
-                                  if (place.avgElev) setHikingElevation(String(fmtEle(place.avgElev, distUnit, false)));
+                                  if (place.avgDist) setHikingDistance(fmtDist(place.avgDist, distUnit, false));
+                                  if (place.avgElev) setHikingElevation(fmtEle(place.avgElev, distUnit, false));
                                 }}
                                 style={isSelected ? { backgroundColor: activeLogSportMeta.hexColor, borderColor: activeLogSportMeta.hexColor } : undefined}
                                 className={`text-[11px] font-extrabold px-2.5 py-1 rounded-full border transition ${
@@ -8075,7 +8160,7 @@ export default function App() {
                         </div>
                       </div>
                       <div className={`inline-flex items-center gap-1 text-[11px] font-extrabold px-2.5 py-1 rounded-lg border ${cardCls}`}>
-                        <Wind style={{ color: activeLogSportMeta.hexColor }} className="w-3.5 h-3.5" />풍속 {fmtWind(outdoorWeather.wind, distUnit)}
+                        <Wind style={{ color: activeLogSportMeta.hexColor }} className="w-3.5 h-3.5" />풍속 {fmtWindSpeed(outdoorWeather.wind, distUnit)}
                       </div>
                     </div>
 
