@@ -1233,7 +1233,7 @@ function resolveGeminiApiKey() {
   return '';
 }
 
-async function analyzeSmartScoreImageWithGemini(base64Data, mimeType) {
+async function analyzeSmartScoreImageWithGemini(base64Data, mimeType, externalSignal = null) {
   const prompt = `당신은 골프 스코어카드(스마트스코어 앱 캡처, 프렌즈스크린·골프존·카카오VX 스크린 스코어카드 또는 종이 스코어카드) 분석 전문가입니다.
 첨부된 이미지에서 다음 항목을 정확히 추출해 주세요:
 1. venue: 골프장 또는 스크린 매장 이름 (예: 레이크사이드 CC, 골프존파크 역삼점, 프렌즈스크린)
@@ -1307,16 +1307,29 @@ async function analyzeSmartScoreImageWithGemini(base64Data, mimeType) {
   const apiKey = resolveGeminiApiKey();
   const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
 
-  for (let attempt = 0; attempt < 3; attempt++) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (externalSignal?.aborted) return { __aborted: true };
+    const attemptController = new AbortController();
+    const timeoutId = setTimeout(() => attemptController.abort(), 15000);
+    const onExternalAbort = () => attemptController.abort();
+    if (externalSignal) externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+
     try {
       const response = await fetch(apiUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
+        signal: attemptController.signal,
       });
+      clearTimeout(timeoutId);
+      if (externalSignal) externalSignal.removeEventListener('abort', onExternalAbort);
+
       if (!response.ok) {
-        await new Promise((r) => setTimeout(r, 1000 * Math.pow(2, attempt)));
-        continue;
+        if (attempt === 0 && !externalSignal?.aborted) {
+          await new Promise((r) => setTimeout(r, 800));
+          continue;
+        }
+        return null;
       }
       const result = await response.json();
       const rawText = result?.candidates?.[0]?.content?.parts?.[0]?.text;
@@ -1325,7 +1338,12 @@ async function analyzeSmartScoreImageWithGemini(base64Data, mimeType) {
         return JSON.parse(cleaned);
       }
     } catch {
-      await new Promise((r) => setTimeout(r, 1000 * Math.pow(2, attempt)));
+      clearTimeout(timeoutId);
+      if (externalSignal) externalSignal.removeEventListener('abort', onExternalAbort);
+      if (externalSignal?.aborted) return { __aborted: true };
+      if (attempt === 0) {
+        await new Promise((r) => setTimeout(r, 800));
+      }
     }
   }
   return null;
@@ -4112,6 +4130,7 @@ export default function App() {
   const [selectedScannedPlayerIdx, setSelectedScannedPlayerIdx] = useState(0);
   const [isSmartScoreScanning, setIsSmartScoreScanning] = useState(false);
   const smartScoreFileRef = useRef(null);
+  const smartScoreAbortRef = useRef(null);
   const [golfCompanions, setGolfCompanions] = useState(() => (Array.isArray(savedSession?.golfCompanions) ? savedSession.golfCompanions : []));
   const [companionInput, setCompanionInput] = useState('');
   const [golfMemo, setGolfMemo] = useState(() => savedSession?.golfMemo || '');
@@ -4845,10 +4864,17 @@ export default function App() {
   const handleSmartScoreFileUpload = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (smartScoreAbortRef.current) {
+      smartScoreAbortRef.current.abort();
+    }
+    const controller = new AbortController();
+    smartScoreAbortRef.current = controller;
     setIsSmartScoreScanning(true);
     try {
       const { base64Data, mimeType } = await optimizeImageFileForAi(file);
-      const parsed = await analyzeSmartScoreImageWithGemini(base64Data, mimeType);
+      if (controller.signal.aborted) return;
+      const parsed = await analyzeSmartScoreImageWithGemini(base64Data, mimeType, controller.signal);
+      if (controller.signal.aborted || parsed?.__aborted) return;
       if (parsed) {
         if (parsed.venue) setGolfVenue(parsed.venue);
         if (parsed.outCourse) setGolfOutCourse(parsed.outCourse);
@@ -4892,11 +4918,26 @@ export default function App() {
         showToast('스코어카드를 읽지 못했습니다. 선명한 사진으로 다시 시도해 주세요.');
       }
     } catch {
-      showToast('스코어카드 분석 중 오류가 발생했습니다.');
+      if (!controller.signal.aborted) {
+        showToast('스코어카드 분석 중 오류가 발생했습니다.');
+      }
     } finally {
-      setIsSmartScoreScanning(false);
+      if (smartScoreAbortRef.current === controller) {
+        smartScoreAbortRef.current = null;
+        setIsSmartScoreScanning(false);
+      }
       if (smartScoreFileRef.current) smartScoreFileRef.current.value = '';
     }
+  };
+
+  const handleCancelSmartScoreScan = () => {
+    if (smartScoreAbortRef.current) {
+      smartScoreAbortRef.current.abort();
+      smartScoreAbortRef.current = null;
+    }
+    setIsSmartScoreScanning(false);
+    if (smartScoreFileRef.current) smartScoreFileRef.current.value = '';
+    showToast('스코어카드 인식을 취소했습니다.');
   };
 
   const isCurrentRoutineModified = useMemo(() => {
@@ -5458,6 +5499,11 @@ export default function App() {
   };
 
   const resetGolfInputState = () => {
+    if (smartScoreAbortRef.current) {
+      smartScoreAbortRef.current.abort();
+      smartScoreAbortRef.current = null;
+    }
+    setIsSmartScoreScanning(false);
     const rangeDefaults = getInitialRangeDefaults();
     setGolfVenue('');
     setGolfOutCourse('');
@@ -8196,26 +8242,42 @@ export default function App() {
                 {(golfType === 'field' || golfType === 'screen') && (
                   <div className="space-y-2.5">
                     <input ref={smartScoreFileRef} type="file" accept="image/*" onChange={handleSmartScoreFileUpload} className="hidden" />
-                    <button
-                      type="button"
-                      disabled={isSmartScoreScanning}
-                      onClick={() => smartScoreFileRef.current?.click()}
-                      className={`w-full inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl border text-xs font-extrabold transition ${
-                        darkMode
-                          ? 'bg-emerald-950/60 border-emerald-700 text-emerald-300 hover:bg-emerald-900/60'
-                          : 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100'
-                      }`}
-                    >
-                      {isSmartScoreScanning ? (
-                        <>
-                          <Sparkles className="w-3.5 h-3.5 animate-spin" /> AI 스코어카드 인식 중...
-                        </>
-                      ) : (
-                        <>
-                          <Camera className="w-3.5 h-3.5" /> 스코어 카드 AI인식
-                        </>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={isSmartScoreScanning}
+                        onClick={() => smartScoreFileRef.current?.click()}
+                        className={`flex-1 inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl border text-xs font-extrabold transition ${
+                          darkMode
+                            ? 'bg-emerald-950/60 border-emerald-700 text-emerald-300 hover:bg-emerald-900/60'
+                            : 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100'
+                        }`}
+                      >
+                        {isSmartScoreScanning ? (
+                          <>
+                            <Sparkles className="w-3.5 h-3.5 animate-spin" /> AI 스코어카드 인식 중...
+                          </>
+                        ) : (
+                          <>
+                            <Camera className="w-3.5 h-3.5" /> 스코어 카드 AI인식
+                          </>
+                        )}
+                      </button>
+
+                      {isSmartScoreScanning && (
+                        <button
+                          type="button"
+                          onClick={handleCancelSmartScoreScan}
+                          className={`px-3.5 py-2.5 rounded-xl border text-xs font-extrabold shrink-0 transition ${
+                            darkMode
+                              ? 'bg-slate-800 border-slate-700 text-rose-400 hover:bg-slate-700'
+                              : 'bg-rose-50 border-rose-200 text-rose-600 hover:bg-rose-100'
+                          }`}
+                        >
+                          인식 취소
+                        </button>
                       )}
-                    </button>
+                    </div>
 
                     {scannedPlayers.length > 1 && (
                       <div className={`rounded-xl border p-3 space-y-2 ${darkMode ? 'bg-slate-800/90 border-emerald-700/70' : 'bg-emerald-50/70 border-emerald-300'}`}>
