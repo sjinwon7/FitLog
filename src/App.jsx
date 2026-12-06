@@ -879,6 +879,31 @@ const HikingElevationDetailModal = ({ log, onClose, distUnit = 'km' }) => {
 
   const cursorPos = svgPoints[Math.min(selectedIdx, svgPoints.length - 1)] || { x: 36, y: 80 };
 
+  // 선택한 시간 간격(10분 / 30분 / 1시간)별 구간 통계 계산
+  const intervalSplits = useMemo(() => {
+    const step = Math.max(10, Number(intervalMin) || 10);
+    const maxMin = Math.max(step, Math.ceil(totalDurationMin / step) * step);
+    const splits = [];
+    for (let startM = 0; startM < totalDurationMin; startM += step) {
+      const endM = Math.min(totalDurationMin, startM + step);
+      const inRange = series.filter((s) => (s.minElapsed || 0) >= startM && (s.minElapsed || 0) <= endM);
+      const firstPt = inRange[0] || series[0];
+      const lastPt = inRange[inRange.length - 1] || firstPt;
+      const segDistKm = Math.max(0, (lastPt?.cumDistKm || 0) - (firstPt?.cumDistKm || 0));
+      const segEleDiff = Math.round((lastPt?.ele || 0) - (firstPt?.ele || 0));
+      const segHours = Math.max(1 / 60, (endM - startM) / 60);
+      const segSpeedKmh = segDistKm / segHours;
+      splits.push({
+        label: `${Math.round(startM)}~${Math.round(endM)}분`,
+        distKm: segDistKm,
+        eleDiff,
+        speedKmh: segSpeedKmh
+      });
+      if (endM >= maxMin) break;
+    }
+    return splits;
+  }, [series, intervalMin, totalDurationMin]);
+
   return (
     <div className="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
       <div className="w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-5 space-y-4">
@@ -1108,6 +1133,35 @@ const HikingElevationDetailModal = ({ log, onClose, distUnit = 'km' }) => {
             </p>
           </div>
         </div>
+
+        {/* 선택한 시간 단위(10분 / 30분 / 1시간) 구간별 속도·고도 분석 */}
+        {intervalSplits.length > 0 && (
+          <div className="rounded-2xl bg-slate-50 dark:bg-slate-800/70 p-3.5 border border-slate-200/70 dark:border-slate-700/70 space-y-2">
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-black text-slate-800 dark:text-slate-200">
+                {intervalMin === 60 ? '1시간' : `${intervalMin}분`} 단위 구간 분석
+              </p>
+              <span className="text-[11px] font-bold text-slate-400">총 {intervalSplits.length}구간</span>
+            </div>
+            <div className="space-y-1.5">
+              {intervalSplits.map((sp, idx) => (
+                <div
+                  key={idx}
+                  className="flex items-center justify-between px-3 py-2 rounded-xl bg-white dark:bg-slate-900 text-xs font-bold border border-slate-200/60 dark:border-slate-700/60"
+                >
+                  <span className="text-slate-500 dark:text-slate-400">{sp.label}</span>
+                  <span>{formatDistanceVal(sp.distKm, distUnit)}</span>
+                  <span className={sp.eleDiff >= 0 ? 'text-orange-500' : 'text-blue-500'}>
+                    {sp.eleDiff >= 0 ? `+${formatElevationVal(sp.eleDiff, distUnit)}` : formatElevationVal(sp.eleDiff, distUnit)}
+                  </span>
+                  <span className="text-blue-600 dark:text-blue-400 font-black">
+                    {formatSpeedVal(sp.speedKmh, distUnit)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -1186,6 +1240,7 @@ export default function FitLogV2() {
   const [authEmail, setAuthEmail] = useState('');
   const [authPassword, setAuthPassword] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
+  const [authInlineMsg, setAuthInlineMsg] = useState('');
 
   const [logs, setLogs] = useState(() => {
     try {
@@ -1258,13 +1313,38 @@ export default function FitLogV2() {
   useEffect(() => {
     if (!db || !firebaseUser) return;
     const colRef = collection(db, 'artifacts', appId, 'users', firebaseUser.uid, 'workoutLogs');
+    let migratedLocal = false;
+
     const unsub = onSnapshot(
       colRef,
-      (snap) => {
+      async (snap) => {
         const remoteLogs = [];
         snap.forEach((docSnap) => {
           remoteLogs.push({ id: docSnap.id, ...docSnap.data() });
         });
+
+        // 게스트 상태에서 저장해 둔 로컬 전용 기록이 있다면 로그인 계정에 자동 병합
+        if (!migratedLocal && !firebaseUser.isAnonymous) {
+          migratedLocal = true;
+          try {
+            const rawLocal = localStorage.getItem('fitlog_workout_logs_v2');
+            const parsedLocal = rawLocal ? JSON.parse(rawLocal) : [];
+            const localOnly = Array.isArray(parsedLocal)
+              ? parsedLocal.filter((item) => String(item?.id || '').startsWith('local_'))
+              : [];
+            if (localOnly.length > 0) {
+              const batch = writeBatch(db);
+              localOnly.forEach((item) => {
+                const { id: _omitId, ...payload } = item;
+                const newDocRef = doc(colRef);
+                batch.set(newDocRef, payload);
+              });
+              await batch.commit();
+              return;
+            }
+          } catch {}
+        }
+
         remoteLogs.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
         setLogs(remoteLogs);
       },
@@ -1523,6 +1603,7 @@ export default function FitLogV2() {
   // (C) 아웃도어 GPS(하이킹 · 러닝 · 사이클) 상태
   const [trailName, setTrailName] = useState('');
   const [hikingDistance, setHikingDistance] = useState('4.5');
+  const [rawTrackKm, setRawTrackKm] = useState(0);
   const [hikingElevation, setHikingElevation] = useState('320');
   const [hikingDuration, setHikingDuration] = useState('90');
   const [hikingMemo, setHikingMemo] = useState('');
@@ -1584,6 +1665,7 @@ export default function FitLogV2() {
           const diffEle = (next[i].ele || 0) - (next[i - 1].ele || 0);
           if (diffEle > 0) totalGain += diffEle;
         }
+        setRawTrackKm(totalKm);
         const displayDist = distUnit === 'mi' ? Number((totalKm * 0.621371).toFixed(2)) : Number(totalKm.toFixed(2));
         setHikingDistance(String(displayDist));
         if (totalGain > 0) {
@@ -1716,6 +1798,7 @@ export default function FitLogV2() {
   const handleToggleGpsTracking = () => {
     if (!gpsTrackingActive) {
       setGpsTrack([]);
+      setRawTrackKm(0);
       setGpsElapsedSec(0);
       setGpsTrackingActive(true);
       if (navigator.geolocation) {
@@ -1813,7 +1896,12 @@ export default function FitLogV2() {
       };
     } else if (OUTDOOR_GPS_SPORTS.includes(recordSport)) {
       const rawDist = Math.max(0, Number(hikingDistance) || 0);
-      const distanceKm = distUnit === 'mi' ? Number((rawDist / 0.621371).toFixed(2)) : rawDist;
+      const distanceKm =
+        gpsTrack.length >= 2 && rawTrackKm > 0
+          ? Number(rawTrackKm.toFixed(3))
+          : distUnit === 'mi'
+          ? Number((rawDist / 0.621371).toFixed(2))
+          : rawDist;
       const rawEle = Math.max(0, Number(hikingElevation) || 0);
       const elevationGainM = distUnit === 'mi' ? Math.round(rawEle / 3.28084) : rawEle;
       const durationMin = Math.max(1, Number(hikingDuration) || 30);
@@ -1922,14 +2010,20 @@ export default function FitLogV2() {
       e.preventDefault();
     }
     if (authLoading) return;
+    setAuthInlineMsg('');
+
     if (!auth) {
-      showToast('클라우드 인증 설정이 연결되지 않은 로컬 모드입니다.');
+      const msg = '클라우드 인증 설정(Firebase)이 연결되지 않아 로컬 기기 저장 모드로 동작 중입니다.';
+      setAuthInlineMsg(msg);
+      showToast(msg);
       return;
     }
     const emailVal = authEmail.trim();
     const passVal = authPassword;
     if (!emailVal || !passVal) {
-      showToast('이메일과 비밀번호를 모두 입력해 주세요.');
+      const msg = '이메일과 비밀번호를 모두 입력해 주세요.';
+      setAuthInlineMsg(msg);
+      showToast(msg);
       return;
     }
     setAuthLoading(true);
@@ -1946,19 +2040,43 @@ export default function FitLogV2() {
       }
       setShowAuthModal(false);
       setAuthPassword('');
+      setAuthInlineMsg('');
     } catch (err) {
       const code = err?.code || '';
+      let msg = err?.message || '인증 처리 중 오류가 발생했습니다.';
       if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
-        showToast('이메일 또는 비밀번호가 올바르지 않습니다.');
+        msg = '이메일 또는 비밀번호가 올바르지 않습니다.';
       } else if (code === 'auth/email-already-in-use') {
-        showToast('이미 가입된 이메일 주소입니다. 로그인 모드로 전환해 주세요.');
+        msg = '이미 가입된 이메일 주소입니다. 로그인 모드로 전환해 주세요.';
       } else if (code === 'auth/weak-password') {
-        showToast('비밀번호는 6자리 이상으로 입력해 주세요.');
-      } else {
-        showToast(err?.message || '인증 처리 중 오류가 발생했습니다.');
+        msg = '비밀번호는 6자리 이상으로 입력해 주세요.';
+      } else if (code === 'auth/network-request-failed') {
+        msg = '네트워크 연결 상태를 확인한 뒤 다시 시도해 주세요.';
       }
+      setAuthInlineMsg(msg);
+      showToast(msg);
     } finally {
       setAuthLoading(false);
+    }
+  };
+
+  const handleResetPassword = async () => {
+    if (!auth) {
+      setAuthInlineMsg('클라우드 인증이 연결되지 않은 로컬 모드입니다.');
+      return;
+    }
+    const emailVal = authEmail.trim();
+    if (!emailVal) {
+      setAuthInlineMsg('비밀번호 재설정 메일을 받을 이메일 주소를 먼저 입력해 주세요.');
+      return;
+    }
+    try {
+      await sendPasswordResetEmail(auth, emailVal);
+      const msg = '비밀번호 재설정 안내 메일을 발송했습니다. 메일함을 확인해 주세요.';
+      setAuthInlineMsg(msg);
+      showToast(msg);
+    } catch {
+      setAuthInlineMsg('재설정 메일 발송에 실패했습니다. 가입된 이메일 주소인지 확인해 주세요.');
     }
   };
 
@@ -1986,11 +2104,24 @@ export default function FitLogV2() {
       return;
     }
     try {
-      await handleDeleteAllLogs();
+      const snapshotLogs = [...logs];
+      const uid = firebaseUser.uid;
       await deleteUser(firebaseUser);
+      if (db && snapshotLogs.length > 0) {
+        try {
+          const batch = writeBatch(db);
+          snapshotLogs.forEach((item) => {
+            if (!String(item.id).startsWith('local_')) {
+              batch.delete(doc(db, 'artifacts', appId, 'users', uid, 'workoutLogs', item.id));
+            }
+          });
+          await batch.commit();
+        } catch {}
+      }
+      setLogs([]);
       setConfirmWithdrawStep(false);
       setShowProfileModal(false);
-      await signInAnonymously(auth);
+      await signInAnonymously(auth).catch(() => {});
       showToast('회원 탈퇴 및 모든 데이터 영구 삭제가 완료되었습니다.');
     } catch (err) {
       setConfirmWithdrawStep(false);
@@ -2126,10 +2257,10 @@ export default function FitLogV2() {
 
   return (
     <div className="min-h-screen bg-slate-100/80 dark:bg-slate-950 text-slate-900 dark:text-slate-100 pb-28 max-w-md mx-auto relative">
-      {/* 상단 토스트 알림 */}
+      {/* 상단 토스트 알림 (모든 모달보다 위인 z-[100] 배치) */}
       {toastMsg && (
         <div
-          className="fixed left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-sm px-4 py-3 rounded-2xl bg-slate-900/95 dark:bg-slate-800 text-white text-xs font-bold shadow-2xl border border-white/10 flex items-center gap-2"
+          className="fixed left-1/2 -translate-x-1/2 z-[100] w-[92%] max-w-sm px-4 py-3 rounded-2xl bg-slate-900/95 dark:bg-slate-800 text-white text-xs font-bold shadow-2xl border border-white/10 flex items-center gap-2 pointer-events-none"
           style={{ top: 'max(4.2rem, env(safe-area-inset-top))' }}
         >
           <Sparkles className="w-4 h-4 text-amber-400 shrink-0" />
@@ -3079,8 +3210,26 @@ export default function FitLogV2() {
 
               <div className="space-y-2 pt-2">
                 {ALL_SPORT_IDS.map((id) => {
-                  const count = logs.filter((l) => l.type === id).length;
+                  const sportLogs = logs.filter((l) => l.type === id);
+                  const count = sportLogs.length;
                   const meta = SPORT_META[id];
+                  let subMetric = '';
+                  if (id === 'fitness' && count > 0) {
+                    const totVol = sportLogs.reduce((a, l) => a + (Number(l.totalVolumeKg) || 0), 0);
+                    subMetric = `누적 볼륨 ${formatWeightVal(totVol, weightUnit)}`;
+                  } else if (id === 'golf' && count > 0) {
+                    const avgScore = Math.round(
+                      sportLogs.reduce((a, l) => a + (Number(l.totalScore) || 72), 0) / count
+                    );
+                    subMetric = `평균 ${avgScore}타`;
+                  } else if (OUTDOOR_GPS_SPORTS.includes(id) && count > 0) {
+                    const totDist = sportLogs.reduce((a, l) => a + (Number(l.distanceKm) || 0), 0);
+                    subMetric = formatDistanceVal(totDist, distUnit);
+                  } else if (id === 'swimming' && count > 0) {
+                    const totM = sportLogs.reduce((a, l) => a + (Number(l.distanceM) || 0), 0);
+                    subMetric = `누적 ${totM.toLocaleString()}m`;
+                  }
+
                   return (
                     <div
                       key={id}
@@ -3090,7 +3239,12 @@ export default function FitLogV2() {
                         <span className={`w-7 h-7 rounded-lg flex items-center justify-center border ${meta.badgeBg}`}>
                           <SportGlyph sportId={id} className="w-3.5 h-3.5" />
                         </span>
-                        <span className="text-xs font-extrabold">{meta.label}</span>
+                        <div>
+                          <span className="text-xs font-extrabold">{meta.label}</span>
+                          {subMetric && (
+                            <p className="text-[10px] text-slate-400 font-semibold">{subMetric}</p>
+                          )}
+                        </div>
                       </div>
                       <span className="text-xs font-black text-slate-600 dark:text-slate-300">{count}회</span>
                     </div>
@@ -3565,9 +3719,12 @@ export default function FitLogV2() {
       {/* 이메일 로그인 / 회원가입 모달 */}
       {showAuthModal && (
         <div
-          className="fixed inset-0 z-[70] bg-black/65 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-[80] bg-black/65 backdrop-blur-sm flex items-center justify-center p-4"
           onClick={(e) => {
-            if (e.target === e.currentTarget) setShowAuthModal(false);
+            if (e.target === e.currentTarget) {
+              setShowAuthModal(false);
+              setAuthInlineMsg('');
+            }
           }}
         >
           <div className="w-full max-w-sm rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 space-y-4 shadow-2xl">
@@ -3575,12 +3732,21 @@ export default function FitLogV2() {
               <h3 className="text-base font-black">{authMode === 'login' ? '클라우드 로그인' : '새 계정 회원가입'}</h3>
               <button
                 type="button"
-                onClick={() => setShowAuthModal(false)}
+                onClick={() => {
+                  setShowAuthModal(false);
+                  setAuthInlineMsg('');
+                }}
                 className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
+
+            {authInlineMsg && (
+              <div className="p-3 rounded-2xl bg-rose-500/10 border border-rose-500/25 text-xs font-bold text-rose-600 dark:text-rose-400 leading-relaxed">
+                {authInlineMsg}
+              </div>
+            )}
 
             <form onSubmit={handleEmailAuthSubmit} className="space-y-3">
               {authMode === 'signup' && (
@@ -3620,7 +3786,6 @@ export default function FitLogV2() {
 
               <button
                 type="submit"
-                onClick={handleEmailAuthSubmit}
                 disabled={authLoading}
                 className="w-full py-3.5 rounded-2xl bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white text-xs font-black flex items-center justify-center gap-2 cursor-pointer transition"
               >
@@ -3629,13 +3794,28 @@ export default function FitLogV2() {
               </button>
             </form>
 
-            <button
-              type="button"
-              onClick={() => setAuthMode((m) => (m === 'login' ? 'signup' : 'login'))}
-              className="w-full py-1 text-center text-xs font-bold text-blue-600 dark:text-blue-400"
-            >
-              {authMode === 'login' ? '계정이 없으신가요? 회원가입' : '이미 계정이 있으신가요? 로그인'}
-            </button>
+            <div className="flex items-center justify-between pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode((m) => (m === 'login' ? 'signup' : 'login'));
+                  setAuthInlineMsg('');
+                }}
+                className="text-xs font-bold text-blue-600 dark:text-blue-400"
+              >
+                {authMode === 'login' ? '계정이 없으신가요? 회원가입' : '이미 계정이 있으신가요? 로그인'}
+              </button>
+
+              {authMode === 'login' && (
+                <button
+                  type="button"
+                  onClick={handleResetPassword}
+                  className="text-xs font-bold text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                >
+                  비밀번호 찾기
+                </button>
+              )}
+            </div>
           </div>
         </div>
       )}
